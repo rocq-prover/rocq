@@ -71,3 +71,33 @@ The command has indeed failed with message:
 Uncaught Ltac2 exception: Assertion_failure
 - : string = ""
 - : string = ""
+- : ('a * (exn -> 'a)) result = Err (Tactic_failure (Some message:(foo-1)))
+File "./output/ltac2_printf.v", line 72, characters 0-56:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Invalid_argument (Some message:(foo-2))
+File "./output/ltac2_printf.v", line 73, characters 0-53:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Out_of_bounds (Some message:(foo-3))
+- : unit = ()
+File "./output/ltac2_printf.v", line 75, characters 0-61:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Invalid_argument (Some message:(foo-4))
+- : unit = ()
+File "./output/ltac2_printf.v", line 77, characters 0-53:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Out_of_bounds (Some message:(foo-5))
+- : ('a * (exn -> 'a)) result = Err (Tactic_failure (Some message:(bar)))
+File "./output/ltac2_printf.v", line 83, characters 0-53:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Invalid_argument (Some message:(bar))
+File "./output/ltac2_printf.v", line 84, characters 0-50:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Out_of_bounds (Some message:(bar))
+- : unit = ()
+File "./output/ltac2_printf.v", line 86, characters 0-58:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Invalid_argument (Some message:(bar))
+- : unit = ()
+File "./output/ltac2_printf.v", line 88, characters 0-82:
+The command has indeed failed with message:
+Uncaught Ltac2 exception: Out_of_bounds (Some message:(bar))
