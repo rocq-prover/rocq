@@ -46,6 +46,12 @@ generates them, and the safe environment never declares them.
   because one of them was generated in a namespace of its own
   (`UState.set_supply_namespace`, `Evd.set_supply_namespace`).
 
+### Vernac
+
+- `Assumptions.traverse` now returns `int GlobRef.Map.t` (multisets)
+  instead of `GlobRef.Set.t` (sets). This allows callers to see how many
+  times each reference appears, useful for dependency analysis tools.
+
 ## Changes between Coq 8.17 and Coq 8.18
 
 ### XML protocol
