@@ -309,6 +309,8 @@ Ltac2 @ external transitivity : constr -> unit := "rocq-runtime.plugins.ltac2" "
 
 Ltac2 @ external etransitivity : unit -> unit := "rocq-runtime.plugins.ltac2" "tac_etransitivity".
 
+Ltac2 @ external etransitivity_full : preterm option -> unit := "rocq-runtime.plugins.ltac2" "tac_etransitivity_full".
+
 Ltac2 @ external cut : constr -> unit := "rocq-runtime.plugins.ltac2" "tac_cut".
 
 Ltac2 @ external left : evar_flag -> bindings -> unit := "rocq-runtime.plugins.ltac2" "tac_left".
