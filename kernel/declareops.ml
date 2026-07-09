@@ -134,7 +134,8 @@ let subst_const_body subst cb =
         const_inline_code = cb.const_inline_code;
         const_typing_flags = cb.const_typing_flags;
         (* FIXME: Does not reflect reality for functorized code. Beware when using modules and sections. *)
-        const_def_height = cb.const_def_height }
+        const_def_height = cb.const_def_height;
+        const_uses_impredicative_set = cb.const_uses_impredicative_set }
 
 (** {7 Hash-consing of constants } *)
 

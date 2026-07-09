@@ -29,11 +29,12 @@ type opaque_result =
 (** The proof stored for a certificate, and whether it was admitted. *)
 let proof_of_certificate cert =
   let c, ctx, unchecked = Safe_typing.repr_certificate cert in
+  let _, _, uses = Safe_typing.repr_certificate_usage cert in
   let ctx = match ctx with
   | Opaqueproof.PrivateMonomorphic _ -> Opaqueproof.PrivateMonomorphic ()
   | Opaqueproof.PrivatePolymorphic _ as ctx -> ctx
   in
-  ((c, ctx), unchecked)
+  ((c, ctx, uses), unchecked)
 
 (** Current table of opaque terms *)
 
