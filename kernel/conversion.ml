@@ -119,6 +119,8 @@ let pure_stack lfts stk =
 (*                         Conversion                               *)
 (********************************************************************)
 
+type use_cache = NoCache | FullCache | FailureCache
+
 (* Conversion utility functions *)
 
 (* functions of this type are called from the kernel *)
@@ -126,7 +128,7 @@ type 'a kernel_conversion_function = env -> 'a -> 'a -> (unit, unit) result
 
 (* functions of this type can be called from outside the kernel *)
 type 'a extended_conversion_function =
-  ?l2r:bool -> ?use_cache:bool -> ?reds:TransparentState.t -> env ->
+  ?l2r:bool -> ?use_cache:use_cache -> ?reds:TransparentState.t -> env ->
   ?evars:evar_handler ->
   'a -> 'a -> (unit, unit) result
 
@@ -153,6 +155,7 @@ type ('a, 'err) universe_compare = {
   compare_instances: flex:bool -> UVars.Instance.t -> UVars.Instance.t -> 'a -> ('a, 'err option) result;
   compare_cumul_instances : conv_pb -> UVars.Variance.t array ->
     UVars.Instance.t -> UVars.Instance.t -> 'a -> ('a, 'err option) result;
+  compare_irrelevant : use_cache;
 }
 
 type ('a, 'err) universe_state = 'a * ('a, 'err) universe_compare
@@ -1020,7 +1023,10 @@ let clos_gen_conv (type err) ~typed ~use_cache trans cv_pb l2r evars env graph u
       let infos = create_conv_infos ~univs:graph ~evars reds env in
       let module Error = struct type payload += Error of err end in
       let box e = Error.Error e in
-      let cache = if use_cache then Some (ConvCache.make ()) else None
+      let cache = match use_cache with
+      | NoCache -> None
+      | FullCache -> Some (ConvCache.make ~with_success:true ())
+      | FailureCache -> Some (ConvCache.make ~with_success:false ())
       in
       let infos = {
         cnv_inf = infos;
@@ -1064,12 +1070,13 @@ let check_inductive_instances qeq = (); fun cv_pb variance u1 u2 state ->
   then Result.Ok state
   else Result.Error None
 
-let checked_universes_gen qeq =
+let checked_universes_gen irr qeq =
   { compare_sorts = checked_sort_cmp_universes qeq;
     compare_instances = check_convert_instances qeq;
-    compare_cumul_instances = check_inductive_instances qeq; }
+    compare_cumul_instances = check_inductive_instances qeq;
+    compare_irrelevant = irr }
 
-let checked_universes = checked_universes_gen Sorts.Quality.equal
+let checked_universes = checked_universes_gen FullCache Sorts.Quality.equal
 
 let () =
   let conv infos tab a b =
@@ -1078,7 +1085,7 @@ let () =
       let state = info_univs infos in
       let qual_equal q1 q2 = CClosure.eq_quality infos q1 q2 in
       let infos = { cnv_inf = infos; cnv_typ = true; lft_tab = tab; rgt_tab = tab; err_ret = box; cnv_cache = None } in
-      let state', _ = ccnv CONV false infos el_id el_id a b (state, checked_universes_gen qual_equal) in
+      let state', _ = ccnv CONV false infos el_id el_id a b (state, checked_universes_gen NoCache qual_equal) in
       assert (state==state');
       true
     with
@@ -1087,7 +1094,7 @@ let () =
   in
   CClosure.set_conv conv
 
-let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(reds=TransparentState.full) env ?(evars=default_evar_handler env) t1 t2 =
+let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=NoCache) ?(reds=TransparentState.full) env ?(evars=default_evar_handler env) t1 t2 =
   let univs = Environ.universes env in
   let state = univs in
   let b =
@@ -1103,14 +1110,15 @@ let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(reds=TransparentStat
 let conv = gen_conv ~typed:false CONV
 let conv_leq = gen_conv ~typed:false CUMUL
 
-let generic_conv cv_pb ~l2r ?(use_cache=false) reds env ?(evars=default_evar_handler env) state t1 t2 =
+let generic_conv cv_pb ~l2r reds env ?(evars=default_evar_handler env) state t1 t2 =
   let graph = Environ.universes env in
+  let use_cache = (snd state).compare_irrelevant in
   match clos_gen_conv ~typed:false ~use_cache reds cv_pb l2r evars env graph state t1 t2 with
   | Result.Ok (s, _) -> Result.Ok s
   | Result.Error e -> Result.Error e
 
 let default_conv cv_pb env t1 t2 =
-  let use_cache = Environ.cache_conversion env in
+  let use_cache = if Environ.cache_conversion env then FullCache else NoCache in
     gen_conv ~typed:true cv_pb ~use_cache env t1 t2
 
 let default_conv_leq = default_conv CUMUL

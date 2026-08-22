@@ -66,7 +66,7 @@ module ConvCache : sig
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
 
-  val make : ?size:int -> ?max_size:int -> unit -> t
+  val make : ?size:int -> ?max_size:int -> ?with_success:bool -> unit -> t
   val find : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res
   val insert : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res -> unit
 end
