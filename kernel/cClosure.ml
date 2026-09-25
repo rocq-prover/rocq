@@ -103,6 +103,10 @@ module type FConstrT = sig
      Preserved by in-place [update], reset by copies. *)
   val fid : _ t -> fid
   val set_fid : _ t -> fid -> unit
+  type 'a withctx
+  val cval : 'a withctx -> 'a
+  val cctx : _ withctx -> current_context
+  val mkc : current_context -> 'a -> 'a withctx
 end
 
 module FConstr0 : FConstrT = struct
@@ -122,6 +126,11 @@ module FConstr0 : FConstrT = struct
   let[@inline] set_fctx _ _ = ()
   let[@inline] fid x = x.fid
   let[@inline] set_fid x f = x.fid <- f
+
+  type 'a withctx = 'a
+  let[@inline] cval x = x
+  let[@inline] cctx _ = None
+  let[@inline] mkc _ x = x
 end
 
 [@@@warning "-unused-module"]
@@ -143,10 +152,19 @@ module FConstrProf : FConstrT = struct
   let[@inline] set_fctx x c = x.ctx <- c
   let[@inline] fid x = x.fid
   let[@inline] set_fid x f = x.fid <- f
+
+  type 'a withctx = current_context * 'a
+  let[@inline] cval (_,x) = x
+  let[@inline] cctx (c,_) = c
+  let[@inline] mkc c x = (c, x)
 end
 [@@@warning "unused-module"]
 
 open FConstr0
+
+type 'a withctx = 'a FConstr0.withctx
+let cctx = cctx
+let cval = cval
 
 type fconstr = fterm FConstr0.t
 
@@ -504,10 +522,10 @@ type 'a next_native_args = (CPrimitives.arg_kind * 'a) list
 
 type stack_member =
   | Zapp of fconstr array
-  | ZcaseT of current_context * case_info * UVars.Instance.t * constr array * case_return * case_branch array * usubs
-  | Zproj of current_context * Projection.Repr.t * Sorts.relevance
+  | ZcaseT of case_info withctx * UVars.Instance.t * constr array * case_return * case_branch array * usubs
+  | Zproj of Projection.Repr.t withctx * Sorts.relevance
   | Zfix of fconstr * stack
-  | Zprimitive of current_context * CPrimitives.t * pconstant * fconstr list * fconstr next_native_args
+  | Zprimitive of CPrimitives.t withctx * pconstant * fconstr list * fconstr next_native_args
        (* operator, constr def, arguments already seen (in rev order), next arguments *)
   | Zshift of int
   | Zupdate of fconstr
@@ -1286,13 +1304,13 @@ let rec zip m stk =
   match stk with
     | [] -> m
     | Zapp args :: s -> zip (mkFApp m args) s
-    | ZcaseT(ctx, ci, u, pms, p, br, e)::s ->
-        let t = FCaseT(ci, u, pms, p, m, br, e) in
+    | ZcaseT(ci, u, pms, p, br, e)::s ->
+        let t = FCaseT(cval ci, u, pms, p, m, br, e) in
         let mark = (neutr (fmark m)) in
-        zip (mkf ctx mark t) s
-    | Zproj (ctx, p,r) :: s ->
+        zip (mkf (cctx ci) mark t) s
+    | Zproj (p,r) :: s ->
         let mark = (neutr (fmark m)) in
-        zip (mkf ctx mark @@ FProj(Projection.make p true,r,m)) s
+        zip (mkf (cctx p) mark @@ FProj(Projection.make (cval p) true,r,m)) s
     | Zfix(fx,par)::s ->
         zip fx (par @ append_stack [|m|] s)
     | Zshift(n)::s ->
@@ -1301,11 +1319,11 @@ let rec zip m stk =
       (** The stack contains [Zupdate] marks only if in sharing mode *)
         let () = update_with rf m in
         zip rf s
-    | Zprimitive(ctx,_op,c,rargs,kargs)::s ->
+    | Zprimitive(op,c,rargs,kargs)::s ->
       let args = List.rev_append rargs (m::List.map snd kargs) in
-      let f = mkf ctx Red @@ FFlex (ConstKey c) in
+      let f = mkf (cctx op) Red @@ FFlex (ConstKey c) in
       (* don't need to mkFApp because not a constructor *)
-      zip (mkf ctx (neutr (fmark m)) @@ FApp (f, Array.of_list args)) s
+      zip (mkf (cctx op) (neutr (fmark m)) @@ FApp (f, Array.of_list args)) s
 
 let fapp_stack (m,stk) = zip m stk
 
@@ -1342,9 +1360,9 @@ let strip_update_shift (head, stk) =
     | (Zapp args as z) :: s ->
       let n, s = strip_rec (zip h [z]) s in
       n, Zapp (Array.Fun1.map lift_fconstr n args) :: s
-    | (ZcaseT (ctx, ci, u, pms, p, br, e) as z) :: s ->
+    | (ZcaseT (ci, u, pms, p, br, e) as z) :: s ->
       let n, s = strip_rec (zip h [z]) s in
-      n, ZcaseT (ctx, ci, u, pms, p, br, usubs_shft (n, e)) :: s
+      n, ZcaseT (ci, u, pms, p, br, usubs_shft (n, e)) :: s
     | (Zproj _ as z) :: s ->
       let n, s = strip_rec (zip h [z]) s in
       n, z :: s
@@ -1354,11 +1372,11 @@ let strip_update_shift (head, stk) =
     | Zupdate m :: s ->
       let () = update_with m h in
       strip_rec m s
-    | Zprimitive (ctx, op, c, rargs, kargs) as z :: s ->
+    | Zprimitive (ctxop, c, rargs, kargs) as z :: s ->
       let n, s = strip_rec (zip h [z]) s in
       let rargs = List.map (lift_fconstr n) rargs in
       let kargs = List.map (fun (kd, arg) -> kd, lift_fconstr n arg) kargs in
-      n, Zprimitive (ctx, op, c, rargs, kargs) :: s
+      n, Zprimitive (ctxop, c, rargs, kargs) :: s
     | (Zfix _ :: _ | []) as s -> 0, s
       (* We can reduce under a fix using the regular mechanism,
          so no need to remove lifts after them. *)
@@ -1660,7 +1678,7 @@ let contract_fix_vect ctx fix =
 let unfold_projection info ctx p r =
   if red_projection info.i_flags p
   then
-    Some (Zproj (ctx, Projection.repr p, r))
+    Some (Zproj (mkc ctx @@ Projection.repr p, r))
   else None
 
 (************************************************************************)
@@ -2001,7 +2019,7 @@ let rec skip_irrelevant_stack info stk = match stk with
 | (Zfix _ | Zproj _) :: s ->
   (* Typing rules ensure that fix / proj over SProp is irrelevant *)
   skip_irrelevant_stack info s
-| ZcaseT (_, _, _, _, (_,r), _, e) :: s ->
+| ZcaseT (_, _, _, (_,r), _, e) :: s ->
   let r = usubst_relevance e r in
   if is_irrelevant info r then skip_irrelevant_stack info s
   else stk
@@ -2031,7 +2049,7 @@ let rec knh info tab m stk =
       if is_irrelevant info r' then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        knh info tab t (ZcaseT(fctx m,ci,u,pms,p,br,e)::zupdate info m stk)
+        knh info tab t (ZcaseT(mkc (fctx m) ci,u,pms,p,br,e)::zupdate info m stk)
     | FFix (((ri, n), (lna, _, _)), e) ->
       if is_irrelevant info (usubst_relevance e (lna.(n)).binder_relevance) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
@@ -2082,7 +2100,7 @@ and knht info tab e ctx t stk =
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        knht info tab e ctx t (ZcaseT(ctx, ci, u, pms, p, br, e)::stk)
+        knht info tab e ctx t (ZcaseT(mkc ctx ci, u, pms, p, br, e)::stk)
     | Case(ci,u,pms,(_,r as p),CaseInvert{indices},t,br) ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
@@ -2327,7 +2345,8 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
       let loc = LocStart { elims; depth; stack; next } in
       let loc = Array.fold_right2 (fun patterns arg next -> LocArg { patterns; depth; arg; next }) (Array.transpose (Array.map (Status.split_array np) pargs)) args loc in
       match_main red info tab ~pat_state states loc
-  | ZcaseT (ctx, ci, u, pms, ((pctx, p), _), brs, e) :: s ->
+  | ZcaseT (ci, u, pms, ((pctx, p), _), brs, e) :: s ->
+      let ctx = cctx ci and ci = cval ci in
       let prets, pbrss, elims, states = extract_or_kill4 (function [@ocaml.warning "-4"]
       | PECase (pind, pret, pbrs) :: es, subst ->
         if not @@ QInd.equal (info_env info) pind ci.ci_ind then None else
@@ -2365,7 +2384,8 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
       in
       let loc = LocArg { patterns = prets; depth = pdepth + depth; arg = mk_clos ctx pred_e p; next = loc } in
       match_main red info tab ~pat_state states loc
-  | Zproj (_, proj', _) :: s ->
+  | Zproj (proj', _) :: s ->
+      let proj' = cval proj' in
       let elims, states = extract_or_kill2 (function [@ocaml.warning "-4"]
       | PEProj proj :: es, subst ->
         if not @@ QProjection.Repr.equal (info_env info) proj proj' then None else
@@ -2653,7 +2673,7 @@ let rec knr info tab ~pat_state m stk =
             let () = record_step tab Delta ctx in
             let c = match fl with ConstKey c -> c | RelKey _ | VarKey _ -> assert false in
             let rargs, a, nargs, stk = get_native_args1 op c stk in
-            kni info tab ~pat_state a (Zprimitive(ctx,op,c,rargs,nargs)::stk)
+            kni info tab ~pat_state a (Zprimitive(mkc ctx op,c,rargs,nargs)::stk)
           else
             (* Similarly to fix, partially applied primitives are not Ntrl! *)
             knr_ret info tab ~pat_state (m, stk)
@@ -2666,7 +2686,8 @@ let rec knr info tab ~pat_state m stk =
     begin match [@ocaml.warning "-4"] stk with
     | (Zshift _ | Zupdate _ | Zapp _) :: _ ->
       assert false (* knh / strip_update_shift_absorb_app *)
-    | ZcaseT(case_ctx, ci,_,pms,_,br,e)::s when use_match ->
+    | ZcaseT(ci,_,pms,_,br,e)::s when use_match ->
+      let case_ctx = cctx ci and ci = cval ci in
       (* instance on the case and instance on the constructor are compatible by typing *)
       record_step tab Match case_ctx;
       let (br, e) = get_branch info ci pms c args br e in
@@ -2676,7 +2697,8 @@ let rec knr info tab ~pat_state m stk =
       record_step tab Fix (fctx fx);
       let (fxe,fxbd) = contract_fix_vect (fctx fx) (fterm fx) in
       knit info tab ~pat_state fxe (fctx fx) fxbd stk'
-    | Zproj (proj_ctx,p,_)::s when use_match ->
+    | Zproj (p,_)::s when use_match ->
+      let proj_ctx = cctx p and p = cval p in
       let rargs = drop_parameters (Projection.Repr.npars p) args in
       let rarg = rargs.(Projection.Repr.arg p) in
       record_step tab Match proj_ctx;
@@ -2704,7 +2726,8 @@ let rec knr info tab ~pat_state m stk =
       knit info tab ~pat_state (usubs_cons v e) (fctx m) bd stk
   | FInt _ | FFloat _ | FString _ | FArray _ ->
     (match [@ocaml.warning "-4"] strip_update_shift_app m stk with
-     | (_, m, _, Zprimitive(ctx,op,(_,u as c),rargs,nargs)::s) ->
+     | (_, m, _, Zprimitive(ctxop,(_,u as c),rargs,nargs)::s) ->
+       let ctx = cctx ctxop and op = cval ctxop in
        let (rargs, nargs) = skip_native_args (m::rargs) nargs in
        begin match nargs with
        | [] ->
@@ -2723,7 +2746,7 @@ let rec knr info tab ~pat_state m stk =
            end
          | (kd,a)::nargs ->
            assert (kd = CPrimitives.Kwhnf);
-           kni info tab ~pat_state a (Zprimitive(ctx,op,c,rargs,nargs)::s)
+           kni info tab ~pat_state a (Zprimitive(ctxop,c,rargs,nargs)::s)
              end
      | (depth, _, _, stk) -> knr_ret info tab ~pat_state (m,zshift depth stk))
   | FCaseInvert (ci, u, pms, ((_pnas, p), _r), iv, _c, v, env) when red_set info.i_flags fMATCH ->
@@ -2935,7 +2958,8 @@ and zip_term info tab m stk = match stk with
 | [] -> m
 | Zapp args :: s ->
     zip_term info tab (mkApp(m, Array.map (kl info tab) args)) s
-| ZcaseT(ctx, ci, u, pms, (p,r), br, e) :: s ->
+| ZcaseT(ci, u, pms, (p,r), br, e) :: s ->
+  let ctx = cctx ci and ci = cval ci in
   let zip_ctx (nas, c) =
       let nas = Array.map (usubst_binder e) nas in
       let e = usubs_liftn (Array.length nas) e in
@@ -2946,7 +2970,8 @@ and zip_term info tab m stk = match stk with
     let t = mkCase(ci, u, Array.map (fun c -> klt info tab e ctx c) pms, (zip_ctx p, r),
       NoInvert, m, Array.map zip_ctx br) in
     zip_term info tab t s
-| Zproj (_ctx,p,r)::s ->
+| Zproj (p,r)::s ->
+    let p = cval p in
     let t = mkProj (Projection.make p true, r, m) in
     zip_term info tab t s
 | Zfix(fx,par)::s ->
@@ -2956,7 +2981,7 @@ and zip_term info tab m stk = match stk with
     zip_term info tab (lift n m) s
 | Zupdate(_rf)::s ->
     zip_term info tab m s
-| Zprimitive(_,_,c,rargs, kargs)::s ->
+| Zprimitive(_,c,rargs, kargs)::s ->
     let kargs = List.map (fun (_,a) -> kl info tab a) kargs in
     let args =
       List.fold_left (fun args a -> kl info tab a ::args) (m::kargs) rargs in
@@ -3014,7 +3039,7 @@ let unfold_ref_with_args infos tab m v =
   | Primitive op when check_native_args op v ->
     let c = match [@ocaml.warning "-4"] fl with ConstKey c -> c | _ -> assert false in
     let rargs, a, nargs, v = get_native_args1 op c v in
-    Some (a, (Zupdate a::(Zprimitive(cons_context fl (fctx m),op,c,rargs,nargs)::v)))
+    Some (a, (Zupdate a::(Zprimitive(mkc (cons_context fl (fctx m)) op,c,rargs,nargs)::v)))
   | Symbol (u, b, r) ->
     RedPattern.match_symbol knred (infos_with_reds infos all) tab ~pat_state:(RedPattern.Nil Yes) fl (u, b, r) v
   | Undef _ | OpaqueDef _ | Primitive _ -> None
