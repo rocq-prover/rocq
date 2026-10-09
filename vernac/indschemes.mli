@@ -16,13 +16,13 @@ type resolved_scheme = Names.Id.t CAst.t * Indrec.dep_flag * Names.inductive * U
 
 (** Build and register the boolean equalities associated to an inductive type *)
 
-val declare_beq_scheme : ?locmap:Ind_tables.Locmap.t -> MutInd.t -> unit
+val declare_beq_scheme : ?locmap:Ind_tables.Locmap.t -> poly:PolyFlags.t -> MutInd.t -> unit
 
-val declare_eq_decidability : ?locmap:Ind_tables.Locmap.t -> MutInd.t -> unit
+val declare_eq_decidability : ?locmap:Ind_tables.Locmap.t -> poly:PolyFlags.t -> MutInd.t -> unit
 
 (** Build and register rewriting schemes for an equality-like inductive type *)
 
-val declare_rewriting_schemes : ?loc:Loc.t -> inductive -> unit
+val declare_rewriting_schemes : ?loc:Loc.t -> poly:PolyFlags.t -> inductive -> unit
 
 (** Mutual Minimality/Induction scheme.
     [force_mutual] forces the construction of eliminators having the same predicates and
@@ -40,20 +40,20 @@ val do_scheme : register:bool -> Environ.env -> (Id.t CAst.t option * Vernacexpr
 
 (** Main call to Scheme Equality command *)
 
-val do_scheme_equality : ?locmap:Ind_tables.Locmap.t -> Vernacexpr.equality_scheme_type -> Libnames.qualid Constrexpr.or_by_notation -> unit
+val do_scheme_equality : ?locmap:Ind_tables.Locmap.t -> poly:PolyFlags.t -> Vernacexpr.equality_scheme_type -> Libnames.qualid Constrexpr.or_by_notation -> unit
 
 (** Combine a list of schemes into a conjunction of them *)
 
 val do_combined_scheme : lident -> Constant.t list -> unit
 
-type declare_mind_function = ?all_depth:int ->
+type declare_mind_function = ?all_depth:int -> poly:PolyFlags.t ->
   Entries.mutual_inductive_entry ->
   UState.named_universes_entry ->
   MutInd.t
 
 (** Hook called at each inductive type definition *)
 
-val declare_default_schemes : ?locmap:Ind_tables.Locmap.t ->
+val declare_default_schemes : ?locmap:Ind_tables.Locmap.t -> poly:PolyFlags.t ->
   ?all_depth:int ->
   declare_mind:declare_mind_function ->
   MutInd.t -> unit

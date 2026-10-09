@@ -30,6 +30,7 @@ val declare_mutual_inductive_with_eliminations
   -> ?default_dep_elim:default_dep_elim list
   -> ?schemes:declare_schemes
   -> ?all_depth:int
+  -> poly:PolyFlags.t (* Polymorphic status of the automatically declared schemes, *not* of the inductive type *)
   -> Entries.mutual_inductive_entry (* Inductive types declaration *)
   -> UState.named_universes_entry (* Global universes, including the template default instance *)
   -> one_inductive_impls list (* Implicit arguments *)

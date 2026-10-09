@@ -220,7 +220,7 @@ let globalize_mie subst mie =
 
 let rec declare_mutual_inductive_with_eliminations
     ?typing_flags ?(indlocs=[]) ?default_dep_elim ?(schemes=Default)
-    ?all_depth mie ubinders impls =
+    ?all_depth ~poly mie ubinders impls =
   let mie = match fst ubinders with
     | UState.Monomorphic_entry (_, subst) -> globalize_mie subst mie
     | UState.Polymorphic_entry _ -> mie
@@ -286,16 +286,16 @@ let rec declare_mutual_inductive_with_eliminations
     | Default ->
       if Option.has_some mie.mind_entry_private then ()
       else
-        let declare_mind ?all_depth entry univs =
-          declare_mutual_inductive_with_eliminations ?typing_flags ?all_depth entry univs []
+        let declare_mind ?all_depth ~poly entry univs =
+          declare_mutual_inductive_with_eliminations ?typing_flags ?all_depth ~poly entry univs []
         in
-        Indschemes.declare_default_schemes ?all_depth ~declare_mind mind ~locmap
+        Indschemes.declare_default_schemes ?all_depth ~poly ~declare_mind mind ~locmap
   in
   mind
 
 let do_scheme_all id strpos =
-  let declare_mind ?all_depth entry univs =
-    declare_mutual_inductive_with_eliminations ?all_depth entry univs []
+  let declare_mind ?all_depth ~poly entry univs =
+    declare_mutual_inductive_with_eliminations ?all_depth ~poly entry univs []
   in
   Indschemes.Internal.do_scheme_all ~user_call_scheme:true ~declare_mind id strpos
 

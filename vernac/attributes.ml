@@ -344,6 +344,12 @@ let poly kind = poly_gen ~default:is_universe_polymorphism kind
 
 let poly_def = poly PolyFlags.Definition
 
+let get_current_poly () =
+  PolyFlags.make
+    ~univ_poly:(is_universe_polymorphism ())
+    ~collapse_sort_variables:(should_collapse_sort_variables ())
+    ~cumulative:(is_polymorphic_inductive_cumulativity ())
+
 let template =
   qualify_attribute ukey
     (bool_attribute ~name:"template")
