@@ -157,6 +157,8 @@ let enable_vm = ref false
 
 let output_context = ref false
 
+let allowed_axioms = ref CString.Set.empty
+
 let warn_no_bytecode =
   CWarnings.create ~name:"bytecode-compiler-disabled" ~category:CWarnings.CoreCategories.bytecode_compiler
     Pp.(fun () ->
@@ -231,6 +233,7 @@ let print_usage_channel co command =
 \n  -v, --version               print coqchk version and exit\
 \n  -o, --output-context        print the list of assumptions\
 \n  -axiom-free                 fail if axioms or unsafe features are used\
+\n  -allow-axiom name           allow this axiom with -axiom-free (repeatable)\
 \n  -m, --memory                print the maximum heap size\
 \n  -silent                     disable trace of constants being checked\
 \n\
@@ -436,6 +439,10 @@ let parse_args argv =
 
     | "-axiom-free" :: rem -> CheckFlags.axiom_free := true; parse rem
 
+    | "-allow-axiom" :: name :: rem ->
+        allowed_axioms := CString.Set.add name !allowed_axioms; parse rem
+    | "-allow-axiom" :: [] -> usage 1
+
     | "-admit" :: s :: rem -> add_admit s; parse rem
     | "-admit" :: [] -> usage 1
 
@@ -449,7 +456,9 @@ let parse_args argv =
         fatal_error (str "Unknown option " ++ str s) 1
     | s :: rem ->  add_compile s; parse rem
   in
-  parse (List.tl (Array.to_list argv))
+  parse (List.tl (Array.to_list argv));
+  if not !CheckFlags.axiom_free && not (CString.Set.is_empty !allowed_axioms) then
+    CErrors.user_err (str "-allow-axiom requires -axiom-free.")
 
 let init_profile ~file =
   let ch = open_out file in
@@ -502,6 +511,7 @@ let main () =
   let senv, axioms = run senv in
   let env = Safe_typing.env_of_safe_env senv in
   Check_stat.stats env (if !output_context then Some axioms else None);
-  if !CheckFlags.axiom_free && not (Mod_checking.is_axiom_free env axioms) then
+  if !CheckFlags.axiom_free &&
+     not (Mod_checking.is_axiom_free ~allowed:!allowed_axioms env axioms) then
     fatal_error (str "Axioms or unsafe features found (-axiom-free).") 1;
   exit 0

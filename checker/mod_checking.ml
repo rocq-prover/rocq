@@ -27,10 +27,13 @@ let check_flags ~isind axioms kn flags =
     if !CheckFlags.axiom_free then CErrors.user_err Pp.(str "Axioms or unsafe features found (-axiom-free).")
     else {axioms with unsafe_flags = KerName.Map.add kn flags axioms.unsafe_flags}
 
-let is_axiom_free env axioms =
-  let primitive c = Environ.is_primitive_type env (Names.Constant.make1 c) in
+let is_axiom_free ?(allowed=CString.Set.empty) env axioms =
+  let permitted c =
+    Environ.is_primitive_type env (Names.Constant.make1 c) ||
+    CString.Set.mem (KerName.to_string c) allowed
+  in
   not (Environ.rewrite_rules_allowed env) &&
-  KerName.Set.for_all primitive axioms.undef &&
+  KerName.Set.for_all permitted axioms.undef &&
   KerName.Map.is_empty axioms.unsafe_flags
 
 type check_state = {

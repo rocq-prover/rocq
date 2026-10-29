@@ -22,7 +22,7 @@ exception BadConstant of KerName.t * Pp.t
 
 val empty_axioms : axioms
 
-val is_axiom_free : Environ.env -> axioms -> bool
+val is_axiom_free : ?allowed:CString.Set.t -> Environ.env -> axioms -> bool
 
 (** Record assumptions hidden by module signatures without type checking. *)
 val collect_library_axioms : axioms -> Safe_typing.compiled_library -> axioms
