@@ -1745,20 +1745,25 @@ module MiniEConstr = struct
   type t = econstr
 
   let rec whd_evar sigma c =
+    (* [same ev knd]: [knd] is the view of the undefined evar [ev] itself *)
+    let same (evk, args) knd = match knd with
+      | Evar (evk', args') -> Evar.equal evk evk' && args == args'
+      | _ -> false
+    in
     match Constr.kind c with
     | Evar ev ->
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
-      if Constr.kind c == knd then c
+      if same ev knd then c
       else whd_kind sigma h knd
     | App (f, args) when isEvar f ->
       (* Enforce smart constructor invariant on applications *)
       let (h, knd) = Expand.kind sigma Expand.empty_handle f in
-      if Constr.kind f == knd then c
+      if same (destEvar f) knd then c
       else mkApp (whd_kind sigma h knd, args)
     | Cast (c0, k, t) when isEvar c0 ->
       (* Enforce smart constructor invariant on casts. *)
       let (h, knd) = Expand.kind sigma Expand.empty_handle c0 in
-      if Constr.kind c0 == knd then c
+      if same (destEvar c0) knd then c
       else mkCast (whd_kind sigma h knd, k, t)
     | _ -> c
   and whd_kind sigma h knd =
@@ -1768,8 +1773,32 @@ module MiniEConstr = struct
   let mkLEvar = mkLEvar
   let replace_vars = replace_vars
   let kind sigma c = Constr.kind (whd_evar sigma c)
+  let[@inline] repr_node sigma c = Constr.repr_node (whd_evar sigma c)
   let kind_upto = kind
   let of_kind = Constr.of_kind
+  (* The specialized constructors build the node directly, without the
+     intermediate [kind_of_term] block of [of_kind]. *)
+  let mkRel = Constr.mkRel
+  let mkVar = Constr.mkVar
+  let mkMeta = Constr.mkMeta
+  let mkEvar = Constr.mkEvar
+  let mkSort = Constr.mkSort
+  let mkCast = Constr.mkCast
+  let mkProd = Constr.mkProd
+  let mkLambda = Constr.mkLambda
+  let mkLetIn = Constr.mkLetIn
+  let mkApp = Constr.mkApp
+  let mkConstU = Constr.mkConstU
+  let mkIndU = Constr.mkIndU
+  let mkConstructU = Constr.mkConstructU
+  let mkCase = Constr.mkCase
+  let mkFix = Constr.mkFix
+  let mkCoFix = Constr.mkCoFix
+  let mkProj = Constr.mkProj
+  let mkInt = Constr.mkInt
+  let mkFloat = Constr.mkFloat
+  let mkString = Constr.mkString
+  let mkArray = Constr.mkArray
   let of_constr c = c
   let of_constr_array v = v
   let unsafe_to_constr c = c

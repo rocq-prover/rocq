@@ -113,6 +113,9 @@ val kind : Evd.evar_map -> t -> (t, t, ESorts.t, EInstance.t, ERelevance.t) Cons
 (** Same as {!Constr.kind} except that it expands evars and normalizes
     universes on the fly. *)
 
+val repr_node : Evd.evar_map -> t -> (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.Node.t
+(** Same as {!kind}, for the node: see {!Constr.repr_node}. *)
+
 val kind_upto : Evd.evar_map -> Constr.t ->
   (Constr.t, Constr.t, Sorts.t, UVars.Instance.t, Sorts.relevance) Constr.kind_of_term
 

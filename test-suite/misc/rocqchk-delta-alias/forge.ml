@@ -59,7 +59,9 @@ module Layout = struct
   let kerpair_dual_tag = 1
   let kerpair_user = 0
 
-  (* Constr.kind_of_term *)
+  (* Constr.t: the tags of Constr.kind_of_term, with the stored summary as
+     an additional first field *)
+  let constr_first = 1
   let constr_prod_tag = 6
   let constr_app_tag = 9
   let constr_const_tag = 10
@@ -234,13 +236,15 @@ let rec map_names f term =
   else
     match Obj.tag term with
     | t when t = Layout.constr_prod_tag ->
-      term |> upd 1 (map_names f) |> upd 2 (map_names f)
+      term |> upd Layout.(constr_first + 1) (map_names f)
+      |> upd Layout.(constr_first + 2) (map_names f)
     | t when t = Layout.constr_app_tag ->
-      term |> upd 0 (map_names f) |> upd 1 (map_array (map_names f))
+      term |> upd Layout.constr_first (map_names f)
+      |> upd Layout.(constr_first + 1) (map_array (map_names f))
     | t when t = Layout.constr_const_tag ->
-      upd 0 (upd 0 f) term
+      upd Layout.constr_first (upd 0 f) term
     | t when t = Layout.constr_ind_tag ->
-      upd 0 (upd 0 (upd 0 f)) term
+      upd Layout.constr_first (upd 0 (upd 0 f)) term
     | _ -> term
 
 let named label term =
