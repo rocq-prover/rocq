@@ -6,21 +6,6 @@ UNIVERSES:
  0 ≤ u
    ≤ v
    ≤ w
-   < option.u0
-   < sig.u0
-   < sum.u0
-   < eq.u0
-   < sig2.u0
-   < sum.u1
-   < sigT.u0
-   < prod.u0
-   < sigT.u1
-   < prod.u1
-   < sigT2.u0
-   < sigT2.u1
-   < sigT2.u2
-   < list.u0
-   < sumor.u0
  u ≤ v
  v ≤ w
 SORTS:
@@ -47,21 +32,6 @@ UNIVERSES:
    ≤ ℓ3
    ≤ ℓ4
    ≤ ℓ5
-   < option.u0
-   < sig.u0
-   < sum.u0
-   < eq.u0
-   < sig2.u0
-   < sum.u1
-   < sigT.u0
-   < prod.u0
-   < sigT.u1
-   < prod.u1
-   < sigT2.u0
-   < sigT2.u1
-   < sigT2.u2
-   < list.u0
-   < sumor.u0
  ℓ2 < ℓ5
  ℓ3 ≤ ℓ1
  ℓ4 ≤ ℓ1
