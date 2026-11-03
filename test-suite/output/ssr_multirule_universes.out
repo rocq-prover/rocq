@@ -1,26 +1,13 @@
 UNIVERSE VARIABLES:
- {?ℓ8 i}
+ {i}
 DEFINED LOCAL VARIABLES:
- ext1.ℓ7 = i (local), ℓ4 = i (local), ℓ3 = i (local), ℓ2 = i (local)
+ ssr_multirule_universes:42 = i(local) 
+ ssr_multirule_universes:35 = i(local) 
+ ssr_multirule_universes:34 = i(local) 
+ ssr_multirule_universes:33 = i(local) 
 UNIVERSES:
  0 ≤ i
-   ≤ ℓ8
-   < option.u0
-   < sig.u0
-   < sum.u0
-   < eq.u0
-   < sig2.u0
-   < sum.u1
-   < sigT.u0
-   < prod.u0
-   < sigT.u1
-   < prod.u1
-   < sigT2.u0
-   < sigT2.u1
-   < sigT2.u2
-   < list.u0
-   < sumor.u0
- i ≤ ℓ8
+ i ≤ eq_ind_r.u0
 SORTS:
   |= Prop -> SProp
      Type -> Prop
@@ -28,11 +15,11 @@ SORTS:
      
 
 VARIANCES:
- ℓ8;
- i: infer: = in 1st binder, infer: = (* for typing) in term,
-   infer: = (* for typing) in type, predicative
+ ssr_multirule_universes:32: infer: = in 1st binder,
+                           infer: = (* for typing) in term,
+                           infer: = (* for typing) in type,  predicative
 WEAK CONSTRAINTS:
  
 
 Normalized constraints:
- {i} | 
+ {i} | i ≤ eq_ind_r.u0

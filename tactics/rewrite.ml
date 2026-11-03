@@ -93,9 +93,9 @@ let app_poly_nocheck env evars f args =
   let evars, fc = f env evars in
     evars, mkApp (fc, args)
 
-(* Checked for both sorts: the constants of the polymorphic Corelib have universes, whose
-   constraints are only recorded by checking the applications *)
-let app_poly_sort _b = app_poly_check
+let app_poly_sort b =
+  if b then app_poly_nocheck
+  else app_poly_check
 
 let find_class_proof proof_type proof_method env evars carrier relation =
   try
@@ -664,7 +664,7 @@ module PropGlobal = struct
   module Consts =
   struct
     let prefix = "rewrite.prop"
-    let app_poly = app_poly_check (* See [app_poly_sort] *)
+    let app_poly = app_poly_nocheck
     let arrow = bind_global "core" "arrow"
     let rocq_inverse = bind_global "core" "flip"
   end

@@ -31,16 +31,7 @@ Definition arrow (A B : Type) := A -> B.
 
 Definition flip {A B C : Type} (f : A -> B -> C) := fun x y => f y x.
 
-Module Import TypeProduct.
-
-  Cumulative Record prodT A B :=
-    { fst : A; snd : B }.
-  Arguments fst {A B}.
-  Arguments snd {A B}.
-
-End TypeProduct.
-
-Definition iffT (A B : Type) := (prodT (A -> B) (B -> A)).
+Definition iffT (A B : Type) := ((A -> B) * (B -> A))%type.
 
 Global Typeclasses Opaque flip arrow iffT.
 
@@ -339,15 +330,16 @@ Instance iffT_Reflexive : Reflexive iffT.
 Proof. firstorder. Defined.
 #[global]
 Instance iffT_Symmetric : Symmetric iffT.
-Proof. intros A B [f g]; split; assumption. Defined.
+Proof. intros A B [f g]; exact (g, f). Defined.
 #[global]
 Instance iffT_Transitive : Transitive iffT.
-Proof. intros A B C [f g] [f' g']; split; intro x; [exact (f' (f x)) | exact (g (g' x))]. Defined.
+Proof. intros A B C [f g] [f' g']; exact (fun x => f' (f x), fun x => g (g' x)). Defined.
 #[global]
 Instance iffT_equivalence : Equivalence iffT := {|
   Equivalence_Reflexive := iffT_Reflexive;
-  Equivalence_Symmetric := iffT_Symmetric;
-  Equivalence_Transitive := iffT_Transitive |}.
+  Equivalence_Symmetric := fun A B '(f, g) => (g, f);
+  Equivalence_Transitive := fun A B C '(f, g) '(f', g') =>
+    (fun x => f' (f x), fun x => g (g' x)) |}.
 
 (** We now develop a generalization of results on crelations for arbitrary predicates.
    The resulting theory can be applied to homogeneous binary crelations but also to
@@ -359,7 +351,6 @@ Local Open Scope list_scope.
 
 (** We define the various operations which define the algebra on binary crelations *)
 Section Binary.
-  Universe u.
   Context {A : Type}.
 
   Definition relation_equivalence : crelation (crelation A) :=
@@ -400,14 +391,12 @@ Section Binary.
    morphism for equivalence (see Morphisms).  It is also sufficient to
    show that [R] is antisymmetric w.r.t. [eqA] *)
 
-  Global Instance partial_order_antisym
-    `(PartialOrder eqA R) : Antisymmetric eqA R.
+  Global Instance partial_order_antisym `(PartialOrder eqA R) : Antisymmetric eqA R.
   Proof.
     intros x y Hxy Hyx; destruct (partial_order_equivalence x y) as [_ g]; exact (g (Hxy, Hyx)).
   Qed.
 
-  Lemma PartialOrder_inverse
-    `(PartialOrder eqA R) : PartialOrder eqA (flip R).
+  Lemma PartialOrder_inverse `(PartialOrder eqA R) : PartialOrder eqA (flip R).
   Proof.
     intros x y; destruct (partial_order_equivalence x y) as [f g]; split.
     - intros Hxy; destruct (f Hxy) as [Hl Hr]; exact (Hr, Hl).
@@ -444,7 +433,3 @@ Register symmetry as rewrite.type.symmetry.
 Register Transitive as rewrite.type.Transitive.
 Register transitivity as rewrite.type.transitivity.
 Register RewriteRelation as rewrite.type.RewriteRelation.
-Register prodT as rewrite.type.prodT.type.
-Register Build_prodT as rewrite.type.prodT.intro.
-Register TypeProduct.fst as rewrite.type.prodT.proj1.
-Register TypeProduct.snd as rewrite.type.prodT.proj2.

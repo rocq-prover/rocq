@@ -328,11 +328,11 @@ Proof. firstorder. Qed.
 (** Essential subrelation instances for [iffT] and [arrow]. *)
 
 #[global]
-Instance iffT_arrow_subrelation@{i} : subrelation iffT@{i i} arrow@{i i} | 2.
+Instance iffT_arrow_subrelation : subrelation iffT arrow | 2.
 Proof. intros A B [f _]; exact f. Qed.
 
 #[global]
-Instance iffT_flip_arrow_subrelation@{i} : subrelation iffT@{i i} (flip arrow@{i i}) | 2.
+Instance iffT_flip_arrow_subrelation : subrelation iffT (flip arrow) | 2.
 Proof. intros A B [_ g]; exact g. Qed.
 
 (** We use an extern hint to help unification. *)
@@ -498,8 +498,8 @@ Section GenericInstances.
     intros R R' HRR' S S' HSS' f g.
     unfold respectful , relation_equivalence in *; simpl in *.
     split ; intros H x y Hxy.
-    - apply (HSS' _ _). apply H. now apply (HRR' _ _).
-    - apply (HSS' _ _). apply H. now apply (HRR' _ _).
+    - apply (fst (HSS' _ _)). apply H. now apply (snd (HRR' _ _)).
+    - apply (snd (HSS' _ _)). apply H. now apply (fst (HRR' _ _)).
   Qed.
 
   (** [R] is Reflexive, hence we can build the needed proof. *)
@@ -605,8 +605,8 @@ Instance proper_proper {A} : Proper (relation_equivalence ==> eq ==> iffT) (@Pro
 Proof.
   intros R R' HRR' x y <-. red in HRR'.
   split ; red ; intros. 
-  - now apply (HRR' _ _).
-  - now apply (HRR' _ _).
+  - now apply (fst (HRR' _ _)).
+  - now apply (snd (HRR' _ _)).
 Qed.
 
 Ltac proper_reflexive :=
@@ -755,12 +755,8 @@ Qed.
 Require Import Relation_Definitions.
 
 #[global]
-Instance PartialOrder_proper_type
-  {A : Type} {eqA : crelation A} {equ : Equivalence eqA}
-  {R : crelation A} {preo : PreOrder R}
-  (_ : PartialOrder eqA R) :
-  Proper
-    (@respectful _ _ eqA (@respectful _ _ eqA iffT)) R.
+Instance PartialOrder_proper_type `(PartialOrder A eqA R) :
+  Proper (eqA==>eqA==>iffT) R.
 Proof.
 intros x x' Hx y y' Hy.
 destruct (partial_order_equivalence x x') as [fx _]; destruct (fx Hx) as [Hxx' Hx'x].
@@ -802,7 +798,8 @@ split.
   + left. apply transitivity with y; auto.
   + left. eapply H1; try eassumption.
     * apply reflexivity.
-  + left. refine (TypeProduct.snd (H1 _ _ _ _ _ _) _); [eassumption|apply reflexivity|eassumption].
+    * now apply symmetry.
+  + left. eapply H1; [eassumption|apply reflexivity|eassumption].
   + right. apply transitivity with y; auto.
 Qed.
 
@@ -811,10 +808,7 @@ Hint Extern 4 (PreOrder (relation_disjunction _ _)) =>
   class_apply StrictOrder_PreOrder : typeclass_instances.
 
 Lemma StrictOrder_PartialOrder
-  {A : Type} {eqA : crelation A} (H : Equivalence eqA)
-  {R : crelation A} (H0 : StrictOrder R)
-  (H1 : Proper
-    (@respectful _ _ eqA (@respectful _ _ eqA iffT)) R) :
+  `(Equivalence A eqA, StrictOrder A R, Proper _ (eqA==>eqA==>iffT) R) :
   PartialOrder eqA (relation_disjunction R eqA).
 Proof.
 intros. intros x y. compute. split.

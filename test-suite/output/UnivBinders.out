@@ -288,12 +288,9 @@ Universe u0 already exists.
 File "./output/UnivBinders.v", line 253, characters 6-26:
 The command has indeed failed with message:
 Tactic failure: Not equal (due to universes).
-eq_rect@{ℓ1 ℓ2}
-     : forall (A : Type@{ℓ2}) (x : A) (P : A -> Type@{ℓ1}),
+eq_rect
+     : forall (A : Type@{eq_rect.u1}) (x : A) (P : A -> Type@{eq_rect.u0}),
        P x -> forall y : A, x = y -> P y
-(* {ℓ2 ℓ1} | 
-Normalized constraints:
- {ℓ2 ℓ1} |  *)
 File "./output/UnivBinders.v", line 269, characters 26-36:
 Warning: Support for Type@{s;l} is deprecated. Use "Univ@{s;l}" instead.
 [deprecated-type-sort-poly-syntax,deprecated-since-9.3,deprecated,default]
