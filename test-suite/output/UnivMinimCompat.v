@@ -10,7 +10,7 @@ Definition box (I : Type) : Box := {| carrier := I |}.
 Definition same_box (I : Type) (G : Box) (e : G = box I) := e.
 About same_box.
 
-Set Universe Minimization Unbounded.
+Set Universe Minimization Compat.
 
 (* It is identified with the universe of [I] *)
 Definition same_box' (I : Type) (G : Box) (e : G = box I) := e.

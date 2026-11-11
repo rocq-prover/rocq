@@ -529,7 +529,7 @@ it is an atomic universe (i.e. not an algebraic max() universe).
    to the sort :g:`Set` and only collapses floating universes between
    themselves.
 
-.. flag:: Universe Minimization Unbounded
+.. flag:: Universe Minimization Compat
 
    Turning this :term:`flag` on (it is off by default) also minimizes the
    floating universes that occur invariantly in the type of a definition,

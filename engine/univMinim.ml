@@ -28,9 +28,9 @@ let { Goptions.get = get_set_minimization } =
 (* To also minimize the flexible universes without upper bound whose lower bound is an invariant
    level, whatever their own variance, and the flexible universes not occurring in the type
    (see [simplify_variables]) *)
-let { Goptions.get = get_unbounded_minimization } =
+let { Goptions.get = get_compat_minimization } =
   Goptions.declare_bool_option_and_ref
-    ~key:["Universe";"Minimization";"Unbounded"]
+    ~key:["Universe";"Minimization";"Compat"]
     ~value:false
     ()
 
@@ -157,7 +157,7 @@ let simplify_variables solve_flexibles above_prop above_zero internal partial so
     match UGraph.minimize ~require_entailed u graph0 with
       | HasSubst (graph, equivs, lbound) ->
         debug_each Pp.(fun () -> str"Minimizing " ++ Level.raw_pr u ++ str" resulted in lbound: " ++ Universe.pr Level.raw_pr lbound);
-        (* With [Universe Minimization Unbounded], a universe irrelevant to the type and the typing
+        (* With [Universe Minimization Compat], a universe irrelevant to the type and the typing
            of the definition is set to [Set] even without [Universe Minimization ToSet]: it only
            remains in the instances of the body, where it does not make the type less general *)
         (* (Not with partial information: the universes of a statement look irrelevant before the
@@ -172,7 +172,7 @@ let simplify_variables solve_flexibles above_prop above_zero internal partial so
           List.for_all (fun (l, (l', _)) -> irrelevant_level l && irrelevant_level l') equivs
         in
         let collapse_irrelevant () =
-          irrelevant && not partial && get_unbounded_minimization () && irrelevant_equivs ()
+          irrelevant && not partial && get_compat_minimization () && irrelevant_equivs ()
         in
         if allowed_instance ~allow_collapse_to_zero u lbound || collapse_irrelevant () then
           update_equivs_bound (flex, variances, graph) u lbound equivs
@@ -235,10 +235,10 @@ let simplify_variables solve_flexibles above_prop above_zero internal partial so
       (* Agressive minimization when the universe does not direcly affect the type of the expression. *)
       if not partial && not (CDebug.get_flag disable_solve_term) && type_variance == Irrelevant then
         if solve_term then minimize ~allow_collapse_to_zero:true u acc
-        (* [Universe Minimization Unbounded] also minimizes the universes not occurring in the type,
+        (* [Universe Minimization Compat] also minimizes the universes not occurring in the type,
            but not to [Set]: it could still constrain the universes of the type, e.g.
            [u <= max(v, w)] becomes [u <= v] when [w := Set] *)
-        else if get_unbounded_minimization () then minimize_not_to_set u acc
+        else if get_compat_minimization () then minimize_not_to_set u acc
         else simplify_impred u acc impred
       else simplify_impred u acc impred
   in
@@ -287,7 +287,7 @@ let simplify_variables solve_flexibles above_prop above_zero internal partial so
     match joint_minimize acc with None -> acc | Some acc -> rounds (n - 1) acc
   in
   let (flex, _, _ as acc) =
-    if partial || not (solve_term || get_unbounded_minimization ()) then acc else rounds 5 acc
+    if partial || not (solve_term || get_compat_minimization ()) then acc else rounds 5 acc
   in
   let simplify_max u (flex, variances, graph as acc) =
     (* u is an undefined flexible variable, lookup its variance information *)
@@ -301,12 +301,12 @@ let simplify_variables solve_flexibles above_prop above_zero internal partial so
       | _, _, _ -> acc
   in
   let (flex, _, _ as acc) = Level.Set.fold simplify_max flex acc in
-  (* With [Universe Minimization Unbounded], a flexible universe that is still undefined, e.g. one
+  (* With [Universe Minimization Compat], a flexible universe that is still undefined, e.g. one
      occurring invariantly, is set to its lower bound when no constraint bounds it from above, as
      the minimization ignoring variances did. The type loses generality, but the universes made by
      cumulative instances, only bounded from below by the universes of the instances, do not pile up. *)
   let (flex, _, _ as acc) =
-    if partial || not (get_unbounded_minimization ()) then acc else
+    if partial || not (get_compat_minimization ()) then acc else
     let simplify_unbounded u (flex, variances, graph as acc) =
       if not (Level.Set.mem u flex) || UGraph.has_upper_bound u graph then acc
       else match UGraph.minimize ~require_entailed u graph with
