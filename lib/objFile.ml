@@ -211,11 +211,17 @@ type summary_disk
 
 let summary_seg : summary_disk id = make_id "summary"
 
-let rec assert_string_list v =
-  if Obj.is_int v then assert (Int.equal (Obj.magic v) 0)
+(* A [DirPath.t], i.e. a list of [Id.t], where [Id.t = int * string] (the
+   hash of the string, then the string) *)
+let rec string_list_of_dirpath v =
+  if Obj.is_int v then let () = assert (Int.equal (Obj.magic v) 0) in []
   else
-    let () = assert (Obj.tag v = 0 && Obj.size v = 2 && Obj.tag (Obj.field v 0) = Obj.string_tag) in
-    assert_string_list (Obj.field v 1)
+    let () = assert (Obj.tag v = 0 && Obj.size v = 2) in
+    let id = Obj.field v 0 in
+    let () = assert (Obj.is_block id && Obj.tag id = 0 && Obj.size id = 2
+                     && Obj.is_int (Obj.field id 0)
+                     && Obj.tag (Obj.field id 1) = Obj.string_tag) in
+    (Obj.obj (Obj.field id 1) : string) :: string_list_of_dirpath (Obj.field v 1)
 
 let library_name f =
   let ch = with_magic_number_check (fun file -> open_in ~file) f in
@@ -223,5 +229,4 @@ let library_name f =
   let md = Obj.repr md in
   assert (Obj.tag md = 0 && Obj.size md > 1);
   let v = Obj.field (Obj.repr md) 0 in
-  assert_string_list v;
-  (Obj.magic v : string list)
+  string_list_of_dirpath v
