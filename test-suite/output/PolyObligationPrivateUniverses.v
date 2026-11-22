@@ -6,9 +6,9 @@ Set Universe Polymorphism.
 Set Printing Universes.
 Unset Transparent Obligations.
 
-#[local] Obligation Tactic := intros; exact (let _ := Type in I).
+#[local] Obligation Tactic := intros; exact (let _ := Type in eq_refl).
 
-Program Definition f@{u} (A : Type@{u}) : { B : Type@{u} | True } := exist _ A _.
+Program Definition f@{u} (A : Type@{u}) : { B : Type@{u} | B = A } := exist _ A _.
 
 About f_obligation_1.
 Print f.
