@@ -551,15 +551,17 @@ let inline_of_modtype inl mp mtb =
 
 (* The result carries inlined bodies, so it is a substitution resolver; the
    [delta] it starts from is the resolver of the module being passed. *)
-let inline_delta_resolver env inl mp mtb delta =
+let inline_delta_resolver ?(lax=false) env inl mp mtb delta =
   let constants = inline_of_modtype inl mp mtb in
   let rec make_inline delta = function
     | [] -> delta
     | kn :: r ->
-      let con = constant_of_delta_kn delta kn in
-      if not (Environ.mem_constant con env) then
-        error_no_such_label_sub (Constant.label con)
-          (ModPath.to_string (Constant.modpath con))
+      (* mem and lookup don't care about the canonical part *)
+      let con = Constant.make1 kn in
+      if lax && not (Environ.mem_constant con env) then
+        (* can happen if we didn't check subtyping yet (only outside the kernel) *)
+        error_no_such_label_sub (KerName.label kn)
+          (ModPath.to_string (KerName.modpath kn))
       else
         let constant = lookup_constant con env in
         let l = make_inline delta r in
