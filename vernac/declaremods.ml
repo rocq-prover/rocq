@@ -1052,11 +1052,12 @@ let subst_reso_of_struct inlined mp struc reso =
   else
     let rec walk mp struc accu =
       let fold accu (l, field) = match field with
-      | SFBconst _ ->
-        let kn = KerName.make mp l in
-        begin match KerName.Map.find_opt (kn_of_delta reso kn) inlined with
+      | SFBconst cb ->
+        let knu = KerName.make mp l in
+        let knc = Constant.canonical @@ Declareops.constant_of_decl knu cb in
+        begin match KerName.Map.find_opt knc inlined with
         | None -> accu
-        | Some c -> add_inline_body_delta_resolver kn c accu
+        | Some c -> add_inline_body_delta_resolver knu c accu
         end
       | SFBmodule mb ->
         begin match mod_type mb with
