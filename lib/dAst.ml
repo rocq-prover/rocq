@@ -26,11 +26,11 @@ let get_thunk (type s) : ('a, s) thunk -> 'a = function
 
 let get x = get_thunk x.v
 
-let make ?loc v = CAst.make ?loc (Value v)
+let make ?loc ?path v = CAst.make ?loc ?path (Value v)
 
-let delay ?loc v = CAst.make ?loc (Thunk (Lazy.from_fun v))
+let delay ?loc ?path v = CAst.make ?loc ?path (Thunk (Lazy.from_fun v))
 
-let force x = CAst.make ?loc:x.CAst.loc (Value (get_thunk x.v))
+let force x = CAst.make ?loc:x.CAst.loc ?path:x.CAst.path (Value (get_thunk x.v))
 
 let map f n = CAst.map (fun x -> map_thunk f x) n
 
