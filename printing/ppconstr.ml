@@ -42,7 +42,76 @@ let tag_type        = tag Tag.univ
 let tag_unparsing   = function
   | UnpTerminal s -> tag Tag.notation
   | _ -> do_not_tag ()
-let tag_constr_expr = do_not_tag
+let path_id_tag = "subterm-path:"
+let path_tag = "path:"
+
+(* the paths of the boxes tagged by the entry point being run, by id *)
+let path_table : (int, CAst.Path.t) Hashtbl.t option ref = ref None
+let path_id = ref 0
+
+let tag_subterm_path path pp = match path, !path_table with
+  | Some p, Some table ->
+    incr path_id;
+    Hashtbl.add table !path_id p;
+    Pp.tag (path_id_tag ^ string_of_int !path_id) pp
+  | _ -> pp
+
+(* the path named by a tag made by [tag_subterm_path] in [table] *)
+let path_of_id_tag table tag =
+  let n = String.length path_id_tag in
+  match int_of_string_opt (String.sub tag n (String.length tag - n)) with
+  | Some id -> Hashtbl.find_opt table id
+  | None -> None
+
+(* the tag of a box at path [p] in the tagged box at path [enclosing], if
+   it needs one; equal descents share their tag through [tags] *)
+let relative_tag tags ~enclosing p =
+  let tag o =
+    match Hashtbl.find_opt tags o with
+    | Some tag -> tag
+    | None ->
+      let tag = path_tag ^ CAst.Path.to_string o in
+      Hashtbl.add tags o tag; tag
+  in
+  match enclosing with
+  | None ->
+    Some (Option.cata tag path_tag (CAst.Path.offset ~from:CAst.Path.root p))
+  | Some q -> Option.map tag (CAst.Path.offset ~from:q p)
+
+(* [with_subterm_paths f] is the document printed by [f], with relative
+   path tags *)
+let with_subterm_paths f =
+  let saved = !path_table in
+  let table = Hashtbl.create 17 in
+  path_table := Some table;
+  let pp =
+    try f ()
+    with e -> let e = Exninfo.capture e in path_table := saved; Exninfo.iraise e
+  in
+  path_table := saved;
+  let open Pp in
+  let tags = Hashtbl.create 17 in
+  let rec aux enclosing pp = match repr pp with
+    | Ppcmd_tag (tag, t) when CString.is_prefix path_id_tag tag ->
+      begin match path_of_id_tag table tag with
+      | None -> aux enclosing t
+      | Some p ->
+        let t = aux (Some p) t in
+        match relative_tag tags ~enclosing p with
+        | Some tag -> unrepr (Ppcmd_tag (tag, t))
+        | None -> t
+      end
+    | Ppcmd_tag (tag, t) -> unrepr (Ppcmd_tag (tag, aux enclosing t))
+    | Ppcmd_glue l -> unrepr (Ppcmd_glue (List.map (aux enclosing) l))
+    | Ppcmd_box (b, t) -> unrepr (Ppcmd_box (b, aux enclosing t))
+    | Ppcmd_empty | Ppcmd_string _ | Ppcmd_sized_string _ | Ppcmd_print_break _
+    | Ppcmd_force_newline | Ppcmd_comment _ -> pp
+  in
+  aux None pp
+
+let tag_constr_expr (a : _ CAst.t) pp = tag_subterm_path a.CAst.path pp
+(* a bound name has the path of its binder's child 0 *)
+let pr_lname (na : lname) = tag_subterm_path na.CAst.path (pr_lname na)
 let tag_path = tag Tag.path
 let tag_ref = tag Tag.reference
 let tag_var = tag Tag.variable
@@ -386,7 +455,7 @@ and pr_patt ~flags sep pr lev_after inh p =
   let return cmds prec =
     let no_surround = Notation.prec_less prec inh in
     let lev_after = if no_surround then lev_after else no_after in
-    let pp = cmds lev_after in
+    let pp = tag_constr_expr p (cmds lev_after) in
     let pp = if no_surround then pp else surround pp in
     pr_with_comments ?loc:p.CAst.loc (sep() ++ pp) in
   match CAst.(p.v) with
@@ -620,7 +689,7 @@ let pr_appexpl pr lev_after (f,us) l =
       prlist (pr_sep_com spc (pr (Some lapp) (LevelLt lapp))) l ++
       pr_sep_com spc (pr lev_after (LevelLt lapp)) last in
   hov 2 (
-    str "@" ++ pr_reference f ++
+    tag_subterm_path f.CAst.path (str "@" ++ pr_reference f) ++
     pr_universe_instance us ++ pargs)
 
 let pr_app pr lev_after a l =
@@ -888,18 +957,29 @@ let term_pr = ref default_term_pr
 
 let set_term_pr = (:=) term_pr
 
-let pr_simpleconstr = pr no_after lsimpleconstr
-let pr_top = pr no_after ltop
+(* the entry points: each gives a finished document, whose subterm path
+   tags are relative (see [with_subterm_paths]) *)
+let pr_simpleconstr ~flags c =
+  with_subterm_paths (fun () -> pr ~flags no_after lsimpleconstr c)
+let pr_top ~flags c = with_subterm_paths (fun () -> pr ~flags no_after ltop c)
 
-let pr_constr_expr_n ~flags env sigma n c : Pp.t = pr_expr ~flags env sigma no_after n c
-let pr_constr_expr ~flags env sigma c : Pp.t = !term_pr.pr_constr_expr ~flags env sigma c
-let pr_lconstr_expr ~flags env sigma c : Pp.t = !term_pr.pr_lconstr_expr ~flags env sigma c
-let pr_constr_pattern_expr ~flags env sigma c : Pp.t = !term_pr.pr_constr_pattern_expr ~flags env sigma c
-let pr_lconstr_pattern_expr ~flags env sigma c : Pp.t = !term_pr.pr_lconstr_pattern_expr ~flags env sigma c
+let pr_constr_expr_n ~flags env sigma n c : Pp.t =
+  with_subterm_paths (fun () -> pr_expr ~flags env sigma no_after n c)
+let pr_constr_expr ~flags env sigma c : Pp.t =
+  with_subterm_paths (fun () -> !term_pr.pr_constr_expr ~flags env sigma c)
+let pr_lconstr_expr ~flags env sigma c : Pp.t =
+  with_subterm_paths (fun () -> !term_pr.pr_lconstr_expr ~flags env sigma c)
+let pr_constr_pattern_expr ~flags env sigma c : Pp.t =
+  with_subterm_paths (fun () -> !term_pr.pr_constr_pattern_expr ~flags env sigma c)
+let pr_lconstr_pattern_expr ~flags env sigma c : Pp.t =
+  with_subterm_paths (fun () -> !term_pr.pr_lconstr_pattern_expr ~flags env sigma c)
 
-let pr_cases_pattern_expr ~flags c : Pp.t = pr_patt ~flags (pr ~flags) no_after ltop c
+let pr_cases_pattern_expr ~flags c : Pp.t =
+  with_subterm_paths (fun () -> pr_patt ~flags (pr ~flags) no_after ltop c)
 
-let pr_binders ~flags env sigma l : Pp.t = pr_undelimited_binders ~flags spc true (pr_expr ~flags env sigma) l
+let pr_binders ~flags env sigma l : Pp.t =
+  with_subterm_paths (fun () ->
+      pr_undelimited_binders ~flags spc true (pr_expr ~flags env sigma) l)
 
 module CompactedDecl = struct
   type t =
