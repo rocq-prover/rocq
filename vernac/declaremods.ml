@@ -1536,15 +1536,6 @@ let declare_one_include_core (me,base,kind,inl) =
   let env = Global.env () in
   let is_mod = (kind == Modintern.Module) in
   let cur_mp = Global.current_modpath () in
-  let mbids,aobjs = InterpVisitor.get_module_sobjs is_mod env inl me in
-  let subst_self =
-    try
-      if List.is_empty mbids then raise NoIncludeSelf;
-      let typ = type_of_incl env is_mod me in
-      let reso = RawModOps.Interp.current_modresolver () in
-      include_subst env cur_mp reso mbids typ inl
-    with NoIncludeSelf -> empty_subst
-  in
   let base_mp = get_module_path me in
 
   let state = ((Global.universes (), Univ.UnivConstraints.empty), Reductionops.inferred_universes) in
@@ -1555,10 +1546,11 @@ let declare_one_include_core (me,base,kind,inl) =
       (forget_inline_delta_resolver (RawModOps.Interp.current_modresolver ()))
   in
   let _str, _resolver, (_, cst), _ =
-    Mod_typing.translate_mse_include is_mod state vm_state (Global.env ())
+    Mod_typing.translate_mse_include is_mod state vm_state env
       (Global.current_modpath ()) self inl me
   in
   let () = Global.add_univ_constraints cst in
+  let env = Global.env () in
   let () = assert (ModPath.equal cur_mp (Global.current_modpath ())) in
 
   let inlined = RawModOps.Interp.inlined_bodies env inl ~is_mod me in
@@ -1566,6 +1558,15 @@ let declare_one_include_core (me,base,kind,inl) =
   let struc = match RawModOps.Interp.current_struct () with
   | NoFunctor struc -> struc
   | MoreFunctor _ -> assert false
+  in
+  let mbids,aobjs = InterpVisitor.get_module_sobjs is_mod env inl me in
+  let subst_self =
+    try
+      if List.is_empty mbids then raise NoIncludeSelf;
+      let typ = type_of_incl env is_mod me in
+      let reso = RawModOps.Interp.current_modresolver () in
+      include_subst env cur_mp reso mbids typ inl
+    with NoIncludeSelf -> empty_subst
   in
   let subst =
     join subst_self
