@@ -54,9 +54,15 @@ let is_reserved_type ~flags na t =
 (**********************************************************************)
 (* Various externalisation functions *)
 
+(* [keep_path g c] is [c] with the path of the glob_constr [g] if [c] has
+   none (a node made from [g] keeps the path of [g]) *)
+let keep_path g c = match c.CAst.path, g.CAst.path with
+  | None, Some _ -> CAst.with_path g.CAst.path c
+  | _ -> c
+
 let insert_delimiters e = function
   | None -> e
-  | Some sc -> CAst.make @@ CDelimiters (DelimUnboundedScope,sc,e)
+  | Some sc -> CAst.make ?path:e.CAst.path @@ CDelimiters (DelimUnboundedScope,sc,e)
 
 let insert_pat_delimiters ?loc p = function
   | None -> p
@@ -275,7 +281,10 @@ let extern_record_pattern ~flags cstrsp args =
     Not_found | No_match | Exit -> None
 
 (* Better to use extern_glob_constr composed with injection/retraction ?? *)
-let rec extern_cases_pattern_in_scope ~flags ((custom,(lev_after:int option)),scopes as allscopes) vars pat =
+let rec extern_cases_pattern_in_scope ~flags allscopes vars pat =
+  keep_path pat (extern_cases_pattern_in_scope_r ~flags allscopes vars pat)
+
+and extern_cases_pattern_in_scope_r ~flags ((custom,(lev_after:int option)),scopes as allscopes) vars pat =
   try
     if !Flags.in_debugger || flags.ExternFlags.raw_literals then raise No_match;
     let (na,p,key) = uninterp_prim_token_cases_pattern ~print_float:flags.float pat scopes in
@@ -593,7 +602,7 @@ let extern_applied_ref ~flags inctx impl (cf,f) us args =
     let impl = if !Constrintern.parsing_explicit then [] else impl in
     let n = List.length args in
     let ref = CRef (f,us) in
-    let r = CAst.make ref in
+    let r = CAst.make ?path:f.CAst.path ref in
     let ip = is_projection ~flags n cf in
     match ip with
     | Some i ->
@@ -676,7 +685,7 @@ let remove_one_coercion ~flags inctx c =
                  been confused with ordinary application or would have need
                  a surrounding context and the coercion to funclass would
                  have been made explicit to match *)
-              let a' = if List.is_empty l then a else DAst.make ?loc @@ GApp (a,l) in
+              let a' = if List.is_empty l then a else DAst.make ?loc ?path:c.CAst.path @@ GApp (a,l) in
               let inctx = inctx || not (List.is_empty l) in
               Some (nparams+1, inctx, a')
           | _ -> None)
@@ -689,7 +698,7 @@ let rec flatten_application c = match DAst.get c with
     begin match DAst.get f with
     | GApp(a,l') ->
       let loc = c.CAst.loc in
-      flatten_application (DAst.make ?loc @@ GApp (a,l'@l))
+      flatten_application (DAst.make ?loc ?path:c.CAst.path @@ GApp (a,l'@l))
     | _ -> c
     end
   | a -> c
@@ -892,8 +901,12 @@ let succ_depth = function
 
 let ellipsis = Constrexpr.CRef (Libnames.qualid_of_ident (Id.of_string_soft "..."), None)
 
-let rec extern depth0 inctx scopes (eenv:extern_env) r =
+let rec extern depth0 inctx scopes eenv r =
+  keep_path r (extern_r depth0 inctx scopes eenv r)
+
+and extern_r depth0 inctx scopes (eenv:extern_env) r =
   let flags = eenv.flags in
+  let node_path = r.CAst.path in
   match succ_depth depth0 with
   | None -> CAst.make ?loc:r.CAst.loc ellipsis
   | Some depth ->
@@ -958,7 +971,7 @@ let rec extern depth0 inctx scopes (eenv:extern_env) r =
              (* Otherwise... *)
                extern_applied_ref ~flags inctx
                  (select_stronger_impargs (implicits_of_global ref))
-                 (ref,extern_reference ?loc eenv.vars ref) (extern_instance eenv.uvars us) args)
+                 (ref,CAst.with_path f.CAst.path (extern_reference ?loc eenv.vars ref)) (extern_instance eenv.uvars us) args)
          | GProj (f,params,c) ->
              extern_applied_proj depth inctx scopes eenv f params c args
          | _ ->
@@ -970,16 +983,16 @@ let rec extern depth0 inctx scopes (eenv:extern_env) r =
       extern_applied_proj depth inctx scopes eenv f params c []
 
   | GLetIn (na,_,b,t,c) ->
-    CLetIn (make ?loc na,
+    CLetIn (make ?loc ?path:(child_path node_path 0) na,
             sub_extern depth (Option.has_some t) scopes eenv b,
             Option.map (extern_typ depth scopes eenv) t,
             extern depth inctx scopes (add_vname eenv na) c)
 
   | GProd (na,r,bk,t,c) ->
-      factorize_prod depth scopes eenv na r bk t c
+      factorize_prod ?path:node_path depth scopes eenv na r bk t c
 
   | GLambda (na,r,bk,t,c) ->
-      factorize_lambda depth inctx scopes eenv na r bk t c
+      factorize_lambda ?path:node_path depth inctx scopes eenv na r bk t c
 
   | GCases (sty,rtntypopt,tml,eqns) ->
     let vars' =
@@ -1017,7 +1030,11 @@ let rec extern depth0 inctx scopes (eenv:extern_env) r =
 
   | GLetTuple (nal,(na,typopt),tm,b) ->
       let inctx = inctx || typopt <> None in
-      CLetTuple (List.map CAst.make nal,
+      (* a one-branch match: the names are those of the abstractions of its
+         branch, above b *)
+      let n = List.length nal in
+      let name j na = CAst.make ?path:(child_path (ancestor_path b.CAst.path (n - j)) 0) na in
+      CLetTuple (List.mapi name nal,
         (Option.map (fun _ -> (make na)) typopt,
          Option.map (extern_typ depth scopes (add_vname eenv na)) typopt),
         sub_extern depth false scopes eenv tm,
@@ -1102,7 +1119,9 @@ and extern_typ depth (subentry, scopes) =
 and sub_extern depth inctx (subentry, scopes) =
   extern depth inctx (subentry, subscopes_unbounded scopes)
 
-and factorize_prod depth scopes eenv na r bk t c =
+and factorize_prod ?path depth scopes eenv na r bk t c =
+  (* the bound name is the child 0 of its binder *)
+  let make na = CAst.make ?path:(child_path path 0) na in
   let implicit_type = is_reserved_type ~flags:eenv.flags na t in
   let r = extern_relevance_info eenv.uvars r in
   let aty = extern_typ depth scopes eenv t in
@@ -1139,7 +1158,8 @@ and factorize_prod depth scopes eenv na r bk t c =
          let ty = if implicit_type then hole else aty in
          CProdN ([CLocalAssum([make na],r,Default bk,ty)],c')
 
-and factorize_lambda depth inctx scopes eenv na r bk t c =
+and factorize_lambda ?path depth inctx scopes eenv na r bk t c =
+  let make na = CAst.make ?path:(child_path path 0) na in
   let implicit_type = is_reserved_type ~flags:eenv.flags na t in
   let r = extern_relevance_info eenv.uvars r in
   let aty = extern_typ depth scopes eenv t in
@@ -1369,7 +1389,7 @@ let extern_glob_type ?impargs eenv c =
 (* Main translation function from constr -> constr_expr *)
 
 let extern_constr ?(inctx=false) ?scope ~(flags:PrintingFlags.t) env sigma t =
-  let r = Detyping.detype Detyping.Later ~flags:flags.detype env sigma t in
+  let r = Detyping.detype Detyping.Later ~paths:true ~flags:flags.detype env sigma t in
   let eenv = extern_env ~flags:flags.extern env sigma in
   let scope = Option.cata (fun x -> [DelimOnlyTmpScope, x]) [] scope in
   extern inctx ((constr_some_level,None), scope) eenv r
@@ -1391,7 +1411,7 @@ let extern_type ?(goal_concl_style=false) ~(flags:PrintingFlags.t) env sigma ?im
   (* those goal/section/rel variables that occurs in the subterm under *)
   (* consideration; see namegen.ml for further details *)
   let avoid = make_avoid goal_concl_style env in
-  let r = Detyping.detype Detyping.Later ~isgoal:goal_concl_style ~avoid ~flags:flags.detype env sigma t in
+  let r = Detyping.detype Detyping.Later ~isgoal:goal_concl_style ~paths:true ~avoid ~flags:flags.detype env sigma t in
   extern_glob_type ?impargs (extern_env ~flags:flags.extern env sigma) r
 
 let extern_sort ~universes ~qualities sigma s =
