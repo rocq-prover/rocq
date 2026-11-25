@@ -494,23 +494,20 @@ let inline_of_modtype inl mp mtb =
    [delta] it starts from is the resolver of the module being passed. *)
 let inline_delta_resolver ?(lax=false) env inl mp mtb delta =
   let constants = inline_of_modtype inl mp mtb in
-  let rec make_inline delta = function
-    | [] -> delta
-    | kn :: r ->
-      (* mem and lookup don't care about the canonical part *)
-      let con = Constant.make1 kn in
-      if lax && not (Environ.mem_constant con env) then
-        (* can happen if we didn't check subtyping yet (only outside the kernel) *)
-        error_no_such_label_sub (KerName.label kn)
-          (ModPath.to_string (KerName.modpath kn))
-      else
-        let constant = lookup_constant con env in
-        let l = make_inline delta r in
-        match constant.const_body with
-        | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> l
-        | Def constr ->
-          let ctx = Declareops.constant_polymorphic_context constant in
-          let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
-          add_inline_body_delta_resolver kn constr l
+  let make_inline delta kn =
+    (* mem and lookup don't care about the canonical part *)
+    let con = Constant.make1 kn in
+    if lax && not (Environ.mem_constant con env) then
+      (* can happen if we didn't check subtyping yet (only outside the kernel) *)
+      error_no_such_label_sub (KerName.label kn)
+        (ModPath.to_string (KerName.modpath kn))
+    else
+      let constant = lookup_constant con env in
+    match constant.const_body with
+    | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> delta
+    | Def constr ->
+      let ctx = Declareops.constant_polymorphic_context constant in
+      let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
+      add_inline_body_delta_resolver kn constr delta
   in
-  make_inline delta constants
+  List.fold_left make_inline delta constants
