@@ -59,9 +59,7 @@ type with_body = {
   w_bytecode : Vmlibrary.indirect_code;
 }
 
-let rec check_with_def : type a.
-  _ -> _ -> _ -> _ -> _ -> a delta_resolver -> _ =
-  fun (cst, ustate) env struc (idl, wth) mp reso ->
+let rec check_with_def (cst, ustate) env struc (idl, wth) mp =
   let lab,idl = match idl with
     | [] -> assert false
     | id::idl -> id, idl
@@ -70,7 +68,7 @@ let rec check_with_def : type a.
   try
     let modular = not (List.is_empty idl) in
     let before,spec,after = split_struc lab modular struc in
-    let env' = Modops.add_structure mp before reso env in
+    let env' = Modops.add_structure mp before env in
     if List.is_empty idl then
       (* Toplevel definition *)
       let cb = match spec with
@@ -163,7 +161,7 @@ let rec check_with_def : type a.
         | Abstract ->
           let struc = Modops.destr_nofunctor (MPdot (mp,lab)) (mod_type mb) in
           let struc', cst =
-            check_with_def (cst, ustate) env' struc (idl, wth) (MPdot(mp,lab)) (mod_delta mb)
+            check_with_def (cst, ustate) env' struc (idl, wth) (MPdot(mp,lab))
           in
           let mb' = replace_module_body struc' (mod_delta mb) mb in
           before@(lab,SFBmodule mb')::after, cst
@@ -174,14 +172,14 @@ let rec check_with_def : type a.
 
 (* [mp] is the ambient modpath of [struc],
    [new_mp] is the path of the module to replace [idl] with *)
-let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp reso =
+let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
   let lab,idl = match idl with
     | [] -> assert false
     | id::idl -> id, idl
   in
   try
     let before,spec,after = split_struc lab true struc in
-    let env' = Modops.add_structure mp before reso env in
+    let env' = Modops.add_structure mp before env in
     let old = match spec with
       | SFBmodule mb -> mb
       | _ -> error_not_a_module_label lab
@@ -218,8 +216,7 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp reso =
       | Abstract ->
         let struc = destr_nofunctor mp' (mod_type old) in
         let struc', subreso, cst =
-          check_with_mod (cst, ustate) env' struc (idl,new_mp)
-            mp' (of_body_delta_resolver (mod_delta old))
+          check_with_mod (cst, ustate) env' struc (idl,new_mp) mp'
         in
         let reso' = add_delta_resolver (of_body_delta_resolver (mod_delta old))
           (upcast_delta_resolver mp' subreso) in
@@ -242,11 +239,11 @@ let check_with ustate vmstate env mp (sign,reso,cst,vm) = function
     let univs = match ctx with None -> Monomorphic | Some uctx -> Polymorphic uctx in
     let vm, bcode = vmstate.vm_handler env univs c vm in
     let body = { w_def = c; w_univs = univs; w_bytecode = bcode } in
-    let struc', cst = check_with_def (cst, ustate) env struc (idl, body) mp reso in
+    let struc', cst = check_with_def (cst, ustate) env struc (idl, body) mp in
     NoFunctor struc', reso, cst, vm
   | WithMod(idl,new_mp) ->
     let struc = destr_nofunctor mp sign in
-    let struc', subreso, cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp reso in
+    let struc', subreso, cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
     let reso' = add_delta_resolver reso (upcast_delta_resolver mp subreso) in
     NoFunctor struc', reso', cst, vm
 
@@ -381,7 +378,7 @@ let translate_module (cst, ustate) (vm, vmstate) env mp inl = function
     let restype = Option.map (fun ty -> ((params,ty),inl)) oty in
     (* finalize_module_alg expects the subcomponents to be part of the environment *)
     let env = match sg with
-    | NoFunctor struc -> Modops.add_structure mp struc reso env
+    | NoFunctor struc -> Modops.add_structure mp struc env
     | MoreFunctor _ -> env
     in
     let mb, cst, vm =

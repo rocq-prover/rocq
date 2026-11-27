@@ -160,14 +160,15 @@ let subst_structure subst = subst_structure subst_codom subst
 let add_retroknowledge l env =
   List.fold_left Primred.add_retroknowledge env l
 
-let rec add_structure : type a. _ -> _ -> a delta_resolver -> _ -> _ -> _ =
-  fun mp sign resolver linkinfo env ->
+let rec add_structure mp sign linkinfo env =
   let add_field env (l,elem) = match elem with
     | SFBconst cb ->
-      let c = constant_of_delta_kn resolver (KerName.make mp l) in
+      let knu = KerName.make mp l in
+      let c = constant_of_decl knu cb in
       Environ.add_constant_key c cb linkinfo env
     | SFBmind mib ->
-      let mind = mind_of_delta_kn resolver (KerName.make mp l) in
+      let knu = KerName.make mp l in
+      let mind = mind_of_decl knu mib in
       let mib =
         if mib.mind_private != None then
           { mib with mind_private = Some true }
@@ -184,15 +185,14 @@ and add_module mp mb linkinfo env =
   let env = Environ.shallow_add_module mp mb env in
   match mod_type mb with
   | NoFunctor struc ->
-    let delta = get_global_delta mb in
-    add_structure mp struc delta linkinfo env
+    add_structure mp struc linkinfo env
   | MoreFunctor _ -> env
 
 let add_linked_module mp mb linkinfo env =
   add_module mp mb linkinfo env
 
-let add_structure mp sign resolver env =
-  add_structure mp sign resolver no_link_info env
+let add_structure mp sign env =
+  add_structure mp sign no_link_info env
 
 let add_module mp mb env =
   add_module mp mb no_link_info env
@@ -227,14 +227,14 @@ let compile_constant_bytecode env vmtab cb =
 
 (* The environment is threaded exactly as in [add_structure], so that each
    constant is compiled in the environment it is declared in. *)
-let rec compile_structure env vmtab mp res struc =
+let rec compile_structure env vmtab mp struc =
   let fold (env, vmtab, accu) (lab, sfb) = match sfb with
   | SFBconst cb ->
-    let c = constant_of_delta_kn res (KerName.make mp lab) in
+    let c = constant_of_decl (KerName.make mp lab) cb in
     let vmtab, cb = compile_constant_bytecode env vmtab cb in
     Environ.add_constant c cb env, vmtab, (lab, SFBconst cb) :: accu
   | SFBmind mib ->
-    let mind = mind_of_delta_kn res (KerName.make mp lab) in
+    let mind = mind_of_decl (KerName.make mp lab) mib in
     Environ.add_mind mind mib env, vmtab, (lab, sfb) :: accu
   | SFBmodule mb ->
     let mp = MPdot (mp, lab) in
@@ -250,20 +250,20 @@ let rec compile_structure env vmtab mp res struc =
   let (_ : env), vmtab, accu = List.fold_left fold (env, vmtab, []) struc in
   vmtab, List.rev accu
 
-and compile_signature env vmtab mp res = function
+and compile_signature env vmtab mp = function
   | MoreFunctor (arg_id, mtb, body) ->
     let vmtab, mtb = compile_module_bytecode env vmtab (MPbound arg_id) mtb in
     let env = add_module_parameter arg_id mtb env in
-    let vmtab, body = compile_signature env vmtab mp res body in
+    let vmtab, body = compile_signature env vmtab mp body in
     vmtab, MoreFunctor (arg_id, mtb, body)
   | NoFunctor struc ->
-    let vmtab, struc = compile_structure env vmtab mp res struc in
+    let vmtab, struc = compile_structure env vmtab mp struc in
     vmtab, NoFunctor struc
 
 and compile_module_bytecode : 'a. env -> Vmlibrary.t -> ModPath.t ->
   'a generic_module_body -> Vmlibrary.t * 'a generic_module_body =
   fun env vmtab mp mb ->
-  let vmtab, sign = compile_signature env vmtab mp (mod_delta mb) (mod_type mb) in
+  let vmtab, sign = compile_signature env vmtab mp (mod_type mb) in
   vmtab, set_signature sign mb
 
 (** {6 Strengthening a signature for subtyping } *)

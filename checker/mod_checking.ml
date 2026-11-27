@@ -281,7 +281,7 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
       let env, sign_struct =
         if !CheckFlags.enable_vm then
           let vmtab, sign_struct =
-            Modops.compile_signature env (Environ.vm_library env) mp reso sign_struct in
+            Modops.compile_signature env (Environ.vm_library env) mp sign_struct in
           Environ.set_vm_library vmtab env, sign_struct
         else env, sign_struct
       in
