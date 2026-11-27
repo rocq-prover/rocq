@@ -470,7 +470,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
             (* We only add the subcomponents, the functor per se is already
                part of the environment but the subtyping check will never access
                it directly *)
-            Modops.add_structure mp1 (subst_structure subst1 mp1 list1) delta1 env
+            Modops.add_structure mp1 (subst_structure subst1 mp1 list1) env
         in
         let delta_mtb2 = mod_delta mtb2 in
         check_signatures (cst, ustate) trace env
