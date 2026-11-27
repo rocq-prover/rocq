@@ -160,9 +160,7 @@ let ienv_push_inductive (env, n, ntypes, ra_env) ((mi,u),lrecparams) =
   let specif = (lookup_mind_specif env mi, u) in
   let ty = type_of_inductive specif in
   let env' =
-    let r = Inductive.relevance_of_ind_body (snd (fst specif)) u in
-    let anon = Context.make_annot Anonymous r in
-    let decl = LocalAssum (anon, hnf_prod_applist env ty lrecparams) in
+    let decl = LocalAssum (Context.anonR, hnf_prod_applist env ty lrecparams) in
     push_rel decl env in
   let ra_env' =
     (Mrec (RecArgInd mi),(Rtree.mk_rec_calls 1).(0)) ::
