@@ -268,28 +268,27 @@ and compile_module_bytecode : 'a. env -> Vmlibrary.t -> ModPath.t ->
 
 (** {6 Strengthening a signature for subtyping } *)
 
-let strengthen_const mp_from l cb resolver =
-  let kn = KerName.make mp_from l in
-  let con = constant_of_delta_kn resolver kn in
-  let cb = match cb.const_aliasing with
-    | Some _ -> cb
-    | None -> { cb with const_aliasing = Some (Constant.canonical con) }
-  in
-  match cb.const_body with
-  | Def _ -> cb
-  | _ ->
-    let u = UVars.make_abstract_instance (Declareops.constant_polymorphic_context cb) in
+let strengthen_const mp_from l cb _resolver =
+  match cb.const_aliasing with
+  | Some _ -> cb
+  | None ->
+    let kn = KerName.make mp_from l in
+    let con = Constant.make1 kn in
+    let cb = { cb with const_aliasing = Some kn } in
+    match cb.const_body with
+    | Def _ -> cb
+    | _ ->
+      let u = UVars.make_abstract_instance (Declareops.constant_polymorphic_context cb) in
       { cb with
         const_body = Def (mkConstU (con,u));
         const_body_code = Vmbytegen.compile_alias con }
 
-let strengthen_mind mp_from l mib resolver =
+let strengthen_mind mp_from l mib _resolver =
   match mib.mind_aliasing with
   | Some _ -> mib
   | None ->
     let kn = KerName.make mp_from l in
-    let mind = mind_of_delta_kn resolver kn in
-    { mib with mind_aliasing = Some (MutInd.canonical mind) }
+    { mib with mind_aliasing = Some kn }
 
 let rec strengthen_module mp mb = match mod_type mb with
 | NoFunctor struc ->
