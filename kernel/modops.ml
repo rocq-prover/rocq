@@ -268,7 +268,7 @@ and compile_module_bytecode : 'a. env -> Vmlibrary.t -> ModPath.t ->
 
 (** {6 Strengthening a signature for subtyping } *)
 
-let strengthen_const mp_from l cb _resolver =
+let strengthen_const mp_from l cb =
   match cb.const_aliasing with
   | Some _ -> cb
   | None ->
@@ -283,7 +283,7 @@ let strengthen_const mp_from l cb _resolver =
         const_body = Def (mkConstU (con,u));
         const_body_code = Vmbytegen.compile_alias con }
 
-let strengthen_mind mp_from l mib _resolver =
+let strengthen_mind mp_from l mib =
   match mib.mind_aliasing with
   | Some _ -> mib
   | None ->
@@ -295,18 +295,15 @@ let rec strengthen_module mp mb = match mod_type mb with
   let delta_mb = get_global_delta mb in
   if mp_is_alias delta_mb mp then mb (* already strengthened *)
   else
-    let reso, struc' = strengthen_signature mp struc delta_mb in
+    let reso, struc' = strengthen_signature mp struc in
     let reso = lift_mp_delta_resolver mp (add_delta_resolver delta_mb reso) in
     strengthen_module_body ~src:mp (NoFunctor struc') reso mb
 | MoreFunctor _ -> mb
 
-and strengthen_signature : type a.
-  ModPath.t -> structure_body -> a delta_resolver ->
-    mod_body delta_resolver * structure_body =
-  fun mp struc reso0 ->
+and strengthen_signature mp struc =
   let strengthen_field reso item = match item with
   | (l, SFBconst cb) ->
-    reso, (l, SFBconst (strengthen_const mp l cb reso0))
+    reso, (l, SFBconst (strengthen_const mp l cb))
   | (l, SFBmodule mb) ->
     let mp' = MPdot (mp, l) in
     let mb' = strengthen_module mp' mb in
@@ -329,7 +326,7 @@ let strengthen mtb mp = match mod_type mtb with
   (* Has mtb already been strengthened ? *)
   if mp_is_alias delta_mtb mp then mtb
   else
-    let reso', struc' = strengthen_signature mp struc delta_mtb in
+    let reso', struc' = strengthen_signature mp struc in
     let reso' = add_delta_resolver delta_mtb (of_body_delta_resolver (lift_mp_delta_resolver mp reso')) in
     strengthen_module_type struc' reso' mtb
 | MoreFunctor _ -> mtb
@@ -401,14 +398,14 @@ and strengthen_and_subst_struct struc subst mp_from mp_to alias incl reso =
         let cb' = subst_const_body subst cb in
         let cb' =
           if alias then (* optimization *) cb'
-          else strengthen_const mp_from l cb' reso
+          else strengthen_const mp_from l cb'
         in
         let item' = if cb' == cb then item else (l, SFBconst cb') in
         include_field reso' l, item'
     | (l,SFBmind mib) ->
         let mib' = subst_mind_body subst mib in
         let mib' = if alias then (* optimization *) mib'
-          else strengthen_mind mp_from l mib' reso
+          else strengthen_mind mp_from l mib'
         in
         let item' = if mib' == mib then item else (l, SFBmind mib') in
         (* Same as constant *)
