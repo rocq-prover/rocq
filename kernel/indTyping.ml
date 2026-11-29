@@ -576,7 +576,11 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
             Array.append sec_univs univs
         in
         let arities, ctors = List.split @@ List.map (fun (_, arity, lc) -> (arity, lc)) blocks in
-        let variances = InferCumulativity.infer_inductive ~env_params ~env_ar_par ~arities ~ctors univs in
+        let nparams = Context.Rel.length params in
+        let variances =
+          InferCumulativity.infer_inductive ~env_params ~env_ar_par ~nparams
+            ~arities ~ctors univs
+        in
         Some variances
   in
 

@@ -29,6 +29,8 @@ module Inf : sig
   val infer_level_eq : Level.t -> variances -> variances
   val infer_level_leq : Level.t -> variances -> variances
 
+  val infer_nested : variances -> variances
+
   val get_infer_mode : variances -> bool
   val set_infer_mode : bool -> variances -> variances
 
@@ -43,11 +45,15 @@ end = struct
 
      If [univs] is empty all universes are Invariant and there is nothing more to do,
      so we stop by raising [TrivialVariance]. The [soft] check comes before that.
+
+     [nested] is set once an inductive of the block being defined occurs in a
+     CONV position, see [infer_nested].
   *)
   type variances = {
     orig_array : (Level.t * Variance.t option) array;
     univs : (mode * inferred) Level.Map.t;
     infer_mode : bool;
+    nested : bool;
   }
 
   let get_infer_mode v = v.infer_mode
@@ -72,6 +78,7 @@ end = struct
       {variances with univs}
 
   let infer_level_leq u variances =
+    if variances.nested then infer_level_eq u variances else
     (* can only set Irrelevant -> Covariant so no TrivialVariance *)
     let univs =
       Level.Map.update u (function
@@ -86,6 +93,23 @@ end = struct
     in
     if univs == variances.univs then variances else {variances with univs}
 
+  (* An inductive [I] of the block occurs in a CONV position, eg as the
+     argument of another inductive in a nested occurrence [list I]. [I@{u}]
+     and [I@{v}] are convertible only if [u] and [v] agree on the universes
+     which are not irrelevant for [I]: those which are covariant so far are
+     now invariant, and so are those which become relevant later on. *)
+  let infer_nested variances =
+    if variances.nested then variances
+    else begin
+      if not variances.infer_mode then raise NotInferring;
+      let variances = {variances with nested = true} in
+      Level.Map.fold (fun u (_, inferred) variances ->
+          match inferred with
+          | IrrelevantI -> variances
+          | CovariantI -> infer_level_eq u variances)
+        variances.univs variances
+    end
+
   let start us =
     let univs = Array.fold_left (fun univs (u,variance) ->
         match variance with
@@ -96,7 +120,7 @@ end = struct
         Level.Map.empty us
     in
     if Level.Map.is_empty univs then raise TrivialVariance;
-    {univs; orig_array=us; infer_mode=true}
+    {univs; orig_array=us; infer_mode=true; nested=false}
 
   let finish (variances : variances) =
     Array.map
@@ -169,14 +193,34 @@ let infer_constant env variances (con,u) =
   let u = extend_con_instance cb u in
   infer_generic_instance_eq variances u
 
-let whd_stack (infos, tab) hd stk = CClosure.whd_stack infos tab hd stk
+type infos = {
+  clos : CClosure.clos_infos;
+  tab : CClosure.clos_tab;
+  inds : int * int;
+  (** [(lo, hi)]: the inductives of the block being defined are the
+      declarations of de Bruijn levels [lo] (included) to [hi] (excluded) in
+      the environment of [clos]. [(0, 0)] when they are not in scope. *)
+}
+
+let whd_stack infos hd stk = CClosure.whd_stack infos.clos infos.tab hd stk
+
+let infos_env infos = CClosure.info_env infos.clos
+
+(* The variables of the environment of [infos] reach the stack machine as
+   [FFlex (RelKey p)], where [p] is an index in that environment. *)
+let is_block_rel infos p =
+  let lvl = Environ.nb_rel (infos_env infos) - p in
+  let lo, hi = infos.inds in
+  lo <= lvl && lvl < hi
 
 let rec infer_fterm cv_pb infos variances hd stk =
   Control.check_for_interrupt ();
   let hd,stk = whd_stack infos hd stk in
   let open CClosure in
-  let push_relevance (infos, tab) n = (push_relevance infos n, tab) in
-  let push_relevances (infos, tab) n = (push_relevances infos n, tab) in
+  let push_relevance infos n =
+    { infos with clos = push_relevance infos.clos n } in
+  let push_relevances infos n =
+    { infos with clos = push_relevances infos.clos n } in
   match fterm_of hd with
   | FAtom a ->
     begin match kind a with
@@ -189,20 +233,31 @@ let rec infer_fterm cv_pb infos variances hd stk =
   | FInt _ -> infer_stack infos variances stk
   | FFloat _ -> infer_stack infos variances stk
   | FString _ -> infer_stack infos variances stk
+  | FFlex (Names.RelKey p) when is_block_rel infos p ->
+    (* An inductive of the block being defined. In a CUMUL position it is
+       compared with itself at the other instance, which holds by the
+       cumulativity being inferred. In a CONV position, eg in a nested
+       occurrence [list I], it has to be convertible to itself at the other
+       instance. *)
+    let variances = match cv_pb with
+      | CUMUL -> variances
+      | CONV -> infer_nested variances
+    in
+    infer_stack infos variances stk
   | FFlex Names.(RelKey _ | VarKey _ as fl) ->
     (* We could try to lazily unfold but then we have to analyse the
        universes in the bodies, not worth coding at least for now. *)
-    begin match unfold_ref_with_args (fst infos) (snd infos) fl stk with
+    begin match unfold_ref_with_args infos.clos infos.tab fl stk with
     | Some (hd,stk) -> infer_fterm cv_pb infos variances hd stk
     | None -> infer_stack infos variances stk
     end
   | FFlex (Names.ConstKey con as fl) ->
     begin
-      let def = unfold_ref_with_args (fst infos) (snd infos) fl stk in
+      let def = unfold_ref_with_args infos.clos infos.tab fl stk in
       try
         let infer_mode = get_infer_mode variances in
         let variances = if Option.has_some def then set_infer_mode false variances else variances in
-        let variances = infer_constant (info_env (fst infos)) variances con in
+        let variances = infer_constant (infos_env infos) variances con in
         let variances = infer_stack infos variances stk in
         set_infer_mode infer_mode variances
       with BadVariance _ | NotInferring as e ->
@@ -224,14 +279,14 @@ let rec infer_fterm cv_pb infos variances hd stk =
   | FInd (ind, u) ->
     let variances =
       let nargs = stack_args_size stk in
-      infer_inductive_instance cv_pb (info_env (fst infos)) variances ind nargs u
+      infer_inductive_instance cv_pb (infos_env infos) variances ind nargs u
     in
     infer_stack infos variances stk
   | FConstruct ((ctor,u),args) ->
     assert (List.is_empty stk);
     let variances =
       let nargs = Array.length args in
-      infer_constructor_instance_eq (info_env (fst infos)) variances ctor nargs u
+      infer_constructor_instance_eq (infos_env infos) variances ctor nargs u
     in
     infer_stack infos variances (append_stack args stk)
   | FFix ((_,(na,tys,cl)),e) | FCoFix ((_,(na,tys,cl)),e) ->
@@ -255,7 +310,7 @@ let rec infer_fterm cv_pb infos variances hd stk =
 
   | FCaseInvert (ci, u, pms, p, iv, _, br, e) ->
     (* don't check discriminee: inductive is guaranteed proof irrelevant *)
-    let mib = Environ.lookup_mind (fst ci.ci_ind) (info_env (fst infos)) in
+    let mib = Environ.lookup_mind (fst ci.ci_ind) (infos_env infos) in
     let (_, (p, _), _, _, br) =
       Inductive.expand_case_specif mib (ci, u, pms, p, NoInvert, mkProp, br)
     in
@@ -286,7 +341,7 @@ and infer_stack infos variances (stk:CClosure.stack) =
       | ZcaseT (ci,u,pms,p,br,e) ->
         let dummy = mkProp in
         let case = (ci, u, pms, p, NoInvert, dummy, br) in
-        let (_, (p, _), _, _, br) = Inductive.expand_case (info_env (fst infos)) case in
+        let (_, (p, _), _, _, br) = Inductive.expand_case (infos_env infos) case in
         let variances = infer_fterm CONV infos variances (mk_clos e p) [] in
         infer_vect infos variances (Array.map (mk_clos e) br)
       | Zshift _ -> variances
@@ -301,13 +356,16 @@ and infer_stack infos variances (stk:CClosure.stack) =
 and infer_vect infos variances v =
   Array.fold_left (fun variances c -> infer_fterm CONV infos variances c []) variances v
 
-let infer_term cv_pb env variances c =
+let infer_term ~inds cv_pb env variances c =
   let open CClosure in
   let reds = RedFlags.red_add_transparent RedFlags.betaiotazeta TransparentState.full in
-  let infos = (create_clos_infos reds env, create_tab ()) in
+  let infos =
+    { clos = create_clos_infos reds env; tab = create_tab (); inds }
+  in
   infer_fterm cv_pb infos variances (CClosure.inject c) []
 
-let infer_arity_constructor is_arity env variances arcn =
+let infer_arity_constructor ~inds is_arity env variances arcn =
+  let infer_term = infer_term ~inds in
   let infer_typ typ (env,variances) =
     match typ with
     | Context.Rel.Declaration.LocalAssum (_, typ') ->
@@ -329,20 +387,28 @@ let infer_arity_constructor is_arity env variances arcn =
      i is irrelevant, j is invariant. *)
   if not is_arity then infer_term CUMUL env variances codom else variances
 
-let infer_inductive_core ~env_params ~env_ar_par ~arities ~ctors univs =
+let infer_inductive_core ~env_params ~env_ar_par ~nparams ~arities ~ctors
+    univs =
   let variances = Inf.start univs in
   let variances = List.fold_left (fun variances arity ->
-      infer_arity_constructor true env_params variances arity)
+      infer_arity_constructor ~inds:(0, 0) true env_params variances arity)
       variances arities
   in
+  (* In [env_ar_par], the inductives are below the [nparams] declarations of
+     the parameters. *)
+  let inds =
+    let hi = Environ.nb_rel env_ar_par - nparams in
+    (hi - List.length arities, hi)
+  in
   let variances = List.fold_left
-      (List.fold_left (infer_arity_constructor false env_ar_par))
+      (List.fold_left (infer_arity_constructor ~inds false env_ar_par))
       variances ctors
   in
   Inf.finish variances
 
-let infer_inductive ~env_params ~env_ar_par ~arities ~ctors univs =
-  try infer_inductive_core ~env_params ~env_ar_par ~arities ~ctors univs
+let infer_inductive ~env_params ~env_ar_par ~nparams ~arities ~ctors univs =
+  try
+    infer_inductive_core ~env_params ~env_ar_par ~nparams ~arities ~ctors univs
   with
   | TrivialVariance -> Array.make (Array.length univs) Invariant
   | BadVariance (lev, expected, actual) ->
