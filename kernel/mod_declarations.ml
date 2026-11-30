@@ -31,15 +31,14 @@ and module_signature = (module_type_body,structure_body) functorize
 and module_implementation =
   | Abstract (** no accessible implementation *)
   | Algebraic of module_expression (** non-interactive algebraic expression *)
-  | Struct of mod_body delta_resolver * structure_body (** interactive body living in the parameter context of [mod_type] *)
+  | Struct of structure_body (** interactive body living in the parameter context of [mod_type] *)
   | FullStruct (** special case of [Struct] : the body is exactly [mod_type] *)
 
-and 'a generic_module_body =
-  { mod_expr : ('a, module_implementation) when_mod_body; (** implementation *)
-    mod_type : module_signature; (** expanded type *)
-    mod_type_alg : module_expression option; (** algebraic type *)
-    mod_delta : 'a Mod_subst.delta_resolver; (**
-      quotiented set of equivalent constants and inductive names *) }
+and 'a generic_module_body = {
+  mod_expr : ('a, module_implementation) when_mod_body; (** implementation *)
+  mod_type : module_signature; (** expanded type *)
+  mod_type_alg : module_expression option; (** algebraic type *)
+}
 
 (** For a module, there are five possible situations:
     - [Declare Module M : T] then [mod_expr = Abstract; mod_type_alg = Some T]
@@ -70,55 +69,48 @@ and module_type_body = mod_type generic_module_body
 
 (** Builders *)
 
-let make_module_body typ delta = {
+let make_module_body typ = {
   mod_expr = ModBodyVal FullStruct;
   mod_type = typ;
   mod_type_alg = None;
-  mod_delta = delta;
 }
 
-let make_module_type typ delta = {
+let make_module_type typ = {
   mod_expr = ModTypeNul;
   mod_type = typ;
   mod_type_alg = None;
-  mod_delta = delta;
 }
 
-let strengthen_module_body ~src typ delta mb =
+let strengthen_module_body ~src typ mb =
   { mb with
     mod_expr = ModBodyVal (Algebraic (MENoFunctor (MEident src)));
     mod_type = typ;
-    mod_delta = delta; }
+  }
 
-let strengthen_module_type struc delta mtb =
+let strengthen_module_type struc mtb =
   { mtb with
     mod_type = NoFunctor struc;
-    mod_delta = delta }
+  }
 
-let replace_module_body struc delta mb =
+let replace_module_body struc mb =
   (* This is only used by "with Module", we should try to inherit the algebraic type *)
   let () = match mb.mod_expr with ModBodyVal Abstract -> () | _ -> assert false in
   let () = match mb.mod_type with NoFunctor _ -> () | MoreFunctor _ -> assert false in
   { mb with
     mod_type = NoFunctor struc;
     mod_type_alg = None;
-    mod_delta = delta }
+  }
 
 let module_type_of_module mb = {
   mod_expr = ModTypeNul;
   mod_type = mb.mod_type;
   mod_type_alg = None;
-  mod_delta = of_body_delta_resolver mb.mod_delta;
 }
 
 let module_body_of_type mtb = {
   mod_expr = ModBodyVal Abstract;
   mod_type = mtb.mod_type;
   mod_type_alg = mtb.mod_type_alg;
-  (* The inlining declarations of [mtb] are not inherited: they are a property
-     of the module type, and a module implementing it does not declare
-     anything. *)
-  mod_delta = forget_inline_delta_resolver mtb.mod_delta;
 }
 
 (** Setters *)
@@ -137,11 +129,67 @@ let set_algebraic_type mb alg =
 let mod_expr { mod_expr = ModBodyVal v; _ } = v
 let mod_type m = m.mod_type
 let mod_type_alg m = m.mod_type_alg
-let mod_delta m = m.mod_delta
 
-let mod_global_delta m = match m.mod_type with
-| MoreFunctor _ -> None
-| NoFunctor _ -> Some m.mod_delta
+let rec infer_struct_delta_gen mp mp' struc =
+  let fold delta (l, field) =
+    match field with
+    | SFBconst cb -> begin match cb.const_aliasing with
+        | None -> assert (Option.is_empty mp'); delta
+        | Some can ->
+          let kn = KerName.make mp l in
+          let kn' = kn_of_delta delta kn in
+          if KerName.equal kn' can then delta
+          else add_kn_delta_resolver kn can delta
+      end
+    | SFBmind mib -> begin match mib.mind_aliasing with
+        | None -> assert (Option.is_empty mp'); delta
+        | Some can ->
+          let kn = KerName.make mp l in
+          let kn' = kn_of_delta delta kn in
+          if KerName.equal kn' can then delta
+          else add_kn_delta_resolver kn can delta
+      end
+    | SFBmodule mb ->
+      let mp = MPdot (mp, l) in
+      begin match infer_delta mp mb with
+        | None -> if Option.is_empty mp' then delta else lift_mp_delta_resolver mp delta
+        | Some delta' -> add_delta_resolver delta' delta
+      end
+    | SFBrules _ -> delta
+    | SFBmodtype _ -> lift_mp_delta_resolver (MPdot (mp,l)) delta
+  in
+  let delta = empty_delta_resolver mp in
+  let delta = match mp' with
+    | None -> delta
+    | Some mp' ->
+      (* This is not needed for correctness, but produces much more compact resolvers
+         (because we can skip adding trivial aliases in the const and mind cases above) *)
+      add_mp_delta_resolver mp mp' delta
+  in
+  let v = List.fold_left fold delta struc in
+  v
+
+and infer_delta : 'a 'b. _ -> 'a generic_module_body -> 'b delta_resolver option =
+  fun (type a) mp (m:a generic_module_body) -> match m.mod_type with
+  | MoreFunctor _ -> None
+  | NoFunctor struc ->
+    match m.mod_expr, mod_type_alg m with
+    | ModBodyVal Algebraic (MENoFunctor (MEident mp')), None when not (ModPath.equal mp mp') ->
+      Some (infer_struct_delta_gen mp (Some mp') struc)
+    | _ ->
+      Some (infer_struct_delta_gen mp None struc)
+
+let infer_struct_delta mp struc = infer_struct_delta_gen mp None struc
+
+let infer_functor_delta mp m =
+  match infer_delta mp m with
+  | Some d -> d
+  | None ->
+    let rec aux = function
+      | MoreFunctor (_,_,m) -> aux m
+      | NoFunctor m -> infer_struct_delta mp m
+    in
+    aux (mod_type m)
 
 (** Hashconsing of modules *)
 
@@ -205,9 +253,9 @@ and hcons_module_implementation mip = match mip with
 | Algebraic me ->
   let me' = hcons_module_expression me in
   if me == me' then mip else Algebraic me'
-| Struct (reso, ms) ->
+| Struct ms ->
   let ms' = hcons_structure_body ms in
-  if ms == ms' then mip else Struct (reso, ms')
+  if ms == ms' then mip else Struct ms'
 | FullStruct -> FullStruct
 
 and hcons_generic_module_body :
@@ -216,19 +264,16 @@ and hcons_generic_module_body :
   let expr' = hcons_when_mod_body hcons_module_implementation mb.mod_expr in
   let type' = hcons_module_signature mb.mod_type in
   let type_alg' = mb.mod_type_alg in
-  let delta' = mb.mod_delta in
 
   if
     mb.mod_expr == expr' &&
     mb.mod_type == type' &&
-    mb.mod_type_alg == type_alg' &&
-    mb.mod_delta == delta'
+    mb.mod_type_alg == type_alg'
   then mb
   else {
     mod_expr = expr';
     mod_type = type';
     mod_type_alg = type_alg';
-    mod_delta = delta';
   }
 
 let hcons_module_body =
@@ -252,9 +297,9 @@ let implem_smart_map (type a) fs fa (expr : (a, _) when_mod_body) : (a, _) when_
   | ModTypeNul -> ModTypeNul
   | ModBodyVal impl ->
     match impl with
-    | Struct (reso, e) ->
-      let reso', e' = fs (reso, e) in
-      if reso==reso' && e==e' then expr else ModBodyVal (Struct (reso', e'))
+    | Struct e ->
+      let e' = fs e in
+      if e==e' then expr else ModBodyVal (Struct e')
     | Algebraic a ->
       let a' = fa a in
       if a==a' then expr else ModBodyVal (Algebraic a')
@@ -266,8 +311,7 @@ let functorize params init =
 let functorize_module params mb =
   let f x = functorize params x in
   let fe x = iterate (fun e -> MEMoreFunctor e) (List.length params) x in
-  { mb with
-    mod_expr = implem_smart_map (fun x -> x) fe mb.mod_expr;
+  { mod_expr = implem_smart_map (fun x -> x) fe mb.mod_expr;
     mod_type = f mb.mod_type;
     mod_type_alg = Option.map fe mb.mod_type_alg }
 
@@ -277,10 +321,6 @@ type subst_kind = Codom | Both
 
 let subst_codom = Codom
 let subst_dom_codom = Both
-
-let apply_subst skind subst delta = match skind with
-| Codom -> subst_codom_delta_resolver subst delta
-| Both -> subst_dom_codom_delta_resolver subst delta
 
 let is_functor = function
   | NoFunctor _ -> false
@@ -326,15 +366,12 @@ and subst_module_body : type a. _ -> _ -> _ -> _ -> a generic_module_body -> a g
   let ty' = subst_signature skind subst mp ty in
   let me' = subst_impl skind subst mp me in
   let aty' = Option.Smart.map (subst_expression subst) aty in
-  let delta' = apply_subst skind subst mb.mod_delta in
   if mp==mp' && me==me' && ty==ty' && aty==aty'
-     && delta'==mb.mod_delta
   then mb
   else
     { mod_expr = me';
       mod_type = ty';
       mod_type_alg = aty';
-      mod_delta = delta';
     }
 
 and subst_module skind subst mp mb =
@@ -343,7 +380,7 @@ and subst_module skind subst mp mb =
 and subst_impl : type a. _ -> _ -> _ -> (a, _) when_mod_body -> (a, _) when_mod_body =
   fun skind subst mp me ->
   implem_smart_map
-    (fun (reso, sign) -> apply_subst skind subst reso, subst_structure skind subst mp sign) (subst_expression subst) me
+    (fun sign -> subst_structure skind subst mp sign) (subst_expression subst) me
 
 and subst_modtype skind subst mp mtb = subst_module_body false skind subst mp mtb
 
@@ -405,9 +442,6 @@ and clean_field l field = match field with
 
 and clean_structure l = List.Smart.map (clean_field l)
 
-and clean_body l (reso, v) =
-  (reso, clean_structure l v)
-
 and clean_signature l =
   functor_smart_map (fun _ mb -> clean_module_body l mb) (clean_structure l)
 
@@ -418,5 +452,5 @@ and clean_mod_expr : type a. _ -> a mod_expr -> a mod_expr =
   | ModBodyVal (Algebraic (MENoFunctor m)) when is_bounded_expr l m ->
     ModBodyVal FullStruct
   | _ ->
-    let me' = implem_smart_map (clean_body l) (clean_expression l) me in
+    let me' = implem_smart_map (clean_structure l) (clean_expression l) me in
     if me == me' then me else me'

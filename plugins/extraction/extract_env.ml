@@ -201,10 +201,9 @@ let expand_mexpr env mp me =
      name that should not be part of the env and then substitute it away *)
   let mp0 = ModPath.dummy in
   let state = ((Environ.universes env, Univ.UnivConstraints.empty), Reductionops.inferred_universes) in
-  let (mb, _), (_, cst), _ = Mod_typing.translate_module state vm_state env mp0 inl (MExpr ([], me, None)) in
+  let mb, (_, cst), _ = Mod_typing.translate_module state vm_state env mp0 inl (MExpr ([], me, None)) in
   let sign = mod_type mb in
-  let reso = mod_delta mb in
-  Modops.subst_modtype_signature_and_resolver mp0 mp sign reso
+  Modops.subst_modtype_signature mp0 mp sign
 
 let expand_modtype env mp me =
   let inl = Declaremods.default_inline_level () in
@@ -212,14 +211,12 @@ let expand_modtype env mp me =
   let mtb, _cst, _ = Mod_typing.translate_modtype state vm_state env mp inl ([],me) in
   mtb
 
-let no_delta = Mod_subst.empty_delta_resolver
-
 let flatten_modtype env mp me_alg struc_opt =
   match struc_opt with
-  | Some me -> me, no_delta mp
+  | Some me -> me
   | None ->
      let mtb = expand_modtype env mp me_alg in
-     mod_type mtb, mod_delta mtb
+     mod_type mtb
 
 (** Ad-hoc update of environment, inspired by [Mod_typing.check_with_aux_def].
 *)
@@ -300,7 +297,7 @@ and extract_mexpr_spec table venv env mp1 (me_struct_o,me_alg) = match me_alg wi
         if Array.is_empty (UVars.AbstractContext.names auctx).quals then ()
         else user_err Pp.(str "Extraction of \"with Definition\" clauses not supported for sort polymorphic definitions.")
       in
-      let me_struct,delta = flatten_modtype env mp1 me' me_struct_o in
+      let me_struct = flatten_modtype env mp1 me' me_struct_o in
       let env' = env_for_mtb_with_def env mp1 me_struct idl in
       let mt = extract_mexpr_spec table venv env mp1 (None,me') in
       let sg = Evd.from_env env in
@@ -315,7 +312,7 @@ and extract_mexpr_spec table venv env mp1 (me_struct_o,me_alg) = match me_alg wi
       MTwith (extract_mexpr_spec table venv env mp1 (None, me'), ML_With_module(idl, mp))
   | MEapply _ ->
      (* No higher-order module type in OCaml : we use the expanded version *)
-     let me_struct,delta = flatten_modtype env mp1 me_alg me_struct_o in
+     let me_struct = flatten_modtype env mp1 me_alg me_struct_o in
      extract_msignature_spec table venv env mp1 me_struct
 
 and extract_mexpression_spec table venv env mp1 (me_struct,me_alg) = match me_alg with
@@ -431,8 +428,8 @@ and extract_mexpr table access venv env mp = function
       (* In Haskell/Scheme, we expand everything.
          For now, we also extract everything, dead code will be removed later
          (see [Modutil.optimize_struct]. *)
-      let sign, delta = expand_mexpr env mp me in
-      extract_msignature table access venv env mp delta ~all:true sign
+      let sign = expand_mexpr env mp me in
+      extract_msignature table access venv env mp ~all:true sign
   | MEident mp ->
       if is_modfile mp && not (State.get_modular table) then error_MPfile_as_mod mp false;
       Visit.add_mp_all venv mp; Miniml.MEident mp
@@ -454,7 +451,7 @@ and extract_mexpression table access venv env mp mty = function
          extract_mbody_spec table venv env mp1 mtb,
          extract_mexpression table access venv env' mp mty me)
 
-and extract_msignature table access venv env mp reso ~all = function
+and extract_msignature table access venv env mp ~all = function
   | NoFunctor struc ->
     let env' = Environ.Internal.overwrite_structure mp struc env in
     Miniml.MEstruct (mp, extract_structure table access venv env' mp ~all struc)
@@ -464,7 +461,7 @@ and extract_msignature table access venv env mp reso ~all = function
       Miniml.MEfunctor
         (mbid,
          extract_mbody_spec table venv env mp1 mtb,
-         extract_msignature table access venv env' mp reso ~all me)
+         extract_msignature table access venv env' mp ~all me)
 
 and extract_module table access venv env mp ~all mb =
   (* A module has an empty [mod_expr] when :
@@ -476,13 +473,13 @@ and extract_module table access venv env mp ~all mb =
   let impl = match Mod_declarations.mod_expr mb with
     | Abstract -> error_no_module_expr mp
     | Algebraic me -> extract_mexpression table access venv env mp (mod_type mb) me
-    | Struct (reso, sign) ->
+    | Struct sign ->
       (* This module has a signature, otherwise it would be FullStruct.
          We extract just the elements required by this signature. *)
       let () = add_labels venv mp (mod_type mb) in
       let sign = Modops.annotate_struct_body sign (mod_type mb) in
-      extract_msignature table access venv env mp reso ~all:false sign
-    | FullStruct -> extract_msignature table access venv env mp (mod_delta mb) ~all (mod_type mb)
+      extract_msignature table access venv env mp ~all:false sign
+    | FullStruct -> extract_msignature table access venv env mp ~all (mod_type mb)
   in
   (* Slight optimization: for modules without explicit signatures
      ([FullStruct] case), we build the type out of the extracted

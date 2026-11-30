@@ -123,3 +123,14 @@ Module Type WithBodyType.
   Definition x := 5.
 End WithBodyType.
 Fail Module Type WithBodyTest := WithBodyType with Definition x := 10.
+
+Module IndAliasFancyError.
+  (* previous version of the commit adding this test got Not_found in error printer *)
+  Module Type Empty. End Empty.
+  Module E0. End E0.
+  Module Type TypE (E : Empty). Inductive T := c : bool -> T. End TypE.
+  Module natE (E : Empty). Inductive T := c : bool -> T. End natE.
+  Module Type TypC (F : TypE). Module T := F E0. Module T' := T. End TypC.
+  Module Imp. Module T. Inductive T := c : bool -> T. End T. Module T'. Inductive T := c : bool -> T. End T'. End Imp.
+  Fail Module C1 : TypC natE := Imp.
+End IndAliasFancyError.

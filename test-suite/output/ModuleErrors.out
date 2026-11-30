@@ -58,3 +58,9 @@ File "./output/ModuleErrors.v", line 125, characters 0-70:
 The command has indeed failed with message:
 Incorrect constraint for label "x": the body of definitions differs: expected
 "5" but found "10"
+File "./output/ModuleErrors.v", line 135, characters 2-36:
+The command has indeed failed with message:
+Signature components for field T'.T do not match:
+aliases to inductive types do not match: expected
+ModuleErrors.IndAliasFancyError.C1.T'.T but found
+ModuleErrors.IndAliasFancyError.C1.T'.T.

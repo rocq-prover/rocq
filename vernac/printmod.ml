@@ -404,7 +404,7 @@ let unsafe_print_module extent env mp with_body mb =
     | _, Algebraic me ->
       let me = Modops.annotate_module_expression me (mod_type mb) in
       pr_equals ++ print_expression' false extent env mp me
-    | _, Struct (_, sign) ->
+    | _, Struct sign ->
       let sign = Modops.annotate_struct_body sign (mod_type mb) in
       pr_equals ++ print_signature' false extent env mp sign
     | _, FullStruct -> pr_equals ++ print_signature' false extent env mp (mod_type mb)

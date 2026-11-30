@@ -79,10 +79,13 @@ val strengthen_and_subst_module_body : ModPath.t -> module_body -> ModPath.t -> 
     equivalence is recorded for [mp] itself. *)
 val include_applied_structure :
   ModPath.t -> structure_body -> mod_body delta_resolver ->
-  ModPath.t -> structure_body * mod_body delta_resolver
+  ModPath.t -> structure_body
 
 val subst_modtype_signature_and_resolver : ModPath.t -> ModPath.t ->
   module_signature -> 'a delta_resolver -> module_signature * 'a delta_resolver
+
+val subst_modtype_signature : ModPath.t -> ModPath.t ->
+  module_signature -> module_signature
 
 (** {6 Building map of constants to inline } *)
 

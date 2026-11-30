@@ -147,7 +147,7 @@ val add_mind :
 
 val add_module :
   Id.t -> Entries.module_entry -> Declarations.inline ->
-    (ModPath.t * Mod_subst.mod_body Mod_subst.delta_resolver) safe_transformer
+    ModPath.t safe_transformer
 val add_modtype :
   Id.t -> Entries.module_type_entry -> Declarations.inline ->
     ModPath.t safe_transformer
@@ -226,7 +226,7 @@ val allow_delayed_constants : bool ref
 
 val end_module :
   Id.t -> (Entries.module_struct_entry * Declarations.inline) option ->
-    (ModPath.t * MBId.t list * Mod_subst.mod_body Mod_subst.delta_resolver) safe_transformer
+    (ModPath.t * MBId.t list) safe_transformer
 
 val end_modtype : Id.t -> (ModPath.t * MBId.t list) safe_transformer
 
@@ -282,8 +282,6 @@ val typing : safe_environment -> Constr.constr -> judgment
 (** {6 Queries } *)
 
 val exists_objlabel : Id.t -> safe_environment -> bool
-
-val delta_of_senv : safe_environment -> Mod_subst.mod_type Mod_subst.delta_resolver
 
 (** {6 Retroknowledge / Native compiler } *)
 

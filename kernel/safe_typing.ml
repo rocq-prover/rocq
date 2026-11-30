@@ -168,7 +168,6 @@ type safe_environment =
     sections : section_data Section.t option;
     modpath : ModPath.t;
     modvariant : modvariant;
-    modresolver : Mod_subst.mod_type Mod_subst.delta_resolver;
     revstruct : structure_body;
     modlabels : Id.Set.t;
     objlabels : Id.Set.t;
@@ -198,7 +197,6 @@ let empty_environment =
   { env = Environ.empty_env;
     modpath = ModPath.dummy;
     modvariant = NONE;
-    modresolver = Mod_subst.empty_delta_resolver ModPath.dummy;
     revstruct = [];
     modlabels = Id.Set.empty;
     objlabels = Id.Set.empty;
@@ -219,8 +217,6 @@ let is_initial senv =
   | _ -> false
 
 let sections_are_opened senv = not (Option.is_empty senv.sections)
-
-let delta_of_senv senv = senv.modresolver
 
 (** The safe_environment state monad *)
 
@@ -832,8 +828,6 @@ let add_field ((l,sfb) as field) gn senv =
 
 (** Applying a certain function to the resolver of a safe environment *)
 
-let update_resolver f senv = { senv with modresolver = f senv.modresolver }
-
 type exported_opaque = {
   exp_handle : Opaqueproof.opaque_handle;
   exp_body : Constr.t;
@@ -1346,17 +1340,13 @@ let add_module l me inl senv =
   let mp = MPdot(senv.modpath, l) in
   let state = check_state senv in
   let vmstate = vm_state senv in
-  let (mb, gdelta), _, vmtab =
+  let mb, _, vmtab =
     Mod_typing.translate_module state vmstate senv.env mp inl me
   in
   let senv = set_vm_library vmtab senv in
   let mb = Mod_declarations.hcons_module_body mb in
   let senv = add_field (l,SFBmodule mb) (M mp) senv in
-  let senv = match gdelta with
-  | None -> senv
-  | Some delta -> update_resolver (Mod_subst.add_delta_resolver delta) senv
-  in
-  (mp, mod_delta mb), senv
+  mp, senv
 
 (** {6 Starting / ending interactive modules and module types } *)
 
@@ -1373,7 +1363,6 @@ let start_mod_modtype ~istype l senv =
     (* carried over fields *)
     env = senv.env;
     future_cst = senv.future_cst;
-    modresolver = Mod_subst.empty_delta_resolver mp;
     univ = senv.univ;
     qualities = senv.qualities;
     elims = senv.elims;
@@ -1451,7 +1440,7 @@ let build_module_body params restype senv =
   (* XXX why are we dropping vmtab here? *)
   let mb, _, _vmtab =
     Mod_typing.finalize_module state vmstate senv.env senv.modpath
-      (struc, senv.modresolver) restype'
+      struc restype'
   in
   let mb' = functorize_module params mb in
   mb'
@@ -1471,7 +1460,6 @@ let propagate_senv newdef senv oldsenv =
   propagate_loads senv.loads {
     oldsenv with
     env = senv.env;
-    modresolver = senv.modresolver;
     revstruct = newdef::oldsenv.revstruct;
     modlabels = Id.Set.add (fst newdef) oldsenv.modlabels;
     univ = senv.univ;
@@ -1498,15 +1486,9 @@ let end_module l restype senv =
   let newenv = Environ.set_vm_library (Environ.vm_library senv.env) newenv in
   let newenv = Modops.add_retroknowledge senv.local_retroknowledge newenv in
   let newenv = Modops.add_module mp mb newenv in
-  let newresolver = match mod_global_delta mb with
-  | None -> oldsenv.modresolver
-  | Some delta ->
-    Mod_subst.add_delta_resolver (Mod_subst.of_body_delta_resolver delta)
-      oldsenv.modresolver
-  in
   let () = assert (List.is_empty params || List.is_empty senv.local_retroknowledge) in
-  (mp, mbids, mod_delta mb),
-  propagate_senv (l,SFBmodule mb) { senv with env = newenv; modresolver = newresolver } oldsenv
+  (mp, mbids),
+  propagate_senv (l,SFBmodule mb) { senv with env = newenv } oldsenv
 
 let build_mtb = Mod_declarations.make_module_type
 
@@ -1520,12 +1502,11 @@ let end_modtype l senv =
   let newenv = if Environ.rewrite_rules_allowed senv.env then Environ.allow_rewrite_rules newenv else newenv in
   let newenv = Environ.set_vm_library (Environ.vm_library senv.env) newenv in
   let auto_tb = functorize params (NoFunctor (List.rev senv.revstruct)) in
-  let mtb = build_mtb auto_tb senv.modresolver in
+  let mtb = build_mtb auto_tb in
   let newenv = Environ.add_modtype mp mtb newenv in
-  let newresolver = oldsenv.modresolver in
   let () = assert (List.is_empty senv.local_retroknowledge) in
   (mp,mbids),
-  propagate_senv (l,SFBmodtype mtb) { senv with env = newenv; modresolver = newresolver } oldsenv
+  propagate_senv (l,SFBmodtype mtb) { senv with env = newenv } oldsenv
 
 (** {6 Inclusion of module or module type } *)
 
@@ -1540,9 +1521,8 @@ let add_include me is_module inl senv =
   let state = check_state senv in
   let vmstate = vm_state senv in
   let self = NoFunctor (List.rev senv.revstruct) in
-  let self_delta = Mod_subst.forget_inline_delta_resolver senv.modresolver in
   (* The module being built for [Include Self], its fields are already part of [senv.env]. *)
-  let self = make_module_body self self_delta in
+  let self = make_module_body self in
   let () = match senv.modvariant with
   | NONE | SIG _-> ()
   | STRUCT _ | LIBRARY ->
@@ -1557,7 +1537,6 @@ let add_include me is_module inl senv =
     translate_mse_include is_module state vmstate senv.env mp_sup self inl me
   in
   let senv = set_vm_library vmtab senv in
-  let senv = update_resolver (Mod_subst.add_delta_resolver resolver) senv in
   let add senv ((l,elem) as field) =
     let new_name = match elem with
       | SFBconst cb ->
@@ -1615,7 +1594,6 @@ let start_library dir senv =
     modvariant = LIBRARY;
     required = senv.required;
 
-    modresolver = Mod_subst.empty_delta_resolver mp;
     revstruct = [];
     modlabels = Id.Set.empty;
     objlabels = Id.Set.empty;
@@ -1635,10 +1613,7 @@ let export ~output_native_objects senv dir =
   let str = NoFunctor (List.rev senv.revstruct) in
   (* A library is a module, not a module type: its resolver holds no inlining
      declaration. *)
-  let mb =
-    Mod_declarations.make_module_body str
-      (Mod_subst.forget_inline_delta_resolver senv.modresolver)
-  in
+  let mb = Mod_declarations.make_module_body str in
   let ast, symbols =
     if output_native_objects then
       Nativelibrary.dump_library mp senv.env str

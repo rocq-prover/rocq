@@ -190,7 +190,7 @@ struct
           let farg_id, farg_b, fbody_b = Modops.destr_functor sign in
           let mb = Environ.lookup_module mp env in
           let mbid_left,subst = compute_subst env mbids fbody_b mp_l inl in
-          let resolver = match mod_global_delta mb with
+          let resolver = match infer_delta mp mb with
           | None -> empty_delta_resolver mp
           | Some delta ->
             Modops.inline_delta_resolver ~lax:true env inl mp farg_b delta
@@ -995,9 +995,6 @@ let check_subtypes_mt mp sub_mtb_l =
   let env = Modops.add_module mp (module_body_of_type mtb) (Global.env ()) in
   check_sub env mp sub_mtb_l
 
-let current_modresolver () =
-  Safe_typing.delta_of_senv @@ Global.safe_env ()
-
 let current_struct () =
   let struc = Safe_typing.structure_body_of_safe_env @@ Global.safe_env () in
   NoFunctor (List.rev struc)
@@ -1026,7 +1023,7 @@ let inlined_bodies env inl ~is_mod me =
     | [] -> accu
     | mparg :: mp_l ->
       let farg_id, farg_b, fbody_b = Modops.destr_functor sign in
-      let accu = match mod_global_delta (Environ.lookup_module mparg env) with
+      let accu = match infer_delta mparg (Environ.lookup_module mparg env) with
       | None -> accu (* a functor argument declares nothing *)
       | Some delta ->
         let reso =
@@ -1072,9 +1069,11 @@ let subst_reso_of_struct inlined mp struc reso =
 
 (** Same, for a module whose signature may be functorial: nothing is
     instantiated yet in that case. *)
-let subst_reso_of_module env inlined mp reso =
-  match mod_type (Environ.lookup_module mp env) with
-  | MoreFunctor _ -> forget_inline_delta_resolver reso
+let subst_reso_of_module env inlined mp =
+  let mb = Environ.lookup_module mp env in
+  let reso = infer_functor_delta mp mb in
+  match mod_type mb with
+  | MoreFunctor _ -> reso
   | NoFunctor struc -> subst_reso_of_struct inlined mp struc reso
 
 (** Prepare the module type list for check of subtypes *)
@@ -1096,7 +1095,7 @@ let build_subtypes env mp args mtys =
          statically know they are the same as the ones of the ambient
          module *)
       let sign = List.fold_right fold args (mod_type mtb) in
-      let mtb = make_module_type sign (mod_delta mtb) in
+      let mtb = make_module_type sign in
       let ctx = Univ.ContextSet.add_constraints cst ctx in
       ctx, mtb)
     Univ.ContextSet.empty mtys
@@ -1126,9 +1125,9 @@ let intern_arg (acc, cst) (mbidl,(mty, base, kind, inl)) =
     let sp = Libnames.make_path DirPath.empty id in
     let mp = MPbound mbid in
     let mtb = Global.add_module_parameter mbid mty inl in
-    let resolver = mod_delta mtb in
+    let resolver = infer_functor_delta mp mtb in
     let sobjs =
-      subst_sobjs (map_mp mp0 mp (forget_inline_delta_resolver resolver)) sobjs
+      subst_sobjs (map_mp mp0 mp resolver) sobjs
     in
     InterpVisitor.load_module 1 sp mp sobjs;
     (mbid, mtb, mty, inl) :: acc
@@ -1163,7 +1162,7 @@ let check_struct_type mp params mtb =
   | MoreFunctor _ ->
     let fold (mbid, mtb, _, _) accu = MoreFunctor (mbid, mtb, accu) in
     let sign = List.fold_right fold params (NoFunctor []) in
-    let mtb0 = make_module_type sign (empty_delta_resolver mp) in
+    let mtb0 = make_module_type sign in
     Modops.error_incompatible_modtypes mtb0 mtb
 
 let start_module_core ~interactive id args res =
@@ -1211,11 +1210,11 @@ let end_module_core id m_info objects fs =
   let state = ((Global.universes (), Univ.UnivConstraints.empty), Reductionops.inferred_universes) in
   let _, (_, cst), _ =
     Mod_typing.finalize_module state vm_state (Global.env ()) (Global.current_modpath ())
-      (struc, current_modresolver ()) restype'
+      struc restype'
   in
   let () = Global.add_univ_constraints cst in
 
-  let mp,mbids,resolver = Global.end_module fs id m_info.cur_typ in
+  let mp,mbids = Global.end_module fs id m_info.cur_typ in
   let sobjs = let (ms,objs) = sobjs0 in (mbids@ms,objs) in
 
   let () = check_subtypes mp m_info.cur_typs in
@@ -1225,6 +1224,7 @@ let end_module_core id m_info objects fs =
     match m_info.cur_typ with
       | None -> sobjs
       | Some (mty, _) ->
+        let resolver = infer_functor_delta mp (Global.lookup_module mp) in
         subst_sobjs
           (map_mp (get_module_path mty) mp (of_body_delta_resolver resolver)) sobjs
   in
@@ -1301,7 +1301,7 @@ let declare_module id args res mexpr_o =
   let state = ((Global.universes (), Univ.UnivConstraints.empty), Reductionops.inferred_universes) in
   let _, (_, cst), _ = Mod_typing.translate_module state vm_state (Global.env ()) mp inl entry in
   let () = Global.add_univ_constraints cst in
-  let mp_env,resolver = Global.add_module id entry inl in
+  let mp_env = Global.add_module id entry inl in
 
   (* Name consistency check : kernel vs. library *)
   assert (ModPath.equal mp (mp_of_kn (Lib.make_kn id)));
@@ -1311,7 +1311,7 @@ let declare_module id args res mexpr_o =
 
   let sobjs =
     subst_sobjs
-      (map_mp mp0 mp (subst_reso_of_module (Global.env ()) inlined mp resolver))
+      (map_mp mp0 mp (subst_reso_of_module (Global.env ()) inlined mp))
       sobjs
   in
   InterpVisitor.add_leaf (ModuleObject (id,sobjs));
@@ -1543,7 +1543,6 @@ let declare_one_include_core (me,base,kind,inl) =
      once here only to collect the universe constraints it needs. *)
   let self =
     make_module_body (RawModOps.Interp.current_struct ())
-      (forget_inline_delta_resolver (RawModOps.Interp.current_modresolver ()))
   in
   let _str, _resolver, (_, cst), _ =
     Mod_typing.translate_mse_include is_mod state vm_state env
@@ -1564,7 +1563,10 @@ let declare_one_include_core (me,base,kind,inl) =
     try
       if List.is_empty mbids then raise NoIncludeSelf;
       let typ = type_of_incl env is_mod me in
-      let reso = RawModOps.Interp.current_modresolver () in
+      let self =
+        make_module_body (RawModOps.Interp.current_struct ())
+      in
+      let reso = Option.get @@ infer_delta cur_mp self in
       include_subst env cur_mp reso mbids typ inl
     with NoIncludeSelf -> empty_subst
   in

@@ -18,7 +18,7 @@ val set_indirect_accessor : (Opaqueproof.opaque -> Opaqueproof.opaque_proofterm)
 
 val check_module : Environ.env -> Retroknowledge.action list -> Names.ModPath.t -> Mod_declarations.module_body -> unit
 
-exception BadConstant of Names.Constant.t * Pp.t
+exception BadConstant of KerName.t * Pp.t
 
 val empty_axioms : axioms
 

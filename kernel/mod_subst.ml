@@ -35,7 +35,6 @@ type mod_subst = [ `ModSubst ]
 (** Delta-resolvers come in three kinds depending on which kind of object they
     refer to. All have the same aliasing information but differ for inlining.
     - Module bodies have no inlining data.
-    - Module types have inlining levels only.
     - Module substitutions have inlining payloads recording the term a constant
       is to be replaced with. *)
 type _ inlining =
