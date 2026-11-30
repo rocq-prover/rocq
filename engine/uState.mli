@@ -113,6 +113,14 @@ val monomorphic_entry : Univ.ContextSet.t ->
 (** Replace the unification levels of the context by fresh global levels,
     see {!UnivGen.globalize_context_set}. *)
 
+val globalize_mono_context_set : subst:UVars.universe_level_subst -> t ->
+  Univ.ContextSet.t * UVars.universe_level_subst
+(** The monomorphic context of the universe state (see {!check_mono_sort_constraints}),
+    its unification levels replaced by global levels as in {!univ_entry}: the ones
+    defined to global levels are replaced by them and dropped from the context, as they
+    are already declared; the others by their image by [subst] if any, by fresh global
+    levels otherwise. Returns the extension of [subst]. *)
+
 val entry_subst : named_universes_entry -> UVars.universe_level_subst
 (** The substitution of a monomorphic entry, empty for a polymorphic one. *)
 
