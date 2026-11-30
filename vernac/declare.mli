@@ -51,9 +51,9 @@ module Hook : sig
   module S : sig
     type t =
       { uctx : UState.t
-      (** [ustate]: universe constraints obtained when the term was closed,
-          after the declaration: the unification levels replaced by global
-          levels in a monomorphic declaration are defined to them *)
+      (** [ustate]: the universe constraints obtained when the term was closed,
+          updated after the declaration: in a monomorphic declaration, the
+          unification levels replaced with global levels are defined as them *)
       ; obls : (Id.t * Constr.t) list
       (** [(n1,t1),...(nm,tm)]: association list between obligation
           name and the corresponding defined term (might be a constant,
@@ -467,10 +467,10 @@ val declare_constant
   -> constant_entry
   -> Constant.t
 
-(** Like [declare_definition] but also returns the universes of the declaration. A universe
-    state still used for further declarations must be updated with them, see
-    {!UState.demote_global_univ_entry}: in a monomorphic declaration, they replace
-    unification levels by global levels. *)
+(** Like [declare_definition], but also returns the universes of the declaration. A
+    universe state that is still used for further declarations must be updated with
+    them (see {!UState.demote_global_univ_entry}): in a monomorphic declaration, they
+    replace unification levels with global levels. *)
 val declare_definition_full
   :  info:Info.t
   -> cinfo:EConstr.t option CInfo.t

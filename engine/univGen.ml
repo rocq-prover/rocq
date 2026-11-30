@@ -133,8 +133,8 @@ let new_univ_global () =
 
 module Supply =
 struct
-  (* Next indices of the unification levels and sort variables, and the namespace
-     of their names *)
+  (* The next indices of the unification levels and sort variables, and the
+     namespace of their names *)
   type t = { level : int; sort : int; namespace : string }
 
   let empty = { level = 1; sort = 1; namespace = "" }
@@ -152,9 +152,9 @@ struct
 
   let set_namespace namespace s = { s with namespace }
 
-  (* A worker performs several tasks, each one starting from a state of the master:
-     its indices must not restart with this state, otherwise the master could receive
-     the same name for different variables (e.g. from two goals of [par:]). *)
+  (* A worker performs several tasks, each starting from a state of the master. Its
+     indices must not be reset to the ones of that state; otherwise, the master could
+     receive the same name for different variables (e.g. from two goals of [par:]). *)
   let worker_level = ref 1
   let worker_sort = ref 1
 

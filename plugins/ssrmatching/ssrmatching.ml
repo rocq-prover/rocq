@@ -530,9 +530,10 @@ type evar_map_extension = {
 
 let extension_counter = ref 0
 
-(* The terms whose extensions are built are interpreted in their own namespace:
-   the extensions can then be added to evar maps which have created fresh
-   universes since their base, without identifying them (see [UState.merge]) *)
+(* The terms whose extensions are built are interpreted in a namespace of their
+   own, so that the extensions can be added to evar maps that have created fresh
+   universes since their common base without identifying unrelated universes
+   (see [UState.merge]) *)
 let in_extension_namespace sigma =
   let () = incr extension_counter in
   Evd.set_supply_namespace sigma ("ext" ^ string_of_int !extension_counter)

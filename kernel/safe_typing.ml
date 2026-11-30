@@ -619,7 +619,7 @@ let get_section = function
   | None -> CErrors.user_err Pp.(str "No open section.")
   | Some s -> s
 
-(* Unification levels are elaboration-time objects, the upper layers must
+(* Unification levels are elaboration-time objects: the upper layers must
    globalize or abstract them before declaring anything. *)
 let check_no_unif_levels levels =
   if Univ.Level.Set.exists Univ.Level.is_unif levels then

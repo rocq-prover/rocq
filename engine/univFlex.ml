@@ -123,7 +123,7 @@ let normalize_univ_variable ectx =
   let find l = Option.flatten (Univ.Level.Map.find_opt l ectx.subst) in
   normalize_univ_variable ~find
 
-(* The definitions are not necessarily normalized: follow them *)
+(* The definitions are not necessarily normalized: follow the chains of definitions *)
 let global_definitions ectx =
   Level.Map.fold (fun l v acc -> match v with
       | None -> acc

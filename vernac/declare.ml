@@ -21,9 +21,9 @@ module Hook = struct
   module S = struct
     type t =
       { uctx : UState.t
-      (** [ustate]: universe constraints obtained when the term was closed,
-          after the declaration: the unification levels replaced by global
-          levels in a monomorphic declaration are defined to them *)
+      (** [ustate]: the universe constraints obtained when the term was closed,
+          updated after the declaration: in a monomorphic declaration, the
+          unification levels replaced with global levels are defined as them *)
       ; obls : (Names.Id.t * Constr.t) list
       (** [(n1,t1),...(nm,tm)]: association list between obligation
           name and the corresponding defined term (might be a constant,
@@ -628,8 +628,8 @@ let cast_opaque_proof_entry (type a b) (entry : (a, b) effect_entry) (e : a ppro
   ctx
 
 let subst_delayed_body (qsubst, usubst) ((body,ctx),eff) : _ Entries.proof_output =
-  (* the universes of the body which are not the ones of the type become
-     global ones *)
+  (* the universes of the body that do not appear in the type become global
+     universes *)
   let ctx, usubst = UnivGen.globalize_context_set ~subst:usubst ctx in
   let body = subst_univs (qsubst, usubst) body in
   (body, ctx), eff
@@ -933,8 +933,9 @@ let process_proof ~info:Info.({ udecl; poly }) ?(is_telescope=false) = function
        previous definitions *)
     let exported_effects = if List.exists not opaques then eff else SideEff.empty in
     exported_effects,
-    (* The entries share the global levels replacing their unification levels:
-       each entry is made from the universe state where the previous ones are declared *)
+    (* The entries share the global levels that replace their unification levels:
+       each entry is built from the universe state in which the previous ones are
+       declared *)
     snd (List.fold_left2_map (fun (used_univs, uctx) (body, typ) opaque ->
         let uctx', univs, used_univs, body =
           make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~eff ~used_univs body typ in
@@ -952,8 +953,8 @@ let process_proof ~info:Info.({ udecl; poly }) ?(is_telescope=false) = function
     future_map2_pair_list_distribute bodies (Proofview.initial_goals entry)
         (fun body_typ_uctx (_, _, initial_typ) ->
            (* Testing if evar-closed? *)
-           (* The universes of the type are the initial ones, as in [univs]: [sigma] is the
-              current state of the proof, whose definitions of initial levels (e.g. by the
+           (* The universes of the type are the initial ones, as in [univs]. [sigma] is the
+              current state of the proof: its definitions of initial levels (e.g. as the
               global levels of side effects) become constraints of the body *)
            let initial_typ =
              Evarutil.nf_evars_universes (Evd.set_ustate sigma initial_euctx)
@@ -1087,7 +1088,7 @@ let declare_possibly_mutual_parameters ~info ~cinfo ?(mono_uctx_extra=UState.emp
   let { Info.scope; poly; hook; udecl } = info in
   pi3 (List.fold_left2 (
     fun (i, subst, csts) { CInfo.name; loc; impargs } (typ, uctx) ->
-      (* The parameters share the global levels replacing their unification levels *)
+      (* The parameters share the global levels that replace their unification levels *)
       let uctx = List.fold_right (fun (_, univs) uctx ->
           UState.demote_global_univ_entry (fst univs) uctx) csts uctx in
       let uctx' = UState.restrict uctx (Vars.universes_of_constr typ) in
@@ -1420,9 +1421,9 @@ let update_global_obligation_uctx prg uctx univs =
   let uctx =
     if PolyFlags.univ_poly prg.prg_info.Info.poly then
       (* Accumulate the polymorphic constraints. [uctx] does not necessarily extend
-         the universe state of the program, e.g. an admitted obligation is declared
-         with a state restricted to its type; its fresh levels come from the supply of
-         the program, so the union cannot identify unrelated levels *)
+         the universe state of the program (e.g. an admitted obligation is declared
+         with a state restricted to its type), but its fresh levels come from the
+         supply of the program, so merging cannot identify unrelated levels *)
       UState.merge ~into:prg.prg_uctx uctx
     else
       (* The monomorphic universe context of the main constant has
@@ -2417,7 +2418,7 @@ let finish_proved_equations ~pm ~kind ~hook i entries types sigma0 =
         let body, typ, args = Subproof.shrink_entry local_context body typ in
         let entry = { entry with proof_entry_body = Default { body; opaque }; proof_entry_type = Some typ } in
         let cst = declare_constant ~loc:None ~name:id ~kind ~typing_flags:None (DefinitionEntry entry) in
-        (* the unification levels of [sigma] are equal to the global levels replacing them *)
+        (* the unification levels of [sigma] are equal to the global levels that replace them *)
         let sigma =
           Evd.set_ustate sigma
             (UState.demote_global_univ_entry (fst entry.proof_entry_universes) (Evd.ustate sigma))

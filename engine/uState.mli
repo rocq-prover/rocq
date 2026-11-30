@@ -18,8 +18,8 @@ open Sorts
 
 type universes_entry =
 | Monomorphic_entry of Univ.ContextSet.t * UVars.universe_level_subst
-  (** The context only mentions global levels, the substitution maps the
-      unification levels it replaces to them. *)
+  (** The context only mentions global levels; the substitution maps each
+      unification level replaced in the entry to its global level. *)
 | Polymorphic_entry of UVars.UContext.t
 
 exception UniversesDiffer
@@ -51,14 +51,14 @@ val is_empty : t -> bool
 
 val merge : into:t -> t -> t
 (** [merge ~into uctx] adds the universes, sort variables and constraints of [uctx] to
-    [into], keeping the namespace of the fresh universes of [into].
-    Dangerous API: avoid it when possible. The unification levels and sort variables
-    of a state are only meaningful in the lineage of this state: the states of two
-    branches forked from a common state can both generate the same fresh levels or
-    variables (e.g. ℓ5) for unrelated universes, which [merge] then identifies. In
-    general, the fresh levels and variables of the two states must be disjoint, e.g.
-    because [uctx] is generated in a worker (see {!UnivGen.Supply}) or in a namespace
-    of its own (see {!set_supply_namespace}). When [uctx] extends [into], use it
+    [into], keeping the namespace in which [into] generates fresh universes.
+    This API is dangerous and should be avoided when possible. The unification levels
+    and sort variables of a state are only meaningful within the lineage of that state:
+    two states forked from a common one can both generate the same fresh level or
+    variable (e.g. ℓ5) for unrelated universes, and [merge] would then identify them.
+    The fresh levels and variables of the two states must therefore be disjoint, e.g.
+    because [uctx] was generated in a worker (see {!UnivGen.Supply}) or in a namespace
+    of its own (see {!set_supply_namespace}). When [uctx] extends [into], use [uctx]
     instead. *)
 
 val union : t -> t -> t
@@ -103,14 +103,14 @@ type named_universes_entry = universes_entry * UnivNames.universe_binders
 
 val univ_entry : poly:PolyFlags.t -> t -> named_universes_entry
 (** Pick from {!context} or {!context_set} based on [poly]. A monomorphic
-    entry replaces the unification levels by global levels: the ones defined
-    to global levels, e.g. by a previous declaration (see
-    {!demote_global_univ_entry}), are replaced by them and not declared
-    again, the others by fresh global levels. *)
+    entry replaces the unification levels with global levels: the levels
+    defined as global levels, e.g. by a previous declaration (see
+    {!demote_global_univ_entry}), are replaced with these levels, which are
+    not declared again; the other ones are replaced with fresh global levels. *)
 
 val monomorphic_entry : Univ.ContextSet.t ->
   UnivNames.universe_binders -> named_universes_entry
-(** Replace the unification levels of the context by fresh global levels,
+(** Replace the unification levels of the context with fresh global levels,
     see {!UnivGen.globalize_context_set}. *)
 
 val entry_subst : named_universes_entry -> UVars.universe_level_subst
@@ -258,11 +258,12 @@ val add_forgotten_univ : t -> Univ.Level.t -> t
 
 val globalize_levels : Univ.Level.Set.t -> t -> t * UVars.universe_level_subst
 (** [globalize_levels ls uctx] replaces the undefined local unification levels of
-    [ls] by fresh global levels, which become local rigid levels of [uctx]: the
-    unification levels become flexible levels defined to them, as after a
-    declaration (see {!demote_global_univ_entry}). Returns the substitution of the
-    replaced levels. This is for clients that need names for the levels of a term
-    that stay meaningful outside of the lineage of [uctx], e.g. printed names. *)
+    [ls] with fresh global levels, which become local rigid levels of [uctx]; the
+    unification levels become flexible levels defined as these global levels, as
+    after a declaration (see {!demote_global_univ_entry}). Returns the substitution
+    from the replaced levels to their global levels. This is meant for clients that
+    need names for the levels of a term that remain meaningful outside the lineage
+    of [uctx], e.g. printed names. *)
 
 val with_supply : t -> (UnivGen.Supply.t -> UnivGen.Supply.t * 'a) -> t * 'a
 (** Generate unification levels or sort variables using the supply of the
@@ -271,16 +272,16 @@ val with_supply : t -> (UnivGen.Supply.t -> UnivGen.Supply.t * 'a) -> t * 'a
 val supply_namespace : t -> string
 
 val set_supply_namespace : string -> t -> t
-(** The namespace of the fresh levels and sort variables of the state, see
-    {!UnivGen.Supply.set_namespace}. *)
+(** The namespace in which the state generates fresh levels and sort variables;
+    see {!UnivGen.Supply.set_namespace}. *)
 
 val with_fresh_context : rigid -> t ->
   (UnivGen.Supply.t -> UnivGen.Supply.t * 'a UnivGen.in_sort_context_set) -> t * 'a
-(** Generate an object with the supply of the state, and add its context to the state. *)
+(** Generate an object using the supply of the state, and add its context to the state. *)
 
 val fresh_instance : rigid -> t -> UVars.AbstractContext.t -> t * UVars.Instance.t
-(** A fresh instance of the abstract context, whose variables and constraints are
-    added to the state. *)
+(** Return a fresh instance of the abstract context, and add its variables and
+    constraints to the state. *)
 
 val make_nonalgebraic_variable : t -> Univ.Level.t -> t
 (** cf UnivFlex *)

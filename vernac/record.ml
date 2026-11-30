@@ -974,7 +974,7 @@ let declare_class_constant entry (data:Data.t) =
   in
   let inst, univs = match univs with
     | UState.Monomorphic_entry (_, subst), ubinders ->
-      (* the universes are declared with the class, the projection shares them *)
+      (* the universes are declared with the class; the projection shares them *)
       UVars.Instance.empty, (UState.Monomorphic_entry (Univ.ContextSet.empty, subst), ubinders)
     | UState.Polymorphic_entry uctx, _ ->
       UVars.UContext.instance uctx, univs

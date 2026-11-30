@@ -179,17 +179,19 @@ let v_cons = v_tuple "constructor" [|v_ind;v_int|]
 
 (** kernel/univ *)
 let v_level_global = v_tuple "Level.Global.t" [|v_dp;v_string;v_int|]
-(* The Unif constructor of unification levels is forbidden in vo files *)
 let v_raw_level = v_sum "raw_level" 1 (* Set *)
-  [|(*Level*)[|v_level_global|]; (*Var*)[|v_int|]|]
+  [|(*Level*)[|v_level_global|]; (*Var*)[|v_int|];
+    (* unification levels are forbidden in vo files *)
+    (*Unif*)[|v_fail "Unif level"; v_int|]|]
 let v_level = v_tuple "level" [|v_int;v_raw_level|]
 let v_expr = v_tuple "levelexpr" [|v_level;v_int|]
 let v_univ = v_list v_expr
 
 let v_qglobal = v_tuple "qglobal" [|v_dp; v_int|]
 
-(* The Unif constructor of unification sort variables is forbidden in vo files *)
-let v_qvar = v_sum "qvar" 0 [|(*Var*)[|v_int|];(*Secvar*)[|v_int|]|]
+let v_qvar = v_sum "qvar" 0 [|(*Var*)[|v_int|];(*Secvar*)[|v_int|];
+  (* unification sort variables are forbidden in vo files *)
+  (*Unif*)[|v_fail "Unif qvar"; v_int|]|]
 
 let v_constant_quality = v_enum "constant_quality" 3
 

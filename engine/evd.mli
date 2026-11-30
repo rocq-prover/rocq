@@ -639,17 +639,17 @@ val check_univ_decl_early : poly:PolyFlags.t -> with_obls:bool -> evar_map -> US
 val restrict_ustate : evar_map -> Univ.Level.Set.t -> evar_map
 
 val merge_ustate : evar_map -> UState.t -> evar_map
-(** Dangerous API, see {!UState.merge}. *)
+(** Dangerous API: see {!UState.merge}. *)
 
 val set_ustate : ?ignore_namespace:bool -> evar_map -> UState.t -> evar_map
-(** With [~ignore_namespace:true], the namespace of the fresh universes of the new
-    state is ignored: the evar map keeps its own, e.g. when adopting the state of an
-    evar map in which a term was interpreted in its own namespace (see
-    {!set_supply_namespace}). *)
+(** With [~ignore_namespace:true], the evar map keeps the namespace in which it
+    generates fresh universes, instead of taking the one of the new state. This is
+    needed e.g. when adopting the state of an evar map in which a term was interpreted
+    in a namespace of its own (see {!set_supply_namespace}). *)
 
 val set_supply_namespace : evar_map -> string -> evar_map
-(** The namespace of the fresh levels and sort variables of the evar map, see
-    {!UnivGen.Supply.set_namespace}. *)
+(** The namespace in which the evar map generates fresh levels and sort variables;
+    see {!UnivGen.Supply.set_namespace}. *)
 
 val restrict_universe_context : evar_map -> Univ.Level.Set.t -> evar_map
 [@@deprecated "(9.3) Use [Evd.restrict_ustate]"]
@@ -694,13 +694,13 @@ val fresh_sort_in_quality : ?loc:Loc.t -> ?rigid:rigid
 
 val fresh_sort_context_instance : ?loc:Loc.t -> ?rigid:rigid
   -> evar_map -> UnivGen.sort_context_set -> evar_map * UVars.sort_level_subst
-(** Rename the variables of the context into fresh ones, added to the evar map, and return
-    the renaming. *)
+(** Rename the variables of the context to fresh ones, add them to the evar map, and
+    return the renaming. *)
 
 val fresh_abstract_instance : ?loc:Loc.t -> ?rigid:rigid
   -> evar_map -> UVars.AbstractContext.t -> evar_map * UVars.Instance.t
-(** A fresh instance of the abstract context, whose variables and constraints are added to
-    the evar map. *)
+(** Return a fresh instance of the abstract context, and add its variables and
+    constraints to the evar map. *)
 
 val fresh_constant_instance : ?loc:Loc.t -> ?rigid:rigid
   -> env -> evar_map -> Constant.t -> evar_map * Constant.t puniverses

@@ -407,7 +407,7 @@ let do_mutual_induction_scheme ~register ?(force_mutual=false) env ?(isrec=true)
   let is_mutual = isrec && List.length listdecl > 1 in
   let declare sigma decl ({CAst.v=fi; loc},dep,ind, sort) =
     let decltype = Retyping.get_type_of env sigma decl in
-    (* the schemes share the global levels replacing their unification levels *)
+    (* the schemes share the global levels that replace their unification levels *)
     let cst, univs = define ?loc ~poly fi sigma decl (Some decltype) in
     let sigma = Evd.set_ustate sigma (UState.demote_global_univ_entry univs (Evd.ustate sigma)) in
     let kind =

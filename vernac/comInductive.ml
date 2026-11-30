@@ -666,7 +666,7 @@ let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances ~ctx_params ~
 
   (* evar-normalize *)
   let usubst = UVars.make_instance_subst uinst in
-  (* the unification levels of a monomorphic entry are replaced by its global levels,
+  (* the unification levels of a monomorphic entry are replaced with its global levels,
      so that the entry is consistent with [global_univs] *)
   let msubst = UState.entry_subst ubinders in
   let global_univs = fst (UnivGen.globalize_context_set ~subst:msubst global_univs) in

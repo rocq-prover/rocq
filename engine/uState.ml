@@ -68,8 +68,8 @@ module UnivFlex = UnivFlex
 
 type universes_entry =
 | Monomorphic_entry of Univ.ContextSet.t * UVars.universe_level_subst
-  (** The context only mentions global levels, the substitution maps the
-      unification levels it replaces to them. *)
+  (** The context only mentions global levels; the substitution maps each
+      unification level replaced in the entry to its global level. *)
 | Polymorphic_entry of UVars.UContext.t
 
 module UNameMap = Id.Map
@@ -442,7 +442,7 @@ type t =
                                      (but not local constraints) *)
    minim_extra : UnivMinim.extra;
    supply : UnivGen.Supply.t;
-   (** Fresh w.r.t. the unification levels and sort variables of the state *)
+   (** Fresh with respect to the unification levels and sort variables of the state *)
  }
 
 let empty =
@@ -1456,7 +1456,7 @@ let demote_global_univs (lvl_set, univ_csts) uctx =
   let universes = update_ugraph uctx.universes in
   { uctx with local = (local_univs, local_constraints); univ_variables; universes; initial_universes }
 
-(* The local levels in the domain of [subst] become flexible levels defined to their image *)
+(* The local levels in the domain of [subst] become flexible levels defined as their image *)
 let define_levels subst uctx =
   let uctx = { uctx with univ_variables = UnivFlex.subst_levels subst uctx.univ_variables } in
   let cstrs = Level.Map.fold (fun l g acc -> UnivConstraints.add (l, Eq, g) acc)
@@ -1469,7 +1469,7 @@ let define_levels subst uctx =
 let demote_global_univ_entry entry uctx = match entry with
 | Monomorphic_entry (ucst, subst) ->
   let uctx = demote_global_univs ucst uctx in
-  (* the local unification levels are now defined to their global counterparts *)
+  (* the local unification levels are now defined as their global counterparts *)
   let us = fst uctx.local in
   let local_subst = Level.Map.filter (fun l _ -> Level.Set.mem l us) subst in
   define_levels local_subst uctx
@@ -1780,9 +1780,9 @@ struct
 
 let reboot ~subst env uctx =
   let uctx_global = from_env env in
-  (* The unification levels of [uctx] in [subst] have been declared as global levels:
-     they remain valid for the terms still mentioning them, as flexible levels
-     defined to their global levels *)
+  (* The unification levels of [uctx] in the domain of [subst] have been replaced
+     with declared global levels. They remain valid in the terms that still mention
+     them, as flexible levels defined as their global levels. *)
   let local = PContextSet.levels uctx.local in
   let local_subst = Level.Map.filter (fun l _ -> Level.Set.mem l local) subst in
   let univ_variables = UnivFlex.subst_levels local_subst uctx.univ_variables in

@@ -154,8 +154,8 @@ let rebuild_bl aux bl typ = rebuild_bl aux bl typ
 
 let recompute_binder_list (rec_order, fixpoint_exprl) =
   let typel, sigma = ComFixpoint.interp_fixpoint_short rec_order fixpoint_exprl in
-  (* The types are printed and reinterpreted in other evar maps, where the
-     unification levels of [sigma] are meaningless: name them globally *)
+  (* The types are printed and reinterpreted in other evar maps, in which the
+     unification levels of [sigma] are meaningless: give them global names *)
   let typel =
     let levels = List.fold_left (fun acc c -> Vars.universes_of_constr ~init:acc c)
         Univ.Level.Set.empty typel

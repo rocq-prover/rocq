@@ -157,7 +157,7 @@ let declare_univ_binders gr (univs, pl) =
     let named, univs = Id.Map.fold (fun id univ (named,univs) ->
         let univs = match Level.name univ with
           | None ->
-            (* having Prop/Set/Var as binders is nonsense, unification
+            (* having Prop/Set/Var as binders is nonsense; the unification
                levels are the ones that were not part of the entry *)
             let () = assert (Level.is_unif univ) in
             univs

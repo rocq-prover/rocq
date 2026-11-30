@@ -113,8 +113,8 @@ let context_subst subst (id,b,t,infos) =
   id, Option.map (Vars.replace_vars subst) b, Vars.replace_vars subst t, infos
 
 let declare_context ~try_global_assum_as_instance ~scope ~univs ?user_warns ~inline ctx =
-  (* Section universes are declared with the first variable, the other ones
-     need to share the same global levels *)
+  (* Section universes are declared with the first variable; the other variables
+     must share the same global levels *)
   let univs, ctx = match scope, univs with
     | Locality.Discharge, (UState.Polymorphic_entry uctx, binders) ->
       let uctx, usubst = UnivGen.globalize_section_context uctx in

@@ -195,7 +195,7 @@ let schemes_attr =
   Attributes.key_value_attribute ~key:"schemes" ?empty:None ~values
   |> Attributes.Notations.map (Option.default Default)
 
-(* Replace the unification levels of a monomorphic (or template) inductive by
+(* Replace the unification levels of a monomorphic (or template) inductive with
    the global levels of its universe entry. *)
 let globalize_mie subst mie =
   let open Entries in
