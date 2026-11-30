@@ -251,8 +251,7 @@ let instance_of_univs = function
 
 let add_mono_uctx uctx = function
   | UState.Monomorphic_entry (ctx, subst), ubinders ->
-    let uctx = UState.check_mono_sort_constraints uctx in
-    let uctx, subst = UnivGen.globalize_context_set ~subst uctx in
+    let uctx, subst = UState.globalize_mono_context_set ~subst uctx in
     UState.Monomorphic_entry (Univ.ContextSet.union uctx ctx, subst), ubinders
   | UState.Polymorphic_entry _, _ as x -> assert (UnivGen.is_empty_sort_context (UState.sort_context_set uctx)); x
 
