@@ -1,6 +1,6 @@
 (* Replace a declaration in B by an incompatible declaration from another
    compiled copy of the same logical library, while retaining the target's
-   resolver that aliases B's declaration to A's. The code is deliberately
+   aliasing B's declaration to A's. The code is deliberately
    independent of Rocq's OCaml libraries: this is an untrusted file producer,
    not another path through the kernel API. *)
 
@@ -79,14 +79,20 @@ let module_from root name =
 let poison_library mode data donor_data =
   let disk, root = root_module data in
   let _, donor_root = root_module donor_data in
-  let name, tag, kind = match mode with
-    | "constant" -> "x", 0, "a constant"
-    | "inductive" -> "inhabited", 1, "an inductive"
+  let name, tag, aliasing_field, kind = match mode with
+    | "constant" -> "x", 0, 2, "a constant"
+    | "inductive" -> "inhabited", 1, 0, "an inductive"
     | _ -> failwith "expected mutation kind constant or inductive"
   in
   let target = find_declaration tag kind (module_from root "B") name in
   let donor = find_declaration tag kind (module_from donor_root "B") name in
-  Obj.set_field target 0 (field donor 0);
+  let target_b = field target 0 and donor_b = field donor 0 in
+  assert (not (Obj.is_int target_b) && not (Obj.is_int donor_b) &&
+          Obj.tag target_b = 0 && Obj.tag donor_b = 0 &&
+          Obj.size target_b > aliasing_field && Obj.size donor_b > aliasing_field &&
+          not (Obj.is_int (field target_b aliasing_field)));
+  Obj.set_field donor_b aliasing_field (field target_b aliasing_field);
+  Obj.set_field target 0 donor_b;
   Marshal.to_string (Obj.obj disk) []
 
 let library_data file =

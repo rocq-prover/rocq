@@ -42,7 +42,7 @@ type module_signature = (module_type_body,structure_body) functorize
 type module_implementation =
   | Abstract (** no accessible implementation *)
   | Algebraic of module_expression (** non-interactive algebraic expression *)
-  | Struct of mod_body delta_resolver * structure_body (** interactive body living in the parameter context of [mod_type] *)
+  | Struct of structure_body (** interactive body living in the parameter context of [mod_type] *)
   | FullStruct (** special case of [Struct] : the body is exactly [mod_type] *)
 
 (** Extra invariants :
@@ -60,23 +60,27 @@ type module_implementation =
 val mod_expr : module_body -> module_implementation
 val mod_type : 'a generic_module_body -> module_signature
 val mod_type_alg : 'a generic_module_body -> module_expression option
-val mod_delta : 'a generic_module_body -> 'a delta_resolver
 
-val mod_global_delta : 'a generic_module_body -> 'a delta_resolver option
-(** [None] if the argument is a functor, [mod_delta] otherwise *)
+(** [None] if the argument is a functor, [infer_struct_delta] of the [mod_type] otherwise *)
+val infer_delta : ModPath.t -> _ generic_module_body -> 'a delta_resolver option
+
+val infer_functor_delta : ModPath.t -> 'a generic_module_body -> 'b delta_resolver
+
+(** Aliasings inferred from the [structure_body] assuming it is at the given modpath. *)
+val infer_struct_delta : ModPath.t -> structure_body -> 'a delta_resolver
 
 (** {6 Builders} *)
 
-val make_module_body : module_signature -> Mod_subst.mod_body Mod_subst.delta_resolver -> module_body
-val make_module_type : module_signature -> Mod_subst.mod_type Mod_subst.delta_resolver -> module_type_body
+val make_module_body : module_signature -> module_body
+val make_module_type : module_signature -> module_type_body
 
 val strengthen_module_body : src:ModPath.t ->
-  module_signature -> mod_body delta_resolver -> module_body -> module_body
+  module_signature -> module_body -> module_body
 
 val strengthen_module_type :
-  structure_body -> mod_type delta_resolver -> module_type_body -> module_type_body
+  structure_body -> module_type_body -> module_type_body
 
-val replace_module_body : structure_body -> mod_body delta_resolver -> module_body -> module_body
+val replace_module_body : structure_body -> module_body -> module_body
 
 val module_type_of_module : module_body -> module_type_body
 val module_body_of_type : module_type_body -> module_body

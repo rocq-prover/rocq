@@ -33,7 +33,7 @@ val translate_module :
   ('a, Conversion.graph_inconsistency) Conversion.universe_state ->
   'b vm_state ->
   env -> ModPath.t -> inline -> module_entry ->
-  (module_body * mod_type delta_resolver option) * 'a * 'b
+  module_body * 'a * 'b
 
 (** [translate_modtype] produces a [module_type_body] whose [mod_type_alg]
     cannot be [None] (and of course [mod_expr] is [Abstract]). *)
@@ -49,7 +49,7 @@ val translate_modtype :
 val finalize_module :
   ('a, Conversion.graph_inconsistency) Conversion.universe_state ->
   'b vm_state ->
-  env -> ModPath.t -> module_signature * mod_type delta_resolver ->
+  env -> ModPath.t -> module_signature ->
   (module_type_entry * inline) option ->
   module_body * 'a * 'b
 

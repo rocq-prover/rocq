@@ -46,10 +46,10 @@ let indirect_accessor : (Opaqueproof.opaque -> Opaqueproof.opaque_proofterm) ref
 
 let set_indirect_accessor f = indirect_accessor := f
 
-exception BadConstant of Constant.t * Pp.t
+exception BadConstant of KerName.t * Pp.t
 
 let check_constant_declaration env st kn cb =
-  Flags.if_verbose Feedback.msg_notice (str "  checking cst:" ++ Constant.print kn);
+  Flags.if_verbose Feedback.msg_notice (str "  checking cst:" ++ KerName.print kn);
   let env = CheckFlags.set_local_flags cb.const_typing_flags env in
   let poly, env =
     match cb.const_universes with
@@ -92,23 +92,25 @@ let check_constant_declaration env st kn cb =
     | None -> ()
   in
 
-  let retro, st = match Cmap.find_opt kn (snd st.st_retro) with
-  | None -> None, st
-  | Some retro ->
-    let (ind_retro, cst_retro) = st.st_retro in
-    let st = { st_retro = (ind_retro, Cmap.remove kn cst_retro) } in
-    Some retro, st
+  let retro, st =
+    let kn =  Constant.make1 kn in
+    match Cmap.find_opt kn (snd st.st_retro) with
+    | None -> None, st
+    | Some retro ->
+      let (ind_retro, cst_retro) = st.st_retro in
+      let st = { st_retro = (ind_retro, Cmap.remove kn cst_retro) } in
+      Some retro, st
   in
   retro, st
 
 let check_constant_declaration env st kn cb =
   let retro, st = NewProfile.profile "check_constant" ~args:(fun () ->
-      [("name", `String (Constant.to_string kn))])
+      [("name", `String (KerName.to_string kn))])
       (fun () -> check_constant_declaration env st kn cb)
       ()
   in
   let () = Subtyping.check_constant_alias env kn cb in
-  (* add_constant checks const_aliasing matches kn *)
+  let kn = Declareops.constant_of_decl kn cb in
   let env = Environ.add_constant kn cb env in
   let env = match retro with
   | None -> env
@@ -233,46 +235,45 @@ let lookup_module mp env =
   with Not_found ->
     failwith ("Unknown module: "^ModPath.to_string mp)
 
-let mk_mtb sign delta = Mod_declarations.make_module_type sign delta
+let mk_mtb sign = Mod_declarations.make_module_type sign
 
-let rec check_mexpr env mse mp_mse res = match mse with
+let rec check_mexpr env mse mp_mse = match mse with
   | MEident mp ->
     let mb = lookup_module mp env in
     let mb = Modops.strengthen_and_subst_module_body mp mb mp_mse false in
-    mod_type mb, mod_delta mb
+    mod_type mb
   | MEapply (f,mp) ->
-    let sign, delta = check_mexpr env f mp_mse res in
+    let sign = check_mexpr env f mp_mse in
     let farg_id, farg_b, fbody_b = Modops.destr_functor sign in
     let state = (Environ.universes env, Conversion.checked_universes) in
     let _ : UGraph.t = Subtyping.check_subtypes state env mp (MPbound farg_id) farg_b in
     let mp_delta =
       let mb = lookup_module mp env in
-      match mod_type mb with
-      | NoFunctor _ -> mod_delta mb
-      | MoreFunctor _ -> Mod_subst.empty_delta_resolver mp
+      match infer_delta mp mb with
+      | Some d -> d
+      | None -> Mod_subst.empty_delta_resolver mp
     in
     let subst =
       Mod_subst.map_mbid farg_id mp (Mod_subst.of_body_delta_resolver mp_delta)
     in
-    Modops.subst_signature subst mp_mse fbody_b, Mod_subst.subst_codom_delta_resolver subst delta
+    Modops.subst_signature subst mp_mse fbody_b
   | MEwith _ -> CErrors.user_err Pp.(str "Unsupported 'with' constraint in module implementation")
 
-let rec check_mexpression env sign mbtyp mp_mse res = match sign with
+let rec check_mexpression env sign mbtyp mp_mse = match sign with
   | MEMoreFunctor body ->
     let arg_id, mtb, mbtyp = Modops.destr_functor mbtyp in
     let env' = Modops.add_module_parameter arg_id mtb env in
-    let body, delta = check_mexpression env' body mbtyp mp_mse res in
-    MoreFunctor(arg_id,mtb,body), delta
-  | MENoFunctor me -> check_mexpr env me mp_mse res
+    let body = check_mexpression env' body mbtyp mp_mse in
+    MoreFunctor(arg_id,mtb,body)
+  | MENoFunctor me -> check_mexpr env me mp_mse
 
 let rec check_module env st mp (mb : Mod_declarations.module_body) =
   Flags.if_verbose Feedback.msg_notice (str "  checking module: " ++ str (ModPath.to_string mp));
-  let delta_mb = mod_delta mb in
   let st =
-    check_signature env st (mod_type mb) mp delta_mb
+    check_signature env st (mod_type mb) mp
   in
   let optsign, st = match Mod_declarations.mod_expr mb with
-    | Struct (reso, sign_struct) ->
+    | Struct sign_struct ->
       (* TODO: a bit wasteful, we recheck the types of parameters twice *)
       let sign_struct = Modops.annotate_struct_body sign_struct (mod_type mb) in
       (* The implementation is checked in its own right, hence its bytecode is
@@ -285,16 +286,16 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
           Environ.set_vm_library vmtab env, sign_struct
         else env, sign_struct
       in
-      let st = check_signature env st sign_struct mp reso in
-      Some (sign_struct, reso), st
-    | Algebraic me -> Some (check_mexpression env me (mod_type mb) mp delta_mb), st
+      let st = check_signature env st sign_struct mp in
+      Some sign_struct, st
+    | Algebraic me -> Some (check_mexpression env me (mod_type mb) mp), st
     | Abstract|FullStruct -> None, st
   in
   let () = match optsign with
   | None -> ()
-  | Some (sign,delta) ->
-    let mtb1 = mk_mtb sign (Mod_subst.of_body_delta_resolver delta)
-    and mtb2 = mk_mtb (mod_type mb) (Mod_subst.of_body_delta_resolver delta_mb) in
+  | Some sign ->
+    let mtb1 = mk_mtb sign
+    and mtb2 = mk_mtb (mod_type mb) in
     let state = (Environ.universes env, Conversion.checked_universes) in
     let env = Modops.add_module mp (module_body_of_type mtb1) env in
     let _ : UGraph.t = Subtyping.check_subtypes state env mp mp mtb2 in
@@ -305,26 +306,27 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
 and check_module_type env mp (mty : Mod_declarations.module_type_body) =
   Flags.if_verbose Feedback.msg_notice (str "  checking module type: " ++ str (ModPath.to_string @@ mp));
   let _ : check_state =
-    check_signature env empty_state (mod_type mty) mp (mod_delta mty) in
+    check_signature env empty_state (mod_type mty) mp in
   ()
 
-and check_structure_field : type a. _ -> _ -> _ -> _ -> a Mod_subst.delta_resolver -> _ -> _  =
-  fun env st mp lab res -> function
+and check_structure_field env st mp lab = function
   | SFBconst cb ->
       let kn = KerName.make mp lab in
-      let kn = Mod_subst.constant_of_delta_kn res kn in
       let env', st = check_constant_declaration env st kn cb in
       env', st
   | SFBmind mib ->
       let kn = KerName.make mp lab in
-      let kn = Mod_subst.mind_of_delta_kn res kn in
-      let retro = Mindmap.find_opt kn (fst st.st_retro) in
-      let st = match retro with
-      | None -> st
-      | Some _ ->
-        let (ind_retro, cst_retro) = st.st_retro in
-        let st = { st_retro = (Mindmap.remove kn ind_retro, cst_retro) } in
-        st
+      let retro, st =
+        let kn = MutInd.make1 kn in
+        let retro = Mindmap.find_opt kn (fst st.st_retro) in
+        let st = match retro with
+          | None -> st
+          | Some _ ->
+            let (ind_retro, cst_retro) = st.st_retro in
+            let st = { st_retro = (Mindmap.remove kn ind_retro, cst_retro) } in
+            st
+        in
+        retro, st
       in
       let env' = CheckInductive.check_inductive env kn mib retro in
       env', st
@@ -340,22 +342,21 @@ and check_structure_field : type a. _ -> _ -> _ -> _ -> a Mod_subst.delta_resolv
       check_rewrite_rules_body env lab rrb;
       Environ.add_rewrite_rules rrb.rewrules_rules env, st
 
-and check_signature : type a. _ -> _ -> _ -> _ -> a Mod_subst.delta_resolver -> _ =
-  fun env st sign mp_mse res -> match sign with
+and check_signature env st sign mp_mse = match sign with
   | MoreFunctor (arg_id, mtb, body) ->
       let () = check_module_type env (MPbound arg_id) mtb in
       let env' = Modops.add_module_parameter arg_id mtb env in
-      let st = check_signature env' st body mp_mse res in
+      let st = check_signature env' st body mp_mse in
       st
   | NoFunctor struc ->
       let (_:env), st = List.fold_left (fun (env, st) (lab,mb) ->
-        check_structure_field env st mp_mse lab res mb) (env, st) struc
+        check_structure_field env st mp_mse lab mb) (env, st) struc
       in
       st
 
 let rec collect_module_axioms axioms mp mb =
   match mod_expr mb with
-  | Struct (reso, struc) ->
+  | Struct struc ->
     (* Module with implementation separate from its type: don't produce axioms from the type *)
     let struc = Modops.annotate_struct_body struc (mod_type mb) in
     collect_signature_axioms axioms struc mp

@@ -17,7 +17,7 @@ open Util
 
 type ind_retroknowledge = (int * CPrimitives.prim_ind_ex) option
 
-exception InductiveMismatch of MutInd.t * string
+exception InductiveMismatch of KerName.t * string
 
 let check mind field b = if not b then raise (InductiveMismatch (mind,field))
 
@@ -89,7 +89,8 @@ let to_entry mind (mb:mutual_inductive_body) : Entries.mutual_inductive_entry =
         mind_entry_arity;
         mind_entry_consnames = Array.to_list ind.mind_consnames;
         mind_entry_lc = Array.map_to_list (fun c ->
-            let c = Inductive.abstract_constructor_type_relatively_to_inductive_types_context ntyps mind c in
+            (* abstraction ignores the canonical name, only looks at user *)
+            let c = Inductive.abstract_constructor_type_relatively_to_inductive_types_context ntyps (MutInd.make1 mind) c in
             let ctx, c = Term.decompose_prod_n_decls nparams c in
             ignore ctx; (* we will check that the produced user_lc is equal to the input *)
             c
@@ -220,6 +221,9 @@ let check_inductive env mind mb retro =
     =
     (* Locally set typing flags for further typechecking *)
     let env = CheckFlags.set_local_flags mb.mind_typing_flags env in
+    (* dubious handling of aliasing: we have not yet checked that the
+       aliasing is correct, not sure how it will be used *)
+    let mind = Declareops.mind_of_decl mind mb in
     let mib, not_prim_record = Indtypes.check_inductive env ~sec_univs:None mind entry in
     let () = match retro with
     | None -> ()
@@ -250,6 +254,7 @@ let check_inductive env mind mb retro =
 
   ignore mind_aliasing (* add_mind checks that mind_aliasing matches mind *);
   let () = Subtyping.check_inductive_alias env mind mb in
+  let mind = Declareops.mind_of_decl mind mb in
 
   ignore mind_typing_flags;
   (* TODO non oracle flags *)
@@ -258,6 +263,6 @@ let check_inductive env mind mb retro =
 
 let check_inductive env mind mb retro : Environ.env =
   NewProfile.profile "check_inductive"
-    ~args:(fun () -> [("name", `String (MutInd.to_string mind))])
+    ~args:(fun () -> [("name", `String (KerName.to_string mind))])
     (fun () -> check_inductive env mind mb retro)
     ()

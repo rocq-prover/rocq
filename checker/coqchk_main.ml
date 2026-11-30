@@ -360,10 +360,10 @@ let explain_exn = function
         (str "Error:" ++ spc () ++ Himsg.explain_inductive_error ctx e)*)
 
   | CheckInductive.InductiveMismatch (mind,field) ->
-    hov 0 (MutInd.print mind ++ str ": field " ++ str field ++ str " is incorrect.")
+    hov 0 (KerName.print mind ++ str ": field " ++ str field ++ str " is incorrect.")
 
   | Mod_checking.BadConstant (cst, why) ->
-    hov 0 (Constant.print cst ++ spc() ++ why)
+    hov 0 (KerName.print cst ++ spc() ++ why)
 
   | Modops.ModuleTypingError _ ->
     hov 0 (str "Module typing error")
