@@ -194,7 +194,7 @@ module Level = struct
     | Var n -> "Var(" ^ string_of_int n ^ ")"
     | Unif (s, n) ->
       let s = if CString.is_empty s then "" else s ^ "." in
-      Printf.sprintf "%s\u{2113}%d" s n
+      Printf.sprintf "%sℓ%d" s n
 
   let raw_pr u = str (to_string u)
 
