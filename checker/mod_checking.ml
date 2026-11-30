@@ -68,9 +68,15 @@ let check_constant_declaration env st kn cb =
   let jty = Typeops.infer_type env ty in
   if not (Sorts.relevance_equal cb.const_relevance (Sorts.relevance_of_sort jty.utj_type))
   then raise Pp.(BadConstant (kn, str "incorrect const_relevance"));
-  let body, env = match cb.const_body with
-    | Undef _ | Primitive _ | Symbol _ -> None, env
-    | Def c -> Some c, env
+  let check env bd ty =
+    let j = Typeops.infer env bd in
+    match conv_leq env j.uj_type ty with
+    | Result.Ok () -> ()
+    | Result.Error () -> Type_errors.error_actual_type env j ty
+  in
+  let () = match cb.const_body with
+    | Undef _ | Primitive _ | Symbol _ -> ()
+    | Def c -> check env c ty
     | OpaqueDef o ->
       let c, u = !indirect_accessor o in
       let env = match u, cb.const_universes with
@@ -79,17 +85,11 @@ let check_constant_declaration env st kn cb =
           push_subgraph local env
         | _ -> assert false
       in
-      Some c, env
-  in
-  let () =
-    match body with
-    | Some bd ->
-      let j = Typeops.infer env bd in
-      begin match conv_leq env j.uj_type ty with
-      | Result.Ok () -> ()
-      | Result.Error () -> Type_errors.error_actual_type env j ty
-      end
-    | None -> ()
+      (* A body discharged from sections is checked with some of its
+         section definitions shared ([CheckDischarged]), whose verdict is
+         that of [check] on [c]. *)
+      let (sub, ci, _, _) = Opaqueproof.repr o in
+      CheckDischarged.check env kn sub ci c ty ~stock:check
   in
   let retro, st = match Cmap.find_opt kn (snd st.st_retro) with
   | None -> None, st
