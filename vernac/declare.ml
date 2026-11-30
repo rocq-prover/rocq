@@ -249,12 +249,6 @@ let instance_of_univs = function
   | UState.Monomorphic_entry _, _ -> UVars.Instance.empty
   | UState.Polymorphic_entry uctx, _ -> UVars.UContext.instance uctx
 
-let add_mono_uctx uctx = function
-  | UState.Monomorphic_entry (ctx, subst), ubinders ->
-    let uctx, subst = UState.globalize_mono_context_set ~subst uctx in
-    UState.Monomorphic_entry (Univ.ContextSet.union uctx ctx, subst), ubinders
-  | UState.Polymorphic_entry _, _ as x -> assert (UnivGen.is_empty_sort_context (UState.sort_context_set uctx)); x
-
 let make_ubinders uctx (univs, ubinders as u) = match univs with
   | UState.Monomorphic_entry (_, subst) -> (UState.Monomorphic_entry (uctx, subst), ubinders)
   | UState.Polymorphic_entry _ -> u
@@ -1080,18 +1074,17 @@ let declare_possibly_mutual_definitions ~info ~cinfo ~obls ?(is_telescope=false)
   in
   refs, List.map (fun (entry, _) -> fst entry.proof_entry_universes) entries
 
-let declare_possibly_mutual_parameters ~info ~cinfo ?(mono_uctx_extra=UState.empty) ~sec_vars typs =
+let declare_possibly_mutual_parameters ~info ~cinfo ~sec_vars typs =
   (* Note, if an initial uctx, minimize and restrict have not been done *)
   (* if the uctx of an abandonned proof, minimize is redundant (see close_proof) *)
   let { Info.scope; poly; hook; udecl } = info in
-  pi3 (List.fold_left2 (
-    fun (i, subst, csts) { CInfo.name; loc; impargs } (typ, uctx) ->
+  snd (List.fold_left2 (
+    fun (subst, csts) { CInfo.name; loc; impargs } (typ, uctx) ->
       (* The parameters share the global levels replacing their unification levels *)
       let uctx = List.fold_right (fun (_, univs) uctx ->
           UState.demote_global_univ_entry (fst univs) uctx) csts uctx in
       let uctx' = UState.restrict uctx (Vars.universes_of_constr typ) in
       let univs = UState.check_univ_decl ~poly uctx' udecl in
-      let univs = if i = 0 then add_mono_uctx mono_uctx_extra univs else univs in
       let typ = Vars.replace_vars subst typ in
       let pe = {
           parameter_entry_secctx = sec_vars;
@@ -1101,8 +1094,8 @@ let declare_possibly_mutual_parameters ~info ~cinfo ?(mono_uctx_extra=UState.emp
         } in
       let cst = declare_parameter ~loc ~name ~scope ~hook ~impargs ~uctx pe in
       let inst = instance_of_univs univs in
-      (i+1, (name, Constr.mkConstU (cst,inst))::subst, (cst, univs)::csts)
-  ) (0, [], []) cinfo typs)
+      ((name, Constr.mkConstU (cst,inst))::subst, (cst, univs)::csts)
+  ) ([], []) cinfo typs)
 
 let make_recursive_bodies ?sigma env ~typing_flags ~possible_guard ~rec_declaration =
   let env = Environ.update_typing_flags ?typing_flags env in
@@ -1819,8 +1812,7 @@ let obligation_admitted_terminator ~pm typ {name; num; auto; check_final} declar
     | true, Evar_kinds.Expand | true, Evar_kinds.Define true -> err_not_transp ()
     | _ -> ()
   in
-  let mono_uctx_extra = if PolyFlags.univ_poly prg.prg_info.Info.poly then UState.empty else prg.prg_uctx in
-  let cst, univs = declare_fun ~uctx ~mono_uctx_extra typ in
+  let cst, univs = declare_fun ~uctx typ in
   let inst = instance_of_univs univs in
   let obl = {obl with obl_body = Some (DefinedObl (cst, inst))} in
   let prg = update_global_obligation_uctx prg uctx univs in
@@ -2373,8 +2365,8 @@ let finish_admitted ~pm ~pinfo ~sec_vars typs =
   let { Proof_info.info; cinfo } = pinfo in
   match CEphemeron.default pinfo.Proof_info.proof_ending Proof_ending.Regular with
   | Proof_ending.End_obligation oinfo ->
-    let declare_fun ~uctx ~mono_uctx_extra typ =
-      List.hd (declare_possibly_mutual_parameters ~info ~cinfo ~sec_vars ~mono_uctx_extra [typ, uctx]) in
+    let declare_fun ~uctx typ =
+      List.hd (declare_possibly_mutual_parameters ~info ~cinfo ~sec_vars [typ, uctx]) in
     let typ, uctx = match typs with [typ, uctx] -> typ, uctx | _ -> assert false in
     Obls_.obligation_admitted_terminator ~pm typ oinfo declare_fun sec_vars uctx
   | _ ->
