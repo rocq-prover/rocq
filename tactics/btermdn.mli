@@ -44,14 +44,14 @@ sig
 
   val pattern : Environ.env -> TransparentState.t option -> constr_pattern -> pattern
   val pattern_syntactic : Environ.env -> syntactic -> constr_pattern -> syntactic * pattern
-  val constr_pattern : Environ.env -> Evd.evar_map -> cache -> TransparentState.t option -> EConstr.t -> pattern
+  val constr_pattern : approximate:cache option -> Environ.env -> Evd.evar_map -> TransparentState.t option -> EConstr.t -> pattern
 
   val empty : t
 
   val add : t -> pattern -> Z.t -> t
   val rmv : t -> pattern -> Z.t -> t
 
-  val lookup : Environ.env -> Evd.evar_map -> cache -> syntactic -> TransparentState.t option -> t -> EConstr.constr -> Z.t list
+  val lookup : approximate:(cache * syntactic) option -> Environ.env -> Evd.evar_map -> TransparentState.t option -> t -> EConstr.constr -> Z.t list
 end
 
 val dnet_depth : int ref

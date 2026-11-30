@@ -145,9 +145,11 @@ module Hint_db :
         mode restrictions in lookup order, including the evars frozen by each
         restriction. The entire result is [None] when modes are declared but no
         mode matches. The first component of the result is [None] if no modes
-        are declared.
+        are declared. [approximate] makes the dnet look through transparent
+        constants, which is only correct when [modulo_conv_on_closed_terms]
+        stays within the transparent state of the database, as in TC search.
     *)
-    val map_eauto_modes : env -> evar_map -> secvars:Id.Pred.t ->
+    val map_eauto_modes : ?approximate:bool -> env -> evar_map -> secvars:Id.Pred.t ->
       (GlobRef.t * constr array) -> constr -> t ->
       (mode_restriction NeList.t option * FullHint.t list) option
 

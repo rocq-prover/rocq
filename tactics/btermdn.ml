@@ -305,7 +305,7 @@ let const_approx env sigma ts cache c =
     let () = cache := Environ.QConstant.Map.add env c (cb, n, s) !cache in
     ans
 
-let constr_val_discr env sigma ts cache syn t : constr_res =
+let constr_val_discr ~apx env sigma ts t : constr_res =
   let rec neutral t =
     let h, _ = EConstr.decompose_app sigma t in
     match EConstr.kind sigma h with
@@ -337,16 +337,16 @@ let constr_val_discr env sigma ts cache syn t : constr_res =
     | (Label _ | Everything) as r -> r
     end
   | PartialConstr r -> if List.is_empty stack then r else Everything
-  and child args s = match s with
+  and child cache syn args s = match s with
   | SArg (j, 0) -> args.(j)
-  | _ -> PartialConstr (eval args [] s)
-  and eval args extra s = match s with
+  | _ -> PartialConstr (eval cache syn args [] s)
+  and eval cache syn args extra s = match s with
   | SStar -> Everything
   | SRigid (l, _) when is_eta_constructor env l -> Everything
-  | SRigid (l, ch) -> Label (l, List.map (child args) ch @ extra)
+  | SRigid (l, ch) -> Label (l, List.map (fun s -> child cache syn args s) ch @ extra)
   | SArg (j, k) -> decomp_with (stars k @ extra) args.(j)
   | SProj (p, s', k) ->
-    begin match field_of_approx p args s' with
+    begin match field_of_approx cache syn p args s' with
     | Some pc -> decomp_with (stars k @ extra) pc
     | None ->
       begin match s' with
@@ -369,12 +369,12 @@ let constr_val_discr env sigma ts cache syn t : constr_res =
     | Constr _ | PartialConstr _ -> Everything
     end
   and field_index p = Projection.Repr.npars p + Projection.Repr.arg p
-  and field_of_approx p args s = match s with
-  | SArg (j, 0) -> field_of_partial p args.(j)
+  and field_of_approx cache syn p args s = match s with
+  | SArg (j, 0) -> field_of_partial cache syn p args.(j)
   | SRigid (GRLabel (ConstructRef _), ch) ->
-    Option.map (child args) (List.nth_opt ch (field_index p))
+    Option.map (fun s -> child cache syn args s) (List.nth_opt ch (field_index p))
   | _ -> None
-  and field_of_partial p pc = match pc with
+  and field_of_partial cache syn p pc = match pc with
   | PartialConstr _ -> None
   | Constr t ->
     let h, a = EConstr.decompose_app sigma t in
@@ -387,37 +387,47 @@ let constr_val_discr env sigma ts cache syn t : constr_res =
       if Array.length a < n then None
       else
         let dargs = Array.map (fun x -> Constr x) (Array.sub a 0 n) in
-        field_of_approx p dargs s
+        field_of_approx cache syn p dargs s
     | _ -> None
-  and approx_const c stack =
+  and approx_const apx c stack = match apx with
+  | None -> Everything
+  | Some (cache, syn) ->
     if is_syntactic_const env syn c then Everything
     else
       let n, s = const_approx env sigma ts cache c in
       if List.length stack < n then Everything
       else
         let args = Array.of_list (List.firstn n stack) in
-        eval args (List.skipn n stack) s
-  and approx_proj p c stack =
+        eval cache syn args (List.skipn n stack) s
+  and approx_proj apx p c stack = match apx with
+  | None -> Everything
+  | Some (cache, syn) ->
     if Environ.QProjection.Repr.Map.mem env p syn.syn_projs then Everything
-    else match field_of_partial p (Constr c) with
+    else match field_of_partial cache syn p (Constr c) with
     | Some pc -> decomp_with stack pc
     | None -> if neutral c then stuck_proj p c stack else Everything
   and decomp (stack : partial_constr list) (t : EConstr.t) : constr_res =
     debug Pp.(fun () -> str "constr_val_discr.decomp input: " ++ Printer.pr_leconstr_env env sigma t);
     let out = match EConstr.kind sigma t with
     | App (f,l) -> decomp (Array.fold_right (fun a l -> Constr a :: l) l stack) f
-    | Proj (p,_,c) when evaluable_projection (Projection.repr p) env ts -> approx_proj (Projection.repr p) c stack
+    | Proj (p,_,c) when evaluable_projection (Projection.repr p) env ts ->
+      approx_proj apx (Projection.repr p) c stack
     | Proj (p,_,c) ->
       let p = Environ.QProjection.canonize env p in
       Label(ProjLabel (Projection.repr p, 0), Constr c :: stack)
     | Cast (c,_,_) -> decomp stack c
-    | Const (c,_) when evaluable_constant c env ts -> approx_const c stack
+    | Const (c,_) when evaluable_constant c env ts ->
+      approx_const apx c stack
     | Const (c,_) ->
       let c = Environ.QConstant.canonize env c in
       Label (label_of_opaque_constant c stack)
     | Ind (ind_sp,_) ->
       let ind_sp = Environ.QInd.canonize env ind_sp in
       Label(GRLabel (IndRef ind_sp), stack)
+    | Construct ((ind, _), u)
+      when Option.has_some apx && Declareops.is_record_with_eta (Inductive.lookup_mind_specif env ind) (EConstr.EInstance.kind sigma u) ->
+      (* XXX we should also do that when not approximating *)
+      Everything
     | Construct (cstr_sp,_) ->
       let cstr_sp = Environ.QConstruct.canonize env cstr_sp in
       Label(GRLabel (ConstructRef cstr_sp), stack)
@@ -636,10 +646,10 @@ let bounded_constr_pat_discr_syntactic env (t,depth) =
   | None -> None
   | Some (c,l) -> Some(c,List.map (fun c -> (c,depth-1)) l)
 
-let bounded_constr_val_discr env st sigma cache syn (t,depth) =
+let bounded_constr_val_discr ~apx env st sigma (t,depth) =
   if Int.equal depth 0 then
     Nothing
-  else match constr_val_discr env sigma st cache syn t with
+  else match constr_val_discr ~apx env sigma st t with
   | Label (c,l) -> Label(c,List.map (fun c -> (c,depth-1)) l)
   | Nothing -> Nothing
   | Everything -> Everything
@@ -676,8 +686,12 @@ struct
     let pat = Dn.pattern record (Pattern pat, !dnet_depth) in
     !syn, pat
 
-  let constr_pattern env sigma cache st pat =
-    let mk p = match bounded_constr_val_discr env st sigma cache empty_syntactic p with
+  let constr_pattern ~approximate env sigma st pat =
+    let apx = match approximate with
+    | None -> None
+    | Some cache -> Some (cache, empty_syntactic)
+    in
+    let mk p = match bounded_constr_val_discr ~apx env st sigma p with
     | Label l -> Some l
     | Everything | Nothing -> None
     in
@@ -687,7 +701,7 @@ struct
   let add = Dn.add
   let rmv = Dn.rmv
 
-  let lookup env sigma cache syn st dn t =
-    Dn.lookup dn (bounded_constr_val_discr env st sigma cache syn) (Constr t,!dnet_depth)
+  let lookup ~approximate env sigma st dn t =
+    Dn.lookup dn (bounded_constr_val_discr ~apx:approximate env st sigma) (Constr t,!dnet_depth)
 
 end
