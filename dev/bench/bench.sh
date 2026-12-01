@@ -4,7 +4,7 @@
 # - the OPAM packages, specified by the user, are topologically sorted wrt. to the dependency relationship.
 # - all the variables below are set.
 
-set -e
+set -ex
 
 BENCH_DEBUG=
 
@@ -565,7 +565,7 @@ $coq_opam_package (unknown package)"
         # If a given OPAM-package was already installed (as a
         # dependency of some OPAM-package that we have benchmarked
         # before), remove it.
-        opam uninstall -q $coq_opam_package >/dev/null
+        opam uninstall -q $coq_opam_package
 
         # '∗' is a unicode star used by opam for packags to be installed
         for dep in $(opam install --show-actions "$coq_opam_package" | grep -o '∗\s*[^ ]*' | sed 's/∗\s*//g'); do
