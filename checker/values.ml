@@ -642,7 +642,7 @@ let v_libsum =
   v_tuple_c ("summary", [|v_dp;v_deps;v_string;v_any|])
 
 let v_lib =
-  v_tuple_c ("library",[|v_compiled_lib;v_any;v_any|])
+  v_tuple_c ("library",[|v_compiled_lib;v_annot "synterp_libobjects" v_any;v_annot "interp_libobjects" v_any|])
 
 let v_delayed_universes =
   v_sum_c ("delayed_universes", 0, [| [| v_unit |]; [| v_univ_context_set |] |])
