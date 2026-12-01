@@ -47,7 +47,7 @@ check_variable () {
 : "${old_coq_opam_archive_git_branch:=master}"
 : "${num_of_iterations:=1}"
 : "${timeout:=3h}"
-: "${coq_opam_packages:=rocq-stdlib rocq-bignums coq-hott coq-performance-tests-lite coq-engine-bench-lite rocq-elpi rocq-mathcomp-boot rocq-mathcomp-order rocq-mathcomp-ssreflect rocq-mathcomp-finite-group rocq-mathcomp-algebra rocq-mathcomp-solvable rocq-mathcomp-field rocq-mathcomp-group-representation coq-mathcomp-odd-order rocq-mathcomp-bigenough rocq-mathcomp-finmap rocq-mathcomp-classical rocq-mathcomp-reals rocq-mathcomp-analysis coq-math-classes coq-corn coq-flocq coq-compcert rocq-equations coq-ext-lib rocq-metarocq-utils rocq-metarocq-common rocq-metarocq-template rocq-metarocq-pcuic rocq-metarocq-safechecker rocq-metarocq-template-pcuic rocq-metarocq-erasure rocq-metarocq-translations coq-color coq-coqprime coq-coqutil coq-bedrock2 coq-rewriter coq-fiat-core coq-fiat-parsers coq-fiat-crypto-with-bedrock coq-unimath coq-coquelicot rocq-stdpp rocq-iris rocq-iris-heap-lang rocq-iris-examples coq-fourcolor-reals coq-fourcolor coq-rewriter-perf-SuperFast coq-vst coq-category-theory coq-neural-net-interp-computed-lite}"
+: "${coq_opam_packages:=rocq-stdlib rocq-equations rocq-metarocq-utils rocq-metarocq-common rocq-metarocq-template rocq-metarocq-pcuic rocq-metarocq-safechecker rocq-metarocq-template-pcuic rocq-metarocq-erasure rocq-metarocq-translations}"
 : "${coq_native:=}"
 : "${auto_overlays:=1}"
 
@@ -565,7 +565,7 @@ $coq_opam_package (unknown package)"
         # If a given OPAM-package was already installed (as a
         # dependency of some OPAM-package that we have benchmarked
         # before), remove it.
-        opam uninstall -q $coq_opam_package >/dev/null 2>&1
+        opam uninstall -q $coq_opam_package >/dev/null
 
         # '∗' is a unicode star used by opam for packags to be installed
         for dep in $(opam install --show-actions "$coq_opam_package" | grep -o '∗\s*[^ ]*' | sed 's/∗\s*//g'); do
