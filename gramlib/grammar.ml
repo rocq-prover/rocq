@@ -261,7 +261,7 @@ type ('t,'a) entry_data = {
   eentry : 'a ty_entry;
   edesc : 'a ty_desc;
   estart : 't -> int -> 'a parser_t;
-  econtinue : 't -> int option -> int -> position -> 'a -> 'a parser_t;
+  econtinue : 't -> int -> int -> position -> 'a -> 'a parser_t;
 }
 
 module rec EState : DMap.MapS
@@ -1313,7 +1313,7 @@ let rec start_parser_of_levels entry clevn =
                  let* act = p2 gstate strm in
                  let ep = locate_pos strm in
                  let a = act (interval_loc bp ep) in
-                 continue_parser_of_entry gstate entry (Some clevn) levn bp a strm)
+                 continue_parser_of_entry gstate entry clevn levn bp a strm)
           | _ ->
               fun gstate levn strm ->
                 if levn > clevn then
@@ -1325,7 +1325,7 @@ let rec start_parser_of_levels entry clevn =
                   | Ok act ->
                       let ep = locate_pos strm in
                       let a = act (interval_loc bp ep) in
-                      continue_parser_of_entry gstate entry (Some clevn) levn bp a strm
+                      continue_parser_of_entry gstate entry clevn levn bp a strm
                   | Error () -> p1 gstate levn strm
 
 (** [continue_parser_of_levels entry clevn levels levn bp a strm] goes
@@ -1357,7 +1357,7 @@ let rec continue_parser_of_levels entry clevn =
             if levn > clevn then
               (* Skip rules before [levn] *)
               p1 gstate levfrom levn bp a strm
-            else if Option.cata levfrom_below_clevn false levfrom then
+            else if levfrom_below_clevn levfrom then
               Error ()
             else
               let+ c = p1 gstate levfrom levn bp a strm <+> fun () ->
@@ -1368,9 +1368,9 @@ let rec continue_parser_of_levels entry clevn =
                     if clevn = levn then
                       Ok a
                     else
-                      continue_parser_of_entry gstate entry (Some (clevn-1)) levn bp a strm
+                      continue_parser_of_entry gstate entry (clevn-1) levn bp a strm
                   else
-                    continue_parser_of_entry gstate entry (Some clevn) levn bp a strm in
+                    continue_parser_of_entry gstate entry clevn levn bp a strm in
               c
 
 (* Don't use Lazy because if it gets interrupted it is unrecoverable *)
