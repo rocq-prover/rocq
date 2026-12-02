@@ -645,19 +645,10 @@ let monomorphic_entry ctx binders = globalized_entry ~subst:Level.Map.empty ctx 
 
 (* The levels of [uctx] defined to global levels, e.g. the global levels that replaced
    them in a previous declaration, are replaced by these levels, already declared *)
-let undefined_globals ~subst uctx (ls, csts) =
-  let defs = UnivFlex.global_definitions uctx.univ_variables in
-  let ls = Level.Set.filter (fun l -> not (Level.Map.mem l defs)) ls in
-  let subst = Level.Map.union (fun _ l _ -> Some l) subst defs in
-  (ls, csts), subst
-
-let uctx_monomorphic_entry uctx ctx binders =
-  let ctx, subst = undefined_globals ~subst:Level.Map.empty uctx ctx in
-  globalized_entry ~subst ctx binders
-
-let globalize_mono_context_set ~subst uctx =
-  let ctx, subst = undefined_globals ~subst uctx (check_mono_sort_constraints uctx) in
-  UnivGen.globalize_context_set ~subst ctx
+let uctx_monomorphic_entry uctx (ls, csts) binders =
+  let subst = UnivFlex.global_definitions uctx.univ_variables in
+  let ls = Level.Set.filter (fun l -> not (Level.Map.mem l subst)) ls in
+  globalized_entry ~subst (ls, csts) binders
 
 let entry_subst = function
   | Monomorphic_entry (_, subst), _ -> subst
