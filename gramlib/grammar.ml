@@ -1063,53 +1063,33 @@ let rec parse_list ps gstate al strm__ = match ps gstate strm__ with
 | Ok a -> parse_list ps gstate (a::al) strm__
 | Error () -> al
 
-(**
-  nlevn: level for Snext
-  alevn: level for recursive calls on the right-hand side of the rule (depending on associativity)
-*)
-let rec parser_of_tree : type s tr r. s ty_entry -> int -> int -> (s, tr, r) ty_tree -> GState.t -> r parser_t =
-  fun entry nlevn alevn ->
-  function
-  | DeadEnd -> (fun _ (strm__ : _ LStream.t) -> Error ())
-  | LocAct act -> (fun _ (strm__ : _ LStream.t) -> Ok act)
-  | Node (_, {node = Sself; son = LocAct act; brother = DeadEnd}) ->
-      (* SELF on the right-hand side of the last rule *)
-      (fun gstate (strm__ : _ LStream.t) ->
-         let+ a = start_parser_of_entry gstate entry alevn strm__ in act a)
-  | Node (_, {node = Sself; son = LocAct act; brother = bro}) ->
-      (* SELF on the right-hand side of a rule *)
-      let p2 = parser_of_tree entry nlevn alevn bro in
-      (fun gstate (strm__ : _ LStream.t) ->
-         match start_parser_of_entry gstate entry alevn strm__ with
-         | Ok a -> Ok (act a)
-         | Error () -> p2 gstate strm__)
-  | Node (_, {node = Stoken tok; son = son; brother = DeadEnd}) ->
-          parser_of_token_list entry nlevn alevn tok son
-  | Node (_, {node = Stoken tok; son = son; brother = bro}) ->
-          let p2 = parser_of_tree entry nlevn alevn bro in
-          let p1 = parser_of_token_list entry nlevn alevn tok son in
-          (fun gstate (strm__ : _ LStream.t) ->
-             p1 gstate strm__ <+> (fun () -> p2 gstate strm__))
-  | Node (_, {node = s; son = son; brother = DeadEnd}) ->
-          let ps = parser_of_symbol entry nlevn s in
-          let p1 = parser_of_tree entry nlevn alevn son in
-          let p1 = parser_cont p1 entry nlevn alevn s son in
-          (fun gstate (strm__ : _ LStream.t) ->
-             let bp = locate_pos strm__ in
-             let* a = ps gstate strm__ in
-             p1 gstate bp a strm__)
-  | Node (_, {node = s; son = son; brother = bro}) ->
-          let ps = parser_of_symbol entry nlevn s in
-          let p1 = parser_of_tree entry nlevn alevn son in
-          let p1 = parser_cont p1 entry nlevn alevn s son in
-          let p2 = parser_of_tree entry nlevn alevn bro in
-          (fun gstate (strm : _ LStream.t) ->
-             let bp = locate_pos strm in
-             match ps gstate strm with
-             | Ok a -> p1 gstate bp a strm
-             | Error () -> p2 gstate strm)
+let parser_of_token : type s a.
+  s ty_entry -> a pattern -> L.keyword_state -> a parser_t =
+  fun entry tok ->
+  let f = L.tok_match tok in
+  fun kwstate strm ->
+    match LStream.peek kwstate strm with
+    | Some tok ->
+      (match f tok with
+       | Some r -> LStream.junk kwstate strm; Ok r
+       | None -> Error ())
+    | None -> Error ()
 
-and parser_cont : type s tr tr' a r.
+let parser_of_tokens : type s.
+  s ty_entry -> ty_pattern list -> L.keyword_state -> unit parser_t =
+  fun entry tokl ->
+  let rec loop n = function
+  | [] -> fun kwstate strm -> for _i = 1 to n do LStream.junk kwstate strm done; Ok ()
+  | TPattern tok :: tokl ->
+     fun kwstate strm ->
+       let tok' = LStream.peek_nth kwstate n strm in
+       match Option.bind tok' (L.tok_match tok) with
+       | Some _ -> loop (n+1) tokl kwstate strm
+       | None -> Error ()
+  in
+  loop 0 tokl
+
+let parser_cont : type s tr tr' a r.
   (GState.t -> (a -> r) parser_t) -> s ty_entry -> int -> int -> (s, tr, a) ty_symbol -> (s, tr', a -> r) ty_tree -> GState.t -> position -> a -> _ -> r parser_v =
   fun p1 entry nlevn alevn s son gstate bp a0 (strm__ : _ LStream.t) ->
   match p1 gstate strm__ with
@@ -1139,7 +1119,7 @@ consuming the tokens until it is sure that a longest chain of tokens
 (before finding non-terminals or the end of the production) is found
 (and backtracking to [other-rules] if no such longest chain can be
 found). *)
-and parser_of_token_list : type s tr lt r.
+let rec parser_of_token_list : type s tr lt r.
   s ty_entry -> int -> int -> lt pattern -> (s, tr, lt -> r) ty_tree -> GState.t -> r parser_t =
   fun entry nlevn alevn tok tree ->
   let rec loop : type tr lt r. int -> lt pattern -> (s, tr, r) ty_tree -> GState.t -> lt -> r parser_t =
@@ -1247,30 +1227,52 @@ and parser_of_symbol : type s tr a.
   | Snext -> (fun gstate (strm__ : _ LStream.t) -> start_parser_of_entry gstate entry nlevn strm__)
   | Stoken tok -> let p = parser_of_token entry tok in (fun gstate strm -> p gstate.kwstate strm)
   | Stokens tokl -> let p = parser_of_tokens entry tokl in (fun gstate strm -> p gstate.kwstate strm)
-and parser_of_token : type s a.
-  s ty_entry -> a pattern -> L.keyword_state -> a parser_t =
-  fun entry tok ->
-  let f = L.tok_match tok in
-  fun kwstate strm ->
-    match LStream.peek kwstate strm with
-    | Some tok ->
-      (match f tok with
-       | Some r -> LStream.junk kwstate strm; Ok r
-       | None -> Error ())
-    | None -> Error ()
-and parser_of_tokens : type s.
-  s ty_entry -> ty_pattern list -> L.keyword_state -> unit parser_t =
-  fun entry tokl ->
-  let rec loop n = function
-  | [] -> fun kwstate strm -> for _i = 1 to n do LStream.junk kwstate strm done; Ok ()
-  | TPattern tok :: tokl ->
-     fun kwstate strm ->
-       let tok' = LStream.peek_nth kwstate n strm in
-       match Option.bind tok' (L.tok_match tok) with
-       | Some _ -> loop (n+1) tokl kwstate strm
-       | None -> Error ()
-  in
-  loop 0 tokl
+
+(**
+  nlevn: level for Snext
+  alevn: level for recursive calls on the right-hand side of the rule (depending on associativity)
+*)
+and parser_of_tree : type s tr r. s ty_entry -> int -> int -> (s, tr, r) ty_tree -> GState.t -> r parser_t =
+  fun entry nlevn alevn ->
+  function
+  | DeadEnd -> (fun _ (strm__ : _ LStream.t) -> Error ())
+  | LocAct act -> (fun _ (strm__ : _ LStream.t) -> Ok act)
+  | Node (_, {node = Sself; son = LocAct act; brother = DeadEnd}) ->
+      (* SELF on the right-hand side of the last rule *)
+      (fun gstate (strm__ : _ LStream.t) ->
+         let+ a = start_parser_of_entry gstate entry alevn strm__ in act a)
+  | Node (_, {node = Sself; son = LocAct act; brother = bro}) ->
+      (* SELF on the right-hand side of a rule *)
+      let p2 = parser_of_tree entry nlevn alevn bro in
+      (fun gstate (strm__ : _ LStream.t) ->
+         match start_parser_of_entry gstate entry alevn strm__ with
+         | Ok a -> Ok (act a)
+         | Error () -> p2 gstate strm__)
+  | Node (_, {node = Stoken tok; son = son; brother = DeadEnd}) ->
+          parser_of_token_list entry nlevn alevn tok son
+  | Node (_, {node = Stoken tok; son = son; brother = bro}) ->
+          let p2 = parser_of_tree entry nlevn alevn bro in
+          let p1 = parser_of_token_list entry nlevn alevn tok son in
+          (fun gstate (strm__ : _ LStream.t) ->
+             p1 gstate strm__ <+> (fun () -> p2 gstate strm__))
+  | Node (_, {node = s; son = son; brother = DeadEnd}) ->
+          let ps = parser_of_symbol entry nlevn s in
+          let p1 = parser_of_tree entry nlevn alevn son in
+          let p1 = parser_cont p1 entry nlevn alevn s son in
+          (fun gstate (strm__ : _ LStream.t) ->
+             let bp = locate_pos strm__ in
+             let* a = ps gstate strm__ in
+             p1 gstate bp a strm__)
+  | Node (_, {node = s; son = son; brother = bro}) ->
+          let ps = parser_of_symbol entry nlevn s in
+          let p1 = parser_of_tree entry nlevn alevn son in
+          let p1 = parser_cont p1 entry nlevn alevn s son in
+          let p2 = parser_of_tree entry nlevn alevn bro in
+          (fun gstate (strm : _ LStream.t) ->
+             let bp = locate_pos strm in
+             match ps gstate strm with
+             | Ok a -> p1 gstate bp a strm
+             | Error () -> p2 gstate strm)
 
 (** [start_parser_of_levels entry clevn levels levn strm] goes
     top-down from level [clevn] to the last level, ignoring rules
