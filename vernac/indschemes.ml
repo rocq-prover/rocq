@@ -97,17 +97,14 @@ let () =
 
 (* Util *)
 let define ~poly ?loc name sigma c types =
-  let poly =
-    PolyFlags.of_univ_poly poly (* FIXME sortpoly and cumulative not supported *)
-  in
   let info = Declare.Info.make ~poly () in
   let cinfo = Declare.CInfo.make ~name ~typ:types () in
   Declare.declare_definition_full ~info:info ~cinfo:cinfo ~opaque:false ~body:c sigma
 
 (* Boolean equality *)
 
-let declare_beq_scheme_gen ?locmap names kn =
-  ignore (define_mutual_scheme ?locmap beq_scheme_kind names kn)
+let declare_beq_scheme_gen ?locmap ~poly names kn =
+  ignore (define_mutual_scheme ?locmap ~poly beq_scheme_kind names kn)
 
 let debug = CDebug.create ~name:"indschemes" ()
 
@@ -119,8 +116,8 @@ let alarm what internal msg =
     None
   | UserIndividualRequest -> Some msg
 
-let try_declare_scheme ?locmap what f internal names kn =
-  try f ?locmap names kn
+let try_declare_scheme ?locmap ~poly what f internal names kn =
+  try f ?locmap ~poly names kn
   with e when CErrors.noncritical e ->
   let e = Exninfo.capture e in
   let rec extract_exn = function Logic_monad.TacticFailure e -> extract_exn e | e -> e in
@@ -185,19 +182,19 @@ let beq_scheme_msg mind =
     pr_enum (fun ind -> quote (Printer.pr_inductive (Global.env()) ind))
     (List.init (Array.length mib.mind_packets) (fun i -> (mind,i)))
 
-let declare_beq_scheme_with ?locmap l kn =
-  try_declare_scheme (beq_scheme_msg kn) declare_beq_scheme_gen UserIndividualRequest l kn
+let declare_beq_scheme_with ?locmap ~poly l kn =
+  try_declare_scheme ?locmap ~poly (beq_scheme_msg kn) declare_beq_scheme_gen UserIndividualRequest l kn
 
-let try_declare_beq_scheme ?locmap kn =
+let try_declare_beq_scheme ?locmap ~poly kn =
   (* TODO: handle Fix, eventually handle
       proof-irrelevance; improve decidability by depending on decidability
       for the parameters rather than on the bl and lb properties *)
-  try_declare_scheme (beq_scheme_msg kn) declare_beq_scheme_gen UserAutomaticRequest [] kn
+  try_declare_scheme ?locmap ~poly (beq_scheme_msg kn) declare_beq_scheme_gen UserAutomaticRequest [] kn
 
-let declare_beq_scheme ?locmap mi = declare_beq_scheme_with ?locmap [] mi
+let declare_beq_scheme ?locmap ~poly mi = declare_beq_scheme_with ?locmap ~poly [] mi
 
 (* Case analysis schemes *)
-let declare_one_case_analysis_scheme ?loc ind =
+let declare_one_case_analysis_scheme ?loc ~poly ind =
   let (mib, mip) as specif = Global.lookup_inductive ind in
   let kind = Elimschemes.pseudo_sort_quality_for_elim ind mip in
   let dep, suff =
@@ -213,11 +210,11 @@ let declare_one_case_analysis_scheme ?loc ind =
   in
   let kelim = Inductiveops.elim_sort (mib,mip) in
   if Inductive.raw_eliminates_to (UnivGen.QualityOrSet.quality kelim) Sorts.Quality.qtype then
-    define_individual_scheme ?loc dep id ind
+    define_individual_scheme ?loc ~poly dep id ind
 
 (* Induction/recursion schemes *)
 
-let declare_one_induction_scheme ?loc ind =
+let declare_one_induction_scheme ?loc ~poly ind =
   let (mib,mip) as specif = Global.lookup_inductive ind in
   let kind = Elimschemes.pseudo_sort_quality_for_elim ind mip in
   let from_prop = Sorts.Quality.is_qprop kind in
@@ -257,24 +254,24 @@ let declare_one_induction_scheme ?loc ind =
           (* the auto generated eliminator may be called "rect" instead of eg "rect_dep" *)
           Some Names.(Id.of_string (Id.to_string mip.mind_typename ^ "_" ^ suff))
       in
-      define_individual_scheme ?loc kind id ind)
+      define_individual_scheme ?loc ~poly kind id ind)
          elims
 
-let declare_induction_schemes ?(locmap=Locmap.default None) kn =
+let declare_induction_schemes ?(locmap=Locmap.default None) ~poly kn =
   let mib = Global.lookup_mind kn in
   if mib.mind_finite <> Declarations.CoFinite then begin
     for i = 0 to Array.length mib.mind_packets - 1 do
       let loc = Ind_tables.Locmap.lookup ~locmap (kn,i) in
-      declare_one_induction_scheme (kn,i) ?loc;
+      declare_one_induction_scheme ?loc ~poly (kn, i);
     done;
   end
 
 (* Decidable equality *)
 
-let declare_eq_decidability_gen ?locmap names kn =
+let declare_eq_decidability_gen ?locmap ~poly names kn =
   let mib = Global.lookup_mind kn in
   if mib.mind_finite <> Declarations.CoFinite then
-    define_mutual_scheme ?locmap eq_dec_scheme_kind names kn
+    define_mutual_scheme ?locmap ~poly eq_dec_scheme_kind names kn
 
 let eq_dec_scheme_msg ind = (* TODO: mutual inductive case *)
   str "Decidable equality on " ++ quote (Printer.pr_inductive (Global.env()) ind)
@@ -287,27 +284,28 @@ let try_declare_eq_decidability ?locmap kn =
   try_declare_scheme ?locmap (eq_dec_scheme_msg (kn,0))
     declare_eq_decidability_gen UserAutomaticRequest [] kn
 
-let declare_eq_decidability ?locmap mi = declare_eq_decidability_scheme_with ?locmap [] mi
+let declare_eq_decidability ?locmap ~poly mi =
+  declare_eq_decidability_scheme_with ?locmap ~poly [] mi
 
 let ignore_error f x =
   try f x with e when CErrors.noncritical e -> ()
 
-let declare_rewriting_schemes ?loc ind =
+let declare_rewriting_schemes ?loc ~poly ind =
   if Hipattern.is_inductive_equality (Global.env ()) ind then begin
     (* Expect the equality to be symmetric *)
-    ignore_error (define_individual_scheme ?loc sym_scheme_kind None) ind;
-    define_individual_scheme ?loc rew_r2l_scheme_kind None ind;
-    define_individual_scheme ?loc rew_r2l_dep_scheme_kind None ind;
-    define_individual_scheme ?loc rew_r2l_forward_dep_scheme_kind None ind;
+    ignore_error (define_individual_scheme ?loc ~poly sym_scheme_kind None) ind;
+    define_individual_scheme ?loc ~poly rew_r2l_scheme_kind None ind;
+    define_individual_scheme ?loc ~poly rew_r2l_dep_scheme_kind None ind;
+    define_individual_scheme ?loc ~poly rew_r2l_forward_dep_scheme_kind None ind;
     (* These ones expect the equality to be symmetric; the first one also *)
     (* needs eq *)
-    ignore_error (define_individual_scheme rew_l2r_scheme_kind None) ind;
+    ignore_error (define_individual_scheme ~poly rew_l2r_scheme_kind None) ind;
     ignore_error
-      (define_individual_scheme ?loc sym_involutive_scheme_kind None) ind;
+      (define_individual_scheme ?loc ~poly sym_involutive_scheme_kind None) ind;
     ignore_error
-      (define_individual_scheme ?loc rew_l2r_dep_scheme_kind None) ind;
+      (define_individual_scheme ?loc ~poly rew_l2r_dep_scheme_kind None) ind;
     ignore_error
-      (define_individual_scheme ?loc rew_l2r_forward_dep_scheme_kind None) ind
+      (define_individual_scheme ?loc ~poly rew_l2r_forward_dep_scheme_kind None) ind
   end
 
 let warn_cannot_build_congruence =
@@ -315,11 +313,11 @@ let warn_cannot_build_congruence =
          (fun () ->
           strbrk "Cannot build congruence scheme because eq is not found.")
 
-let declare_congr_scheme ?loc ind =
+let declare_congr_scheme ?loc ~poly ind =
   let env = Global.env () in
   if Hipattern.is_inductive_equality env ind then begin
     match Rocqlib.lib_ref_opt "core.eq.type" with
-    | Some _ -> define_individual_scheme ?loc congr_scheme_kind None ind
+    | Some _ -> define_individual_scheme ?loc ~poly congr_scheme_kind None ind
     | None -> warn_cannot_build_congruence ()
   end
 
@@ -398,12 +396,7 @@ let do_mutual_induction_scheme ~register ?(force_mutual=false) env ?(isrec=true)
           sigma, c)
         sigma lrecspec
   in
-  let poly =
-    (* NB: build_mutual_induction_scheme forces nonempty list of mutual inductives
-       (force_mutual is about the generated schemes) *)
-    let _,_,ind,_ = List.hd l in
-    Global.is_polymorphic (Names.GlobRef.IndRef ind)
-  in
+  let poly = Attributes.get_current_poly () in
   let is_mutual = isrec && List.length listdecl > 1 in
   let declare sigma decl ({CAst.v=fi; loc},dep,ind, sort) =
     let decltype = Retyping.get_type_of env sigma decl in
@@ -447,15 +440,15 @@ let do_scheme ~register env l =
   let lnamedepindsort = List.map (name_and_process_scheme env) l in
   do_mutual_induction_scheme ~register env ~isrec lnamedepindsort
 
-let do_scheme_equality ?locmap sch id =
+let do_scheme_equality ?locmap ~poly sch id =
   let mind,_ as ind = smart_ind id in
   match sch with
   | SchemeBooleanEquality | SchemeEquality ->
-    declare_beq_scheme ?locmap mind;
-    if sch = SchemeEquality then declare_eq_decidability ?locmap mind
+    declare_beq_scheme ?locmap ~poly mind;
+    if sch = SchemeEquality then declare_eq_decidability ?locmap ~poly mind
   | SchemeRewriting ->
     let loc = Option.bind locmap (fun locmap -> Locmap.lookup ~locmap ind) in
-    declare_rewriting_schemes ?loc ind
+    declare_rewriting_schemes ?loc ~poly ind
 
 (**********************************************************************)
 (* Combined scheme *)
@@ -545,13 +538,7 @@ let build_combined_scheme env schemes =
 let do_combined_scheme name csts =
   let open CAst in
   let sigma,body,typ = build_combined_scheme (Global.env ()) csts in
-  (* It is possible for the constants to have different universe
-     polymorphism from each other, however that is only when the user
-     manually defined at least one of them (as Scheme would pick the
-     polymorphism of the inductive block). In that case if they want
-     some other polymorphism they can also manually define the
-     combined scheme. *)
-  let poly = Global.is_polymorphic (Names.GlobRef.ConstRef (List.hd csts)) in
+  let poly = Attributes.get_current_poly () in
   let _ : _ * _ = define ~poly ?loc:name.loc name.v sigma body (Some typ) in
   Declare.fixpoint_message None [name.v]
 
@@ -567,7 +554,7 @@ let do_scheme_all_predicate ?all_depth ~declare_mind kn mib strpos sAll keyAll =
   (* declare it *)
   let poly_flag = PolyFlags.make ~univ_poly:true ~collapse_sort_variables:true ~cumulative:true in
   let univs = UState.univ_entry ~poly:poly_flag uctx in
-  let kn_nested = declare_mind ?all_depth mentry univs in
+  let kn_nested = declare_mind ?all_depth ~poly:poly_flag mentry univs in
   (* register it *)
   let () = Array.iteri (fun i _ -> DeclareScheme.declare_scheme
               SuperGlobal keyAll (GlobRef.IndRef (kn,i), GlobRef.IndRef (kn_nested,i))
@@ -617,13 +604,13 @@ let do_all_forall ?(user_call_scheme=false) ?all_depth ~declare_mind kn strpos =
 
 (**********************************************************************)
 
-let map_inductive_block ?(locmap=Locmap.default None) f kn n =
+let map_inductive_block ?(locmap=Locmap.default None) ~poly f kn n =
   for i=0 to n-1 do
     let loc = Ind_tables.Locmap.lookup ~locmap (kn,i) in
-    f ?loc (kn,i)
+    f ?loc ~poly (kn, i)
   done
 
-type declare_mind_function = ?all_depth:int ->
+type declare_mind_function = ?all_depth:int -> poly:PolyFlags.t ->
   Entries.mutual_inductive_entry ->
   UState.named_universes_entry ->
   MutInd.t
@@ -639,20 +626,20 @@ let default_all_depth kn mib =
   then default_all_depth () -1
   else default_all_depth ()
 
-let declare_default_schemes ?locmap ?all_depth ~(declare_mind:declare_mind_function) kn =
+let declare_default_schemes ?locmap ~poly ?all_depth ~(declare_mind:declare_mind_function) kn =
   let mib = Global.lookup_mind kn in
   let all_depth = Option.default (default_all_depth kn mib) all_depth in
   let n = Array.length mib.mind_packets in
   if !elim_flag && (mib.mind_finite <> Declarations.BiFinite || !bifinite_elim_flag)
      && mib.mind_typing_flags.check_positive then
-    declare_induction_schemes kn ?locmap;
+    declare_induction_schemes kn ?locmap ~poly;
   if all_depth > 0 && mib.mind_finite <> CoFinite then
     do_all_forall ~all_depth:(all_depth-1) ~declare_mind:declare_mind kn None;
-  if !case_flag then map_inductive_block ?locmap declare_one_case_analysis_scheme kn n;
-  if is_eq_flag() then try_declare_beq_scheme kn ?locmap;
-  if !eq_dec_flag then try_declare_eq_decidability kn ?locmap;
-  if !rewriting_flag then map_inductive_block ?locmap declare_congr_scheme kn n;
-  if !rewriting_flag then map_inductive_block ?locmap declare_rewriting_schemes kn n
+  if !case_flag then map_inductive_block ?locmap ~poly declare_one_case_analysis_scheme kn n;
+  if is_eq_flag() then try_declare_beq_scheme kn ~poly ?locmap;
+  if !eq_dec_flag then try_declare_eq_decidability kn ~poly ?locmap;
+  if !rewriting_flag then map_inductive_block ~poly ?locmap declare_congr_scheme kn n;
+  if !rewriting_flag then map_inductive_block ~poly ?locmap declare_rewriting_schemes kn n
 
 module Internal = struct
   let do_scheme_all ~user_call_scheme ~declare_mind id strpos =

@@ -2892,8 +2892,7 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
         DeclareInd.do_scheme_all id strpos)
   | VernacSchemeEquality (sch,id) ->
     vtdefault(fun () ->
-        unsupported_attributes atts;
-        vernac_scheme_equality sch id ~locmap:(Ind_tables.Locmap.default loc))
+        vernac_scheme_equality sch id ~poly:(parse poly_def atts) ~locmap:(Ind_tables.Locmap.default loc))
   | VernacCombinedScheme (id, l) ->
     vtdefault(fun () ->
         unsupported_attributes atts;

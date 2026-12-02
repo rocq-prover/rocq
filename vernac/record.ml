@@ -911,7 +911,7 @@ module Declared = struct
     | Record of MutInd.t
 end
 
-let declare_structure (decl:Record_decl.t) ~schemes =
+let declare_structure ~poly (decl:Record_decl.t) ~schemes =
   let global_univs = match fst decl.entry.ubinders with
     | UState.Monomorphic_entry (_, subst) ->
       fst (UnivGen.globalize_context_set ~subst decl.entry.global_univs)
@@ -925,6 +925,7 @@ let declare_structure (decl:Record_decl.t) ~schemes =
     DeclareInd.declare_mutual_inductive_with_eliminations decl.entry.mie
       decl.entry.ubinders
       impls
+      ~poly
       ~indlocs:decl.indlocs
       ~default_dep_elim
       ~schemes
@@ -1159,7 +1160,7 @@ let definition_structure ~flags udecl kind ~primitive_proj (records : Ast.t list
     | RecordEntry entry ->
       let structure = interp_structure_core entry ~projections_kind ~indlocs
                         data in
-      declare_structure structure ~schemes:flags.schemes
+      declare_structure ~poly:flags.poly structure ~schemes:flags.schemes
   in
   if kind_class kind <> NotClass then declare_class ?mode:flags.mode declared;
   inds
