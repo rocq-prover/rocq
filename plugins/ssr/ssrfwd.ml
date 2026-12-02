@@ -73,7 +73,7 @@ let ssrsettac id ((_, (pat, pty)), (_, occ)) =
   | _ -> c, Typing.type_of env sigma c in
   let cl' = EConstr.mkLetIn (make_annot (Name id) ERelevance.relevant, c, cty, cl) in
   Proofview.Unsafe.tclEVARS sigma <*>
-  convert_concl ~check:true cl' <*>
+  convert_concl_check cl' <*>
   introid id
   end
 
@@ -213,7 +213,7 @@ let set_state s =
 
 let assert_is_conv (ctx, concl) =
   Proofview.Goal.enter begin fun gl ->
-    Proofview.tclORELSE (convert_concl ~check:true (EConstr.it_mkProd_or_LetIn concl ctx))
+    Proofview.tclORELSE (convert_concl_check (EConstr.it_mkProd_or_LetIn concl ctx))
     (fun _ -> Tacticals.tclZEROMSG (str "Given proof term is not of type " ++
       pr_econstr_env (Proofview.Goal.env gl) (Proofview.Goal.sigma gl) (EConstr.mkArrow (EConstr.mkVar (Id.of_string "_")) ERelevance.relevant concl)))
   end

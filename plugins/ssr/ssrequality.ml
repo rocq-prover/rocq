@@ -133,7 +133,7 @@ let tclMATCH_GOAL env sigma c t_ok t_fail =
   match unify_HO env sigma (Proofview.Goal.concl gl) c with
   | sigma ->
     Proofview.Unsafe.tclEVARS sigma <*>
-    convert_concl ~check:true (Reductionops.nf_evar sigma c) <*> t_ok sigma
+    convert_concl_check (Reductionops.nf_evar sigma c) <*> t_ok sigma
   | exception exn when CErrors.noncritical exn -> t_fail ()
   end
 
@@ -351,7 +351,7 @@ let unfoldintac occ rdx t (kt,_) =
     ignore in
   let concl = beta env0 (fst (eval_pattern env0 sigma0 concl0 rdx occ unfold)) in
   let () = conclude () in
-  convert_concl ~check:true concl
+  convert_concl_check concl
   end
 
 let foldtac occ rdx ft =
@@ -390,7 +390,7 @@ let foldtac occ rdx ft =
     ignore in
   let concl, _ = eval_pattern env0 sigma0 concl0 rdx occ fold in
   let () = conclude () in
-  convert_concl ~check:true concl
+  convert_concl_check concl
   end
 
 let converse_dir = function L2R -> R2L | R2L -> L2R
@@ -537,7 +537,7 @@ let rwcltac ?under ?map_redex cl rdx dir (sigma, r) =
           let cl' = EConstr.mkApp (EConstr.mkNamedLambda sigma (make_annot pattern_id ERelevance.relevant) rdxt cl, [|rdx|]) in
           (* [sigma] is an extension of [sigma0] *)
           let sigma0 = Evd.set_ustate sigma0 (Evd.ustate sigma) in
-          convert_concl ~check:true cl', rewritetac ?under dir r', sigma0
+          convert_concl_check cl', rewritetac ?under dir r', sigma0
     else
       let dc, r2 = EConstr.decompose_lambda_n_assum sigma0 n r' in
       let r3, _, r3t  =
@@ -880,7 +880,7 @@ let unfoldtac occ ko t kt =
   let cl' = EConstr.Vars.subst1 (Tacred.unfoldn [OnlyOccurrences [1], get_evalref env sigma c] env sigma c) cl in
   let f = if ko = None then RedFlags.betaiotazeta else RedFlags.betaiota in
   Proofview.Unsafe.tclEVARS sigma <*>
-  convert_concl ~check:true (Reductionops.clos_norm_flags f env sigma cl')
+  convert_concl_check (Reductionops.clos_norm_flags f env sigma cl')
   end
 
 let unlocktac ist args =

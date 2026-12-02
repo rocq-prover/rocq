@@ -1894,6 +1894,7 @@ let ssrpatterntac arg =
   let sigma = Evd.set_ustate sigma0 uc in
   let sigma, tty = Typing.type_of env sigma t in
   let concl = EConstr.mkLetIn (make_annot (Name (Id.of_string "selected")) EConstr.ERelevance.relevant, t, tty, concl_x) in
+  let sigma, _ = Typing.type_of env sigma concl in
   Proofview.Unsafe.tclEVARS sigma <*>
   convert_concl ~cast:false ~check:true concl DEFAULTcast
   end
