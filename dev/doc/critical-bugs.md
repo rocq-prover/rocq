@@ -26,6 +26,7 @@ This file recollects knowledge about critical bugs found in Coq since version 8.
       - [incorrect variance inference for a constructor applied in a letin of a constructor type](#incorrect-variance-inference-for-a-constructor-applied-in-a-letin-of-a-constructor-type)
       - [array literals longer than max_length not rejected by the typechecker](#array-literals-longer-than-max_length-not-rejected-by-the-typechecker)
       - [wrong binder relevance on SProp inductive types during constructor typechecking](#wrong-binder-relevance-on-sprop-inductive-types-during-constructor-typechecking)
+      - [impredicative Set inductive with sort-polymorphic large argument not always squashed](#impredicative-set-inductive-with-sort-polymorphic-large-argument-not-always-squashed)
     - [Guard condition](#guard-condition)
       - [missing lift in checking guard](#missing-lift-in-checking-guard)
       - [de Bruijn indice bug in checking guard of nested cofixpoints](#de-bruijn-indice-bug-in-checking-guard-of-nested-cofixpoints)
@@ -340,6 +341,18 @@ and lack of checking of relevance marks on constants in coqchk
   constructor arguments, introducing a binder with type the inductive
   being declared, and using the variable as another type
   (another inductive in the current block, or with different indices).
+
+#### impredicative Set inductive with sort-polymorphic large argument not always squashed
+
+- component: inductive declarations, impredicative Set, sort polymorphism
+- introduced: V9.3.0 ([#21760](https://github.com/rocq-prover/rocq/pull/21760))
+- impacted released versions: V9.3.0
+- impacted coqchk versions: same
+- fixed in: V9.3.1, V9.4
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/bugs/bug_22932.v
+- GH issue number: [#22932](https://github.com/rocq-prover/rocq/issues/22932)
+- risk: needs `-impredicative-set` and a sort-polymorphic inductive in `Set` with a large argument
 
 ### Guard condition
 
