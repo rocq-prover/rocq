@@ -868,9 +868,9 @@ let make_production ({notation_level = lev}, _) etyps symbols =
 
 let rec find_symbols c_current c_next c_last = function
   | [] -> []
+  | [NonTerminal id] -> [id, c_last]
   | NonTerminal id :: sl ->
-      let prec = if not (List.is_empty sl) then c_current else c_last in
-      (id, prec) :: (find_symbols c_next c_next c_last sl)
+      (id, c_current) :: (find_symbols c_next c_next c_last sl)
   | Terminal s :: sl -> find_symbols c_next c_next c_last sl
   | Break n :: sl -> find_symbols c_current c_next c_last sl
   | SProdList (x,_) :: sl' ->
