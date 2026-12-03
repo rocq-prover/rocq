@@ -140,7 +140,6 @@ module type ExtS = sig
     type t = {
       estate : EState.t;
       kwstate : keyword_state;
-      has_non_assoc : bool;
     }
   end
 
@@ -272,13 +271,11 @@ and GState : sig
   type t = {
     estate : EState.t;
     kwstate : L.keyword_state;
-    has_non_assoc : bool;
   }
 end = struct
   type t = {
     estate : EState.t;
     kwstate : L.keyword_state;
-    has_non_assoc : bool;
   }
 end
 open GState
@@ -1359,13 +1356,7 @@ let rec continue_parser_of_levels entry clevn =
                   let* act = p2 gstate strm in
                   let ep = locate_pos strm in
                   let a = act a (interval_loc bp ep) in
-                  if gstate.has_non_assoc && lev.assoc = NonA then
-                    if clevn = levn then
-                      Ok a
-                    else
-                      continue_parser_of_entry gstate entry (clevn-1) levn bp a strm
-                  else
-                    continue_parser_of_entry gstate entry clevn levn bp a strm in
+                  continue_parser_of_entry gstate entry clevn levn bp a strm in
               c
 
 (* Don't use Lazy because if it gets interrupted it is unrecoverable *)
