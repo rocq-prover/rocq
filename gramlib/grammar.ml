@@ -596,17 +596,12 @@ let insert_level (type s tr p k) entry_name (symbols : (s, tr, p) ty_symbols) (p
       let Level slev = slev in
       let RelS pf = pf in
       let MayRecTree lsuffix = insert_tree entry_name symbols pf action slev.lsuffix in
-      Level
-      {assoc = slev.assoc; lname = slev.lname;
-       lsuffix = lsuffix;
-       lprefix = slev.lprefix}
+      Level {slev with lsuffix}
   | _ ->
       (* Insert a rule not starting with SELF *)
       let Level slev = slev in
       let MayRecTree lprefix = insert_tree entry_name symbols pf action slev.lprefix in
-      Level
-      {assoc = slev.assoc; lname = slev.lname; lsuffix = slev.lsuffix;
-       lprefix = lprefix}
+      Level {slev with lprefix}
 
 let empty_lev lname assoc =
   let assoc =
