@@ -43,7 +43,7 @@ let split_struc k m struc =
     | h::tail -> split (h::rev_before) tail
   in split [] struc
 
-let discr_resolver mp mtb = match infer_delta mp mtb with
+let discr_resolver mp (mb:module_body) = match infer_delta mp mb with
   | Some delta -> delta
   | None -> empty_delta_resolver mp
 

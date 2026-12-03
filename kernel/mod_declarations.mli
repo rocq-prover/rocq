@@ -61,9 +61,10 @@ val mod_expr : module_body -> module_implementation
 val mod_type : 'a generic_module_body -> module_signature
 val mod_type_alg : 'a generic_module_body -> module_expression option
 
-(** [None] if the argument is a functor, [infer_struct_delta] of the [mod_type] otherwise *)
+(** [None] if the argument is a functor, [infer_struct_delta] of the [generic_module_body] otherwise *)
 val infer_delta : ModPath.t -> _ generic_module_body -> noinline delta_resolver option
 
+(** Infer the delta resolver of the given [generic_module_body] with all arguments applied. *)
 val infer_functor_delta : ModPath.t -> 'a generic_module_body -> noinline delta_resolver
 
 (** Aliasings inferred from the [structure_body] assuming it is at the given modpath. *)
