@@ -1592,6 +1592,7 @@ let vernac_declare_module export {loc;v=id} binders_ast mty_ast =
   if Lib.sections_are_opened () then
     user_err Pp.(str "Modules and Module Types are not allowed inside sections.");
   let mp = Declaremods.Interp.declare_module id binders_ast (Declaremods.Enforce mty_ast) [] in
+  if not (Lib.is_modtype_strict ()) then Feedback.feedback Feedback.AddedAxiom;
   Dumpglob.dump_moddef ?loc mp "mod";
   Flags.if_verbose Feedback.msg_info (str "Module " ++ Id.print id ++ str " is declared");
   Option.iter (fun export -> vernac_import export [CAst.make ?loc mp, ImportAll]) export
