@@ -393,6 +393,10 @@ let check_rewrite_rules (cst, ustate) trace env l rrb subst2 =
   in
   List.fold_left check_conv_rr cst rrb.rewrules_rules
 
+let infer_delta0 mp (mtb:module_type_body) =
+  match infer_delta mp mtb with
+  | Some d -> d
+  | None -> empty_delta_resolver mp
 
 let rec check_modules state trace env mp1 msb1 mp2 msb2 subst1 subst2 =
   let mty1 = module_type_of_module msb1 in
@@ -471,7 +475,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
         let mparg1 = MPbound arg_id1 in
         let mparg2 = MPbound arg_id2 in
         let nsubst =
-          map_mbid arg_id1 mparg2 (infer_functor_delta mparg2 arg_t2)
+          map_mbid arg_id1 mparg2 (infer_delta0 mparg2 arg_t2)
         in
         let subst1 = join nsubst subst1 in
         let delta1 = subst_codom_delta_resolver nsubst delta1 in
@@ -492,4 +496,4 @@ let check_subtypes state env mp_sup mp_super super =
   in
   check_modtypes state [] env
     mp_sup (strengthen sup mp_sup) mp_super super empty_subst
-    (map_mp mp_super mp_sup (infer_functor_delta mp_sup sup))
+    (map_mp mp_super mp_sup (infer_delta0 mp_sup sup))
