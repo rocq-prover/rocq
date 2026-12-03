@@ -155,8 +155,9 @@ module Compare : sig
       provided comparison function until the first non-zero result. *)
 end
 
-val open_utf8_file_in : string -> in_channel
-(** Open an utf-8 encoded file and skip the byte-order mark if any. *)
+val open_utf8_file_in : ?binary:bool -> string -> in_channel
+(** Open an utf-8 encoded file and skip the byte-order mark if any. The file is
+    opened in binary mode unless [binary] is [false]. *)
 
 val set_temporary_memory : unit -> ('a -> 'a) * (unit -> 'a)
 (** A trick which can typically be used to store on the fly the
