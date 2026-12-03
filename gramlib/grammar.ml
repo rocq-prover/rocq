@@ -234,14 +234,15 @@ type ('self, _, _, 'r) ty_rule =
 | TStop : ('self, norec, 'r, 'r) ty_rule
 | TNext : ('trr, 'trs, 'tr) ty_and_rec * ('self, 'trr, 'a, 'r) ty_rule * ('self, 'trs, 'b) ty_symbol -> ('self, 'tr, 'b -> 'a, 'r) ty_rule
 
-type ('trecs, 'trecp, 'a) ty_rec_level = {
+type ('trecs, 'trecn, 'trecp, 'a) ty_rec_level = {
   assoc : g_assoc;
   lname : string option;
-  lsuffix : ('a, 'trecs, 'a -> Loc.t -> 'a) ty_tree;
+  lsuffix_self : ('a, 'trecs, 'a -> Loc.t -> 'a) ty_tree;
+  lsuffix_next : ('a, 'trecn, 'a -> Loc.t -> 'a) ty_tree;
   lprefix : ('a, 'trecp, Loc.t -> 'a) ty_tree;
 }
 
-type 'a ty_level = Level : (_, _, 'a) ty_rec_level -> 'a ty_level
+type 'a ty_level = Level : (_, _, _, 'a) ty_rec_level -> 'a ty_level
 
 type 'a ty_desc =
 | Dlevels of 'a ty_level list
@@ -259,8 +260,8 @@ type position = LStream.position
 type ('t,'a) entry_data = {
   eentry : 'a ty_entry;
   edesc : 'a ty_desc;
-  estart : 't -> int -> 'a parser_t;
-  econtinue : 't -> int -> int -> position -> 'a -> 'a parser_t;
+  estart : 't -> int -> int -> 'a parser_t;
+  econtinue : 't -> int -> int -> bool -> position -> 'a -> 'a parser_t;
 }
 
 module rec EState : DMap.MapS
@@ -592,10 +593,18 @@ let insert_level (type s tr p k) entry_name (symbols : (s, tr, p) ty_symbols) (p
       (* Insert a rule of the form "SELF; ...." *)
       let Level slev = slev in
       let RelS pf = pf in
-      let MayRecTree lsuffix = insert_tree entry_name symbols pf action slev.lsuffix in
-      Level {slev with lsuffix}
+      let MayRecTree lsuffix_self =
+        insert_tree entry_name symbols pf action slev.lsuffix_self in
+      Level {slev with lsuffix_self}
+  | TCns (_, Snext, symbols) ->
+      (* Insert a rule of the form "NEXT; ...." *)
+      let Level slev = slev in
+      let RelS pf = pf in
+      let MayRecTree lsuffix_next =
+        insert_tree entry_name symbols pf action slev.lsuffix_next in
+      Level {slev with lsuffix_next}
   | _ ->
-      (* Insert a rule not starting with SELF *)
+      (* Insert a rule not starting with SELF nor NEXT *)
       let Level slev = slev in
       let MayRecTree lprefix = insert_tree entry_name symbols pf action slev.lprefix in
       Level {slev with lprefix}
@@ -607,7 +616,8 @@ let empty_lev lname assoc =
     | None -> LeftA
   in
   Level
-  {assoc = assoc; lname = lname; lsuffix = DeadEnd; lprefix = DeadEnd}
+  {assoc = assoc; lname = lname;
+   lsuffix_self = DeadEnd; lsuffix_next = DeadEnd; lprefix = DeadEnd}
 
 let err_no_level lev e =
   let msg = sprintf "Grammar.extend: No level labelled \"%s\" in entry \"%s\"" lev e in
@@ -868,9 +878,11 @@ let print_level ~flatten =
   print_level
 
 let ex_level ~flatten lev =
-  let suff = ex_tree ~flatten lev.lsuffix in
-  let lrec = if List.is_empty suff then [] else exCns ~flatten Sself suff in
-  lrec @ ex_tree ~flatten lev.lprefix
+  let suffs = ex_tree ~flatten lev.lsuffix_self in
+  let lrecs = if List.is_empty suffs then [] else exCns ~flatten Sself suffs in
+  let suffn = ex_tree ~flatten lev.lsuffix_next in
+  let lrecn = if List.is_empty suffn then [] else exCns ~flatten Snext suffn in
+  lrecs @ lrecn @ ex_tree ~flatten lev.lprefix
 
 let print_levels ~flatten kwstate ppf elev =
   Format.pp_print_list ~pp_sep:(fun ppf () -> fprintf ppf "@,| ")
@@ -1042,14 +1054,14 @@ let interval_loc bpos epos =
     let last = LStream.pos_current epos in
     Loc.merge next last
 
-let empty_entry ename levn strm =
+let empty_entry ename _levn _levfrom _strm =
   raise (ParseError ("entry [" ^ ename ^ "] is empty"))
 
-let start_parser_of_entry gstate entry levn (strm : _ LStream.t) =
-  (get_entry gstate entry).estart gstate levn strm
+let start_parser_of_entry gstate entry levn levfrom (strm : _ LStream.t) =
+  (get_entry gstate entry).estart gstate levn levfrom strm
 
-let continue_parser_of_entry gstate entry levfrom levn bp a (strm : _ LStream.t) =
-  (get_entry gstate entry).econtinue gstate levfrom levn bp a strm
+let continue_parser_of_entry gstate entry levn levfrom try_next bp a (strm : _ LStream.t) =
+  (get_entry gstate entry).econtinue gstate levn levfrom try_next bp a strm
 
 let rec parse_list ps gstate al strm = match ps gstate strm with
 | Ok a -> parse_list ps gstate (a::al) strm
@@ -1205,12 +1217,13 @@ and parser_of_symbol : type s tr a.
          let+ a = pt gstate strm in
          let ep = locate_pos strm in
          let loc = interval_loc bp ep in a loc)
-  | Snterm e -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate e 0 strm)
+  | Snterm e -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate e 0 0 strm)
   | Snterml (e, l) ->
     (fun gstate (strm : _ LStream.t) ->
-       start_parser_of_entry gstate e (level_number (get_entry gstate e) l) strm)
-  | Sself -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry 0 strm)
-  | Snext -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry nlevn strm)
+       let levn = level_number (get_entry gstate e) l in
+       start_parser_of_entry gstate e levn levn strm)
+  | Sself -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry 0 0 strm)
+  | Snext -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry nlevn nlevn strm)
   | Stoken tok -> let p = parser_of_token entry tok in (fun gstate strm -> p gstate.kwstate strm)
   | Stokens tokl -> let p = parser_of_tokens entry tokl in (fun gstate strm -> p gstate.kwstate strm)
 
@@ -1226,12 +1239,12 @@ and parser_of_tree : type s tr r. s ty_entry -> int -> int -> (s, tr, r) ty_tree
   | Node (_, {node = Sself; son = LocAct act; brother = DeadEnd}) ->
       (* SELF on the right-hand side of the last rule *)
       (fun gstate (strm : _ LStream.t) ->
-         let+ a = start_parser_of_entry gstate entry alevn strm in act a)
+         let+ a = start_parser_of_entry gstate entry alevn alevn strm in act a)
   | Node (_, {node = Sself; son = LocAct act; brother = bro}) ->
       (* SELF on the right-hand side of a rule *)
       let p2 = parser_of_tree entry nlevn alevn bro in
       (fun gstate (strm : _ LStream.t) ->
-         match start_parser_of_entry gstate entry alevn strm with
+         match start_parser_of_entry gstate entry alevn alevn strm with
          | Ok a -> Ok (act a)
          | Error () -> p2 gstate strm)
   | Node (_, {node = Stoken tok; son = son; brother = DeadEnd}) ->
@@ -1260,104 +1273,77 @@ and parser_of_tree : type s tr r. s ty_entry -> int -> int -> (s, tr, r) ty_tree
              | Ok a -> p1 gstate bp a strm
              | Error () -> p2 gstate strm)
 
-(** [start_parser_of_levels entry clevn levels levn strm] goes
-    top-down from level [clevn] to the last level, ignoring rules
-    between [levn] and [clevn], as if starting from
-    [max(clevn,levn)]. On each rule of the form [prefix] (where
-    [prefix] is a rule not starting with [SELF]), it tries to consume
-    the stream [strm].
-
-    The interesting case is [entry.estart] which is
-    [start_parser_of_levels entry 0 entry.edesc], thus practically
-    going from [levn] to the end.
+(** [start_parser_of_levels entry levn levels gstate levfrom strm] goes
+    top-down from level [levn] to the last level.
+    On each rule of the form [prefix] (where
+    [prefix] is a rule not starting with [SELF] nor [NEXT]),
+    it tries to consume the stream [strm].
 
     More schematically, assuming each level has the normalized form
 
-    level n: [ a = SELF; b = suffix_tree_n -> action_n(a,b)
-             | a = prefix_tree_n -> action'_n(a) ]
+    level n: [ a = SELF; b = suffix_tree_self_n -> action_self_n(a,b)
+             | a = NEXT; b = suffix_tree_next_n -> action_next_n(a,b)
+             | a = prefix_tree_n -> action_n(a) ]
 
     then the main loop does the following:
 
-    estart n =
-      if prefix_tree_n matches the stream as a then econtinue n (action'_n(a))
-      else start (n+1)
+    (* precondition: from <= n *)
+    estart n from =
+      if n > max_level then fail
+      else if prefix_tree_n matches the stream as a then
+        econtinue n from false (action_n(a))
+      else estart (n + 1) from
 
-    econtinue n a =
-      if suffix_tree_n matches the stream as b then econtinue n (action_n(a,b))
-      else if n=0 then a else econtinue (n-1) a
+    (* precondition: from <= n <= max_level *)
+    econtinue n from try_next a =
+      if try_next and suffix_tree_next_n matches the stream as b then
+        econtinue n from false (action_self_n(a,b))
+      else if suffix_tree_self_n matches the stream as b then
+        econtinue n from false (action_next_n(a,b))
+      else if n <= from then a else econtinue (n - 1) from true a
 *)
-let rec start_parser_of_levels entry clevn =
-  function
-    [] -> (fun _gstate levn (strm : _ LStream.t) -> Error ())
-  | Level lev :: levs ->
-      let p1 = start_parser_of_levels entry (succ clevn) levs in
-      match lev.lprefix with
-        DeadEnd -> p1
-      | tree ->
-          let alevn = if self_on_the_right lev.assoc then clevn else succ clevn in
-          let p2 = parser_of_tree entry (succ clevn) alevn tree in
-          match levs with
-            [] ->
-              (fun gstate levn strm ->
-                if levn > clevn then Error ()
-                else
-                 let bp = locate_pos strm in
-                 let* act = p2 gstate strm in
-                 let ep = locate_pos strm in
-                 let a = act (interval_loc bp ep) in
-                 continue_parser_of_entry gstate entry clevn levn bp a strm)
-          | _ ->
-              fun gstate levn strm ->
-                if levn > clevn then
-                  (* Skip rules before [levn] *)
-                  p1 gstate levn strm
-                else
-                  let bp = locate_pos strm in
-                  match p2 gstate strm with
-                  | Ok act ->
-                      let ep = locate_pos strm in
-                      let a = act (interval_loc bp ep) in
-                      continue_parser_of_entry gstate entry clevn levn bp a strm
-                  | Error () -> p1 gstate levn strm
+let start_parser_of_levels entry levels =
+  let levels =
+    List.mapi
+      (fun levn (Level lev) -> parser_of_tree entry (levn + 1) levn lev.lprefix)
+      levels in
+  fun gstate levn levfrom strm ->
+  match List.nth_opt levels levn with None -> Error () | Some p ->
+  let bp = locate_pos strm in
+  match p gstate strm with
+  | Ok act ->
+     let ep = locate_pos strm in
+     let a = act (interval_loc bp ep) in
+     continue_parser_of_entry gstate entry levn levfrom false bp a strm
+  | Error () -> start_parser_of_entry gstate entry (levn + 1) levfrom strm
 
-(** [continue_parser_of_levels entry clevn levels levn bp a strm] goes
-    bottom-up from the last level to level [clevn], ignoring rules
-    between [levn] and [clevn], as if stopping at [max(clevn,levn)].
+(** [continue_parser_of_levels entry levn levels gstate levfrom try_next bp a strm]
+    goes bottom-up from [levn] to level [levfrom].
+    We assume [levfrom <= levn < List.length levels].
     It tries to consume the stream [strm] on the suffix of rules of
-    the form [SELF; suffix] knowing that [a] is what consumed [SELF]
-    at level [levn] (or [levn+1] depending on associativity).
-
-    The interesting case is [entry.econtinue levn bp a] which is [try
-    continue_parser_of_levels entry 0 entry.edesc levn bp a with
-    Failure -> a], thus practically going from the end to [levn].
-*)
-let rec continue_parser_of_levels entry clevn =
-  function
-    [] -> (fun _gstate levfrom levn bp a (strm : _ LStream.t) -> Error ())
-  | Level lev :: levs ->
-      let p1 = continue_parser_of_levels entry (succ clevn) levs in
-      match lev.lsuffix with
-        DeadEnd -> p1
-      | tree ->
-          let alevn = if self_on_the_right lev.assoc then clevn else succ clevn in
-          let p2 = parser_of_tree entry (succ clevn) alevn tree in
-          fun gstate levfrom levn bp a strm ->
-            let levfrom_below_clevn levfrom =
-              levfrom < clevn
-              || levfrom = clevn && not (self_on_the_left lev.assoc) in
-            (* Apply the lsuffix continuation if the level is in the interval [levn;levfrom] *)
-            if levn > clevn then
-              (* Skip rules before [levn] *)
-              p1 gstate levfrom levn bp a strm
-            else if levfrom_below_clevn levfrom then
-              Error ()
-            else
-              let+ c = p1 gstate levfrom levn bp a strm <+> fun () ->
-                  let* act = p2 gstate strm in
-                  let ep = locate_pos strm in
-                  let a = act a (interval_loc bp ep) in
-                  continue_parser_of_entry gstate entry clevn levn bp a strm in
-              c
+    the form [SELF; suffix] or [NEXT; suffix] knowing that [a]
+    is what consumed [SELF] (or [NEXT] when [try_next]) at level [levn]. *)
+let continue_parser_of_levels entry levels =
+  let levels =
+    List.mapi
+      (fun levn (Level lev) ->
+        parser_of_tree entry (levn + 1) levn lev.lsuffix_self,
+        parser_of_tree entry (levn + 1) levn lev.lsuffix_next)
+      levels in
+  fun gstate levn levfrom try_next bp a strm ->
+  let ps, pn = List.nth levels levn in
+  match
+    match if try_next then pn gstate strm else Error () with
+    | Ok act -> Ok act
+    | Error () -> ps gstate strm
+  with
+  | Ok act ->
+     let ep = locate_pos strm in
+     let a = act a (interval_loc bp ep) in
+     continue_parser_of_entry gstate entry levn levfrom false bp a strm
+  | Error () ->
+     if levn <= levfrom then Ok a
+     else continue_parser_of_entry gstate entry (levn - 1) levfrom true bp a strm
 
 (* Don't use Lazy because if it gets interrupted it is unrecoverable *)
 let lazy_fun f =
@@ -1371,17 +1357,17 @@ let lazy_fun f =
       f
 
 let make_continue_parser_of_entry entry = function
-  | [] -> (fun _ _ _ _ _ (_ : _ LStream.t) -> Error ())
+  | [] -> (fun _ _ _ _ _ _ (_ : _ LStream.t) -> Error ())
   | elev ->
-    let p = lazy_fun (fun () -> continue_parser_of_levels entry 0 elev) in
-    (fun gstate levfrom levn bp a (strm : _ LStream.t) ->
-       p () gstate levfrom levn bp a strm <+> fun () -> Ok a)
+    let p = lazy_fun (fun () -> continue_parser_of_levels entry elev) in
+    (fun gstate levn levfrom try_next bp a (strm : _ LStream.t) ->
+      p () gstate levn levfrom try_next bp a strm)
 
 let make_start_parser_of_entry entry = function
   | [] -> empty_entry entry.ename
   | elev ->
-    let p = lazy_fun (fun () -> start_parser_of_levels entry 0 elev) in
-    (fun gstate levn (strm : _ LStream.t) -> p () gstate levn strm)
+    let p = lazy_fun (fun () -> start_parser_of_levels entry elev) in
+    (fun gstate levn levfrom (strm : _ LStream.t) -> p () gstate levn levfrom strm)
 
 let make_entry_data entry elev = {
   eentry = entry;
@@ -1415,7 +1401,7 @@ module Parsable = struct
     ; lexer_state : L.State.t ref }
 
   let parse_parsable gstate entry p =
-    let efun = start_parser_of_entry gstate entry 0 in
+    let efun = start_parser_of_entry gstate entry 0 0 in
     let ts = p.pa_tok_strm in
     let get_parsing_loc () =
       (* Build the loc spanning from just after what is consumed (count)
@@ -1485,7 +1471,7 @@ module Entry = struct
     eentry = e;
     edesc = Dlevels [];
     estart = empty_entry e.ename;
-    econtinue = (fun _ _ _ _ _ (strm : _ LStream.t) -> assert false);
+    econtinue = (fun _ _ _ _ _ _ (_ : _ LStream.t) -> assert false);
   }
 
   let make n estate =
@@ -1497,14 +1483,14 @@ module Entry = struct
   let parse (e : 'a t) p gstate : 'a =
     Parsable.parse_parsable gstate e p
   let parse_token_stream (e : 'a t) ts gstate : 'a parser_v =
-    start_parser_of_entry gstate e 0 ts
+    start_parser_of_entry gstate e 0 0 ts
   let name e = e.ename
 
   type 'a parser_fun = { parser_fun : L.keyword_state -> (L.keyword_state,te) LStream.t -> 'a parser_v }
   let of_parser_val e { parser_fun = p } = {
     eentry = e;
-    estart = (fun gstate _ (strm :_ LStream.t) -> p gstate.kwstate strm);
-    econtinue = (fun _ _ _ _ _ (strm : _ LStream.t) -> Error ());
+    estart = (fun gstate _ _ (strm :_ LStream.t) -> p gstate.kwstate strm);
+    econtinue = (fun _ _ _ _ _ _ (strm : _ LStream.t) -> Error ());
     edesc = Dparser p;
   }
   let of_parser n p estate =

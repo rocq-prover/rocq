@@ -46,6 +46,12 @@ let notation_cat = Libobject.create_category "notations"
 
 let pr_notation ntn = qstring ntn.ntn_key ++ match ntn.ntn_entry with InConstrEntry -> mt () | InCustomEntry s -> str " in custom " ++ Nametab.CustomEntries.pr s
 
+let pr_notation_entry_level { notation_entry; notation_level } =
+  let ne = match notation_entry with
+    | InConstrEntry -> str "constr"
+    | InCustomEntry s -> str "custom " ++ Nametab.CustomEntries.pr s in
+  int notation_level ++ str " of " ++ ne
+
 module NotationOrd =
   struct
     type t = notation
@@ -54,6 +60,14 @@ module NotationOrd =
 
 module NotationSet = Set.Make(NotationOrd)
 module NotationMap = CMap.Make(NotationOrd)
+
+module LevelOrd =
+  struct
+    type t = notation_entry_level
+    let compare = Notationextern.notation_entry_level_compare
+  end
+
+module LevelMap = CMap.Make(LevelOrd)
 
 module SpecificNotationOrd =
   struct
@@ -272,6 +286,32 @@ let declare_notation_level ntn level =
   if NotationMap.mem ntn !notation_level_map then
     anomaly (str "Notation " ++ pr_notation ntn ++ str " is already assigned a level.");
   notation_level_map := NotationMap.add ntn level !notation_level_map
+
+let default_level_assoc_map =
+  let ne n = { notation_entry = InConstrEntry; notation_level = n } in
+  let open Gramlib.Gramext in
+  LevelMap.of_list
+    [ ne 200, RightA;
+      ne 100, RightA;
+      ne 99, RightA;
+      ne 90, RightA;
+      ne 10, LeftA;
+      ne 9, RightA;
+      ne 8, RightA;
+      ne 1, LeftA;
+      ne 0, RightA ]
+
+let level_assoc_map = Summary.ref ~stage:Summary.Stage.Synterp ~name:"level_assoc_map" default_level_assoc_map
+
+let declare_level_assoc level assoc =
+  let open Summary.Ref in
+  if LevelMap.mem level !level_assoc_map then
+    anomaly (str "Level " ++ pr_notation_entry_level level ++ str " is already assigned an associativity.");
+  level_assoc_map := LevelMap.add level assoc !level_assoc_map
+
+let assoc_of_level level =
+  let open Summary.Ref in
+  LevelMap.find level !level_assoc_map
 
 type required_module = full_path * string list
 

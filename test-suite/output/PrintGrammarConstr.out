@@ -11,10 +11,10 @@ Entry term is
 [ "200" RIGHTA
   [  ]
 | "100" RIGHTA
-  [ SELF; "<:"; term LEVEL "200"
-  | SELF; "<<:"; term LEVEL "200"
-  | SELF; ":>"; term LEVEL "200"
-  | SELF; ":"; term LEVEL "200" ]
+  [ NEXT; "<:"; term LEVEL "200"
+  | NEXT; "<<:"; term LEVEL "200"
+  | NEXT; ":>"; term LEVEL "200"
+  | NEXT; ":"; term LEVEL "200" ]
 | "99" RIGHTA
   [  ]
 | "90" RIGHTA

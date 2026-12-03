@@ -239,10 +239,8 @@ let adjust_level custom assoc {notation_entry = custom'; notation_level = fromle
   | (NumLevel n,BorderProd (Right,Some RightA)) -> NumLevel n
   | (DefaultLevel,BorderProd (Right,Some RightA)) -> NumLevel fromlev
 (* Compute production name on the left side *)
-  (* If NonA on the left-hand side, adopt the current assoc ?? *)
-  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some NonA)) -> DefaultLevel
   (* If the expected assoc is the current one, set to SELF *)
-  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some a)) when assoc_eq a (camlp5_assoc assoc) ->
+  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some LeftA)) when assoc_eq LeftA (camlp5_assoc assoc) ->
       DefaultLevel
   (* Otherwise, force the level, n or n-1, according to expected assoc *)
   | (NumLevel n,BorderProd (Left,Some LeftA)) -> NumLevel n
@@ -339,7 +337,7 @@ let target_entry : type s. notation_entry -> s target -> s Entry.t = function
 let is_self custom {notation_entry = custom'; notation_level = fromlev} e =
   notation_entry_eq custom custom' && match e with
   | (NumLevel n, BorderProd (Right, _ (* Some(NonA|LeftA) *))) -> false
-  | (NumLevel n, BorderProd (Left, _)) -> Int.equal fromlev n
+  | (NumLevel n, BorderProd (Left, (None | Some LeftA))) -> Int.equal fromlev n
   | _ -> false
 
 let is_binder_level custom {notation_entry = custom'; notation_level = fromlev} e =

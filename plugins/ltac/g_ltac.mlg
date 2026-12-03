@@ -107,7 +107,7 @@ GRAMMAR EXTEND Gram
     [ "5" RIGHTA
       [ ]
     | "4" LEFTA
-      [ ta0 = ltac_expr; ";"; ta1 = ltac_expr -> { CAst.make ~loc (TacThen (ta0,ta1)) }
+      [ ta0 = ltac_expr; ";"; ta1 = NEXT -> { CAst.make ~loc (TacThen (ta0,ta1)) }
       | ta0 = ltac_expr; ";"; l = tactic_then_locality; tg = for_each_goal; "]" -> {
           mk_tacthen ~loc ta0 l tg } ]
     | "3" RIGHTA

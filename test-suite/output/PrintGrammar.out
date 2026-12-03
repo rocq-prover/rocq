@@ -11,39 +11,39 @@ Entry term is
 [ "200" RIGHTA
   [  ]
 | "100" RIGHTA
-  [ SELF; "<:"; term LEVEL "200"
-  | SELF; "<<:"; term LEVEL "200"
-  | SELF; ":>"; term LEVEL "200"
-  | SELF; ":"; term LEVEL "200" ]
+  [ NEXT; "<:"; term LEVEL "200"
+  | NEXT; "<<:"; term LEVEL "200"
+  | NEXT; ":>"; term LEVEL "200"
+  | NEXT; ":"; term LEVEL "200" ]
 | "99" RIGHTA
-  [ SELF; "->"; term LEVEL "200" ]
+  [ NEXT; "->"; term LEVEL "200" ]
 | "95" RIGHTA
-  [ SELF; "<->"; NEXT ]
+  [ NEXT; "<->"; NEXT ]
 | "90" RIGHTA
   [  ]
 | "85" RIGHTA
-  [ SELF; "\\/"; term LEVEL "85" ]
+  [ NEXT; "\\/"; term LEVEL "85" ]
 | "80" RIGHTA
-  [ SELF; "/\\"; term LEVEL "80" ]
+  [ NEXT; "/\\"; term LEVEL "80" ]
 | "75" RIGHTA
   [ "~"; term LEVEL "75" ]
 | "70" RIGHTA
-  [ SELF; ">"; NEXT
-  | SELF; ">="; NEXT
-  | SELF; "<"; NEXT; "<="; NEXT
-  | SELF; "<"; NEXT; "<"; NEXT
-  | SELF; "<"; NEXT
-  | SELF; "<="; NEXT; "<"; NEXT
-  | SELF; "<="; NEXT; "<="; NEXT
-  | SELF; "<="; NEXT
-  | SELF; "<>"; NEXT; ":>"; NEXT
-  | SELF; "<>"; NEXT
-  | SELF; "="; NEXT; "="; NEXT
-  | SELF; "="; NEXT; ":>"; NEXT
-  | SELF; "="; NEXT ]
+  [ NEXT; ">"; NEXT
+  | NEXT; ">="; NEXT
+  | NEXT; "<"; NEXT; "<="; NEXT
+  | NEXT; "<"; NEXT; "<"; NEXT
+  | NEXT; "<"; NEXT
+  | NEXT; "<="; NEXT; "<"; NEXT
+  | NEXT; "<="; NEXT; "<="; NEXT
+  | NEXT; "<="; NEXT
+  | NEXT; "<>"; NEXT; ":>"; NEXT
+  | NEXT; "<>"; NEXT
+  | NEXT; "="; NEXT; "="; NEXT
+  | NEXT; "="; NEXT; ":>"; NEXT
+  | NEXT; "="; NEXT ]
 | "60" RIGHTA
-  [ SELF; "++"; term LEVEL "60"
-  | SELF; "::"; term LEVEL "60" ]
+  [ NEXT; "++"; term LEVEL "60"
+  | NEXT; "::"; term LEVEL "60" ]
 | "50" LEFTA
   [ SELF; "||"; NEXT
   | SELF; "-"; NEXT
@@ -56,7 +56,7 @@ Entry term is
   [ "/"; term LEVEL "35"
   | "-"; term LEVEL "35" ]
 | "30" RIGHTA
-  [ SELF; "^"; term LEVEL "30" ]
+  [ NEXT; "^"; term LEVEL "30" ]
 | "10" LEFTA
   [ SELF; LIST1 arg
   | "exists2"; "'"; pattern LEVEL "0"; ":"; term LEVEL "200"; ",";

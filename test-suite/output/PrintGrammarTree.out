@@ -11,7 +11,7 @@ Entry term is
 [ "200" RIGHTA
   [  ]
 | "100" RIGHTA
-  [ SELF;
+  [ NEXT;
     [ "<:"; term LEVEL "200"
     | "<<:"; term LEVEL "200"
     | ":>"; term LEVEL "200"

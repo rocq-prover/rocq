@@ -41,6 +41,8 @@ val interpretation_eq : interpretation -> interpretation -> bool
 val notation_entry_level_eq : notation_entry_level -> notation_entry_level -> bool
 (** Equality on [notation_entry_level]. *)
 
+val notation_entry_level_compare : notation_entry_level -> notation_entry_level -> int
+
 val notation_entry_relative_level_eq : notation_entry_relative_level -> notation_entry_relative_level -> bool
 (** Equality on [notation_entry_relative_level]. *)
 

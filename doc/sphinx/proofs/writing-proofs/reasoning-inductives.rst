@@ -1923,7 +1923,7 @@ dependently-typed style:
 
 .. rocqtop:: in
 
-   Notation " G ; D " := (conc G D) (at level 21).
+   Notation " G ; D " := (conc G D) (at level 21, left associativity).
 
 .. rocqtop:: in
 

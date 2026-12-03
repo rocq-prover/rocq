@@ -53,6 +53,12 @@ let notation_entry_level_eq
     { notation_entry = e2; notation_level = n2 } =
   notation_entry_eq e1 e2 && Int.equal n1 n2
 
+let notation_entry_level_compare
+    { notation_entry = s1; notation_level = l1 }
+    { notation_entry = s2; notation_level = l2 } =
+  let c = notation_entry_compare s1 s2 in
+  if c <> 0 then c else Int.compare l1 l2
+
 let notation_entry_relative_level_eq
     { notation_subentry = e1; notation_relative_level = n1; notation_position = s1 }
     { notation_subentry = e2; notation_relative_level = n2; notation_position = s2 } =

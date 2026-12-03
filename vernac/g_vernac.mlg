@@ -834,10 +834,10 @@ GRAMMAR EXTEND Gram
   ;
   ssexpr:
     [ "2"
-      [ "-"; e = ssexpr -> { SsCompl e } ]
+      [ "-"; e = NEXT -> { SsCompl e } ]
     | "1"
-      [ e1 = ssexpr; "-"; e2 = ssexpr-> { SsSubstr(e1,e2) }
-      | e1 = ssexpr; "+"; e2 = ssexpr-> { SsUnion(e1,e2) } ]
+      [ e1 = SELF; "-"; e2 = NEXT-> { SsSubstr(e1,e2) }
+      | e1 = SELF; "+"; e2 = NEXT-> { SsUnion(e1,e2) } ]
     | "0"
       [ i = starredidentref -> { i }
       | "()" -> { SsEmpty }

@@ -902,12 +902,15 @@ let pr_arg_level from (lev,typ) =
    | ETPattern (_,Some _) -> mt ()
    | _ -> pplev lev)
 
-let pr_level ({notation_entry = from; notation_level = fromlevel}, args) typs =
+let pr_notation_entry_level {notation_entry = from; notation_level = fromlevel} =
   (match from with InConstrEntry -> mt () | InCustomEntry s -> str "in " ++ Nametab.CustomEntries.pr s ++ spc()) ++
-  str "at level " ++ int fromlevel ++
+  str "at level " ++ int fromlevel
+
+let pr_level (notation_entry_level, args) typs =
+  pr_notation_entry_level notation_entry_level ++
   (match args with | [] -> mt () | _ :: _ ->
      spc () ++ str "with arguments" ++ spc()
-     ++ prlist_with_sep pr_comma (pr_arg_level fromlevel) (List.combine args typs))
+     ++ prlist_with_sep pr_comma (pr_arg_level notation_entry_level.notation_level) (List.combine args typs))
 
 let error_incompatible_level ntn oldprec oldtyps prec typs =
   user_err
@@ -1003,6 +1006,14 @@ let check_and_extend_constr_grammar ntn rule =
   with Not_found ->
     Egramrocq.extend_constr_grammar rule
 
+let warn_incompatible_assoc_same_level =
+  CWarnings.create ~name:"notation-incompatible-associativities"
+    ~category:CWarnings.CoreCategories.parsing
+    Pp.(fun (lev, a, a') ->
+        str "Incompatible" ++ spc () ++ Gramlib.Gramext.pr_assoc a' ++ spc ()
+        ++ str "with previous" ++ spc () ++ Gramlib.Gramext.pr_assoc a ++ spc ()
+        ++ pr_notation_entry_level lev ++ str ".")
+
 let warn_prefix_incompatible_level =
   CWarnings.create ~name:"notation-incompatible-prefix"
     ~category:CWarnings.CoreCategories.parsing
@@ -1039,6 +1050,18 @@ let cache_one_syntax_extension (ntn,synext) =
       (* binder_constr backwards compat hack *)
       { notation_entry = InConstrEntry; notation_level = 10 }, snd prec
     else prec
+  in
+  (* Check and ensure that the associativity of used level is declared *)
+  let () =
+    let oldassoc = try Some (Notation.assoc_of_level (fst prec)) with Not_found -> None in
+    let assoc =
+      match synext.synext_notgram with None -> None | Some [] -> None
+      | Some (ng :: _) -> ng.notgram_assoc in
+    match oldassoc, assoc with
+    | _, (None | Some (NonA | BothA)) -> ()
+    | None, Some ((LeftA | RightA) as a) -> Notation.declare_level_assoc (fst prec) a
+    | Some LeftA, Some LeftA | Some RightA, Some RightA -> ()
+    | Some a, Some a' -> warn_incompatible_assoc_same_level ((fst prec), a, a')
   in
   (* Check and ensure that the level and the precomputed parsing rule is declared *)
   let oldparsing =
@@ -1569,6 +1592,36 @@ let find_precedence custom lev etyps symbols onlyprint =
     | _, _, ([] | [_]) -> msgs, lev
     | _ -> msgs @ [warn_level_0_notation_not_closed], lev
 
+let { Goptions.get = try_no_associativity } =
+  Goptions.declare_bool_option_and_ref
+    ~key:["No"; "Associativity"] ~value:false ()
+
+let warn_ignored_no_assoc =
+  CWarnings.create ~name:"ignored-no-associativity"
+    ~category:CWarnings.CoreCategories.parsing
+    (fun () ->
+      Pp.strbrk "Ignoring \"no associativity\" on a left associative \
+                 level. This will change in the future, set the \"No \
+                 Associativity\" flag to test the future behavior (since \
+                 Rocq 9.4) or add an explicit \"left associativity\" to \
+                 keep the current behavior and silence the warning.")
+
+let find_assoc entry level symbols assoc =
+  let open Gramlib.Gramext in
+  let assoc = match assoc with None -> Some NonA | Some _ -> assoc in
+  if assoc <> Some NonA then assoc, assoc else
+    let oldassoc =
+      let lvl = { notation_entry = entry; notation_level = level } in
+      try Some (Notation.assoc_of_level lvl) with Not_found -> None in
+    let lhs_nonterminal =
+      match symbols with NonTerminal _ :: _ -> true | _ -> false in
+    if oldassoc <> Some LeftA || not lhs_nonterminal
+       || try_no_associativity () then
+      assoc, assoc
+    else
+      let () = warn_ignored_no_assoc () in
+      Some LeftA, assoc
+
 let check_curly_brackets_notation_exists () =
   try let _ = Notation.level_of_notation (mk_ntn_in_constr "{ _ }") in ()
   with Not_found ->
@@ -1702,7 +1755,7 @@ let default_prefix_level_subentries ntn ntn_prefix symbols etyps =
         | l :: levs, NonTerminal x :: symbs -> (x, l) :: aux levs symbs in
       match levels, symbols with
       (* don't mess up with level of left border terminal *)
-      | _ :: levs, NonTerminal _ :: symbs | levs, symbs -> aux levs symbs in
+      | (LevelLe _ | LevelSome) :: levs, NonTerminal _ :: symbs | levs, symbs -> aux levs symbs in
     List.fold_left default_entry etyps levels in
   match ntn_prefix with
   | None -> etyps
@@ -1713,13 +1766,13 @@ let compute_syntax_data ~local main_data notation_symbols ntn mods =
   let open NotationMods in
   if main_data.itemscopes <> [] then user_err (str "General notations don't support 'in scope'.");
   let {maintypes;symbols} = notation_symbols in
-  let assoc = Option.append mods.assoc (Some Gramlib.Gramext.NonA) in
   let () = check_useless_entry_types maintypes mods.etyps in
 
   (* Notations for interp and grammar  *)
   let ntn_prefix = longest_common_prefix_level ntn in
   let level = default_prefix_level ntn_prefix mods.level in
   let msgs,n = find_precedence main_data.entry level mods.etyps symbols main_data.onlyprinting in
+  let assoc_for_grammar, assoc = find_assoc main_data.entry n symbols mods.assoc in
   let ntn_prefix = if Int.equal n 200 then
       ntn_prefix |> Option.map @@ fun (prefix,plevel,args) ->
       (* binder_constr backwards compat hack: pretend that the prefix
@@ -1741,9 +1794,9 @@ let compute_syntax_data ~local main_data notation_symbols ntn mods =
     find_subentry_types main_data.entry n assoc etyps symbols in
   let sy_typs_for_grammar, prec_for_grammar =
     if need_squash then
-      find_subentry_types main_data.entry n assoc etyps symbols_for_grammar
+      find_subentry_types main_data.entry n assoc_for_grammar etyps symbols_for_grammar
     else
-      sy_typs, prec in
+      find_subentry_types main_data.entry n assoc_for_grammar etyps symbols in
   check_locality_compatibility local main_data.entry sy_typs;
   let pa_sy_data = (sy_typs_for_grammar,symbols_for_grammar) in
   let pp_sy_data = (sy_typs,symbols) in
@@ -1764,8 +1817,8 @@ let compute_syntax_data ~local main_data notation_symbols ntn mods =
   (* Return relevant data for interpretation and for parsing/printing *)
   {
     msgs;
-    level = ({notation_entry = main_data.entry; notation_level = n}, prec);
-    subentries = sy_typs;
+    level = ({notation_entry = main_data.entry; notation_level = n}, prec_for_grammar);
+    subentries = sy_typs_for_grammar;
     pa_syntax_data = pa_sy_data;
     pp_syntax_data = pp_sy_data;
     not_data    = sy_fulldata;

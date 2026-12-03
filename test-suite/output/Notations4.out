@@ -4,9 +4,9 @@ Entry custom:Notations4.A.myconstr is
 [ "6" RIGHTA
   [  ]
 | "5" RIGHTA
-  [ SELF; "+"; NEXT ]
+  [ NEXT; "+"; NEXT ]
 | "4" RIGHTA
-  [ SELF; "*"; NEXT ]
+  [ NEXT; "*"; NEXT ]
 | "0" RIGHTA
   [ "<"; term LEVEL "10"; ">" ] ]
 

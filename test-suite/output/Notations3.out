@@ -108,6 +108,12 @@ tele (t : Type) (y := nat) (x : t) (z : y) := (y, z)
          ((nat -> nat) * ((nat -> nat) * ((nat -> nat) * (nat -> nat))))))
 foo5 x nat x
      : nat -> nat
+File "./output/Notations3.v", line 167, characters 0-63:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 fun x : ?A => x === x
      : forall x : ?A, x = x
 where
