@@ -743,6 +743,17 @@ let terminate_case next_step (ci, a, iv, t, l) expr_info continuation_tac infos
         ; is_main_branch = expr_info.is_main_branch
         ; is_final = expr_info.is_final }
       in
+      if isConstruct sigma (fst (decompose_app sigma a')) then
+        let new_b = Reductionops.whd_betaiota env sigma new_info.info in
+        let new_infos =
+          { new_info with
+            info = new_b
+          ; forbidden_ids =
+              ( if f_is_present then add_vars sigma infos.forbidden_ids new_b
+              else infos.forbidden_ids ) }
+        in
+        next_step continuation_tac new_infos
+      else
       let sigma, destruct_tac, rev_to_thin_intro =
         mkDestructEq [expr_info.rec_arg_id] env sigma a'
       in
