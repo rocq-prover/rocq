@@ -77,12 +77,19 @@ The printing for one token can be removed with
 
 Initially, the pretty-printing table contains the following mapping:
 
-===== === ==== ===== === ==== ==== ===
-`->`   →       `<-`   ←       `*`   ×
-`<=`   ≤       `>=`   ≥       `=>`  ⇒
-`<>`   ≠       `<->`  ↔       `|-`  ⊢
-`\\/`  ∨       `/\\`  ∧       `~`   ¬
-===== === ==== ===== === ==== ==== ===
+========== === ==== ========== === ==== ==== ===
+`->`        →       `<-`        ←       `*`   ×
+`<=`        ≤       `>=`        ≥       `=>`  ⇒
+`<>`        ≠       `<->`       ↔       `|-`  ⊢
+`\\/`       ∨       `/\\`       ∧       `~`   ¬
+`forall`    ∀       `exists`    ∃       `Π`   Π
+`->~`       →¬      `->~~`     →¬¬      `λ`   λ
+`|`         \|
+========== === ==== ========== === ==== ==== ===
+
+The mappings for `<-`, `|-`, `->~`, `->~~` and `|` only apply to |Latex|
+output. In HTML output, the other mappings are only used with the
+``--utf8`` option.
 
 Any of these can be overwritten or suppressed using the printing
 commands.
