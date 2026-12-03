@@ -218,10 +218,8 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
         let struc', subreso, cst =
           check_with_mod (cst, ustate) env' struc (idl,new_mp) mp'
         in
-        let reso' = add_delta_resolver (discr_resolver mp' old)
-          (upcast_delta_resolver mp' subreso) in
-        (* [old] is a submodule, so [reso'] carries no inlining declaration. *)
         let new_mb = replace_module_body struc' old in
+        let reso' = discr_resolver mp' new_mb in
         let id_subst = map_mp mp' mp' reso' in
         let new_after = subst_structure id_subst mp after in
         before @ (lab, SFBmodule new_mb) :: new_after, subreso, cst
