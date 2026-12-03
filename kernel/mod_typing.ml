@@ -204,7 +204,7 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
       let id_subst = map_mp mp' mp' subreso in
       let new_after = subst_structure id_subst mp after in
       before @ (lab, SFBmodule new_mb') :: new_after,
-      subreso, cst
+      cst
     else
       (* Module definition of a sub-module *)
       let mp' = MPdot (mp,lab) in
@@ -215,14 +215,14 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
       begin match Mod_declarations.mod_expr old with
       | Abstract ->
         let struc = destr_nofunctor mp' (mod_type old) in
-        let struc', subreso, cst =
+        let struc', cst =
           check_with_mod (cst, ustate) env' struc (idl,new_mp) mp'
         in
         let new_mb = replace_module_body struc' old in
         let reso' = discr_resolver mp' new_mb in
         let id_subst = map_mp mp' mp' reso' in
         let new_after = subst_structure id_subst mp after in
-        before @ (lab, SFBmodule new_mb) :: new_after, subreso, cst
+        before @ (lab, SFBmodule new_mb) :: new_after, cst
       | _ -> error_abstract_module_expected lab
       end
   with
@@ -241,7 +241,7 @@ let check_with ustate vmstate env mp (sign,cst,vm) = function
     NoFunctor struc', cst, vm
   | WithMod(idl,new_mp) ->
     let struc = destr_nofunctor mp sign in
-    let struc', _subreso, cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
+    let struc', cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
     NoFunctor struc', cst, vm
 
 let check_with_alg ustate vmstate env mp (sign, cst, vm) wd =
