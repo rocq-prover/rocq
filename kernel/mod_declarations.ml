@@ -131,23 +131,30 @@ let mod_type m = m.mod_type
 let mod_type_alg m = m.mod_type_alg
 
 let rec infer_struct_delta_gen mp mp' struc =
+  let maybe_add_kn_delta_resolver kn can delta =
+    (* optimization: if [kn |-> can] is already done by [mp |-> mp']
+       we don't add it to the delta resolver *)
+    match mp' with
+    | None ->
+      if KerName.equal kn can then delta else add_kn_delta_resolver kn can delta
+    | Some mp' ->
+      let kn' = replace_mp_in_kn mp mp' kn in
+      if KerName.equal kn' can then delta
+      else add_kn_delta_resolver kn can delta
+  in
   let fold delta (l, field) =
     match field with
     | SFBconst cb -> begin match cb.const_aliasing with
         | None -> assert (Option.is_empty mp'); delta
         | Some can ->
           let kn = KerName.make mp l in
-          let kn' = kn_of_delta delta kn in
-          if KerName.equal kn' can then delta
-          else add_kn_delta_resolver kn can delta
+          maybe_add_kn_delta_resolver kn can delta
       end
     | SFBmind mib -> begin match mib.mind_aliasing with
         | None -> assert (Option.is_empty mp'); delta
         | Some can ->
           let kn = KerName.make mp l in
-          let kn' = kn_of_delta delta kn in
-          if KerName.equal kn' can then delta
-          else add_kn_delta_resolver kn can delta
+          maybe_add_kn_delta_resolver kn can delta
       end
     | SFBmodule mb ->
       let mp = MPdot (mp, l) in
