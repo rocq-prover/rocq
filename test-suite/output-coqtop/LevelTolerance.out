@@ -908,13 +908,8 @@ Entry tactic_value is
   | IDENT "memory_unit"; ":"; "("; memory_unit; ")"
   | IDENT "test"; ":"; "("; test; ")"
   | IDENT "comparison"; ":"; "("; comparison; ")"
-  | IDENT "opthints"; ":"; "("; opthints; ")"
   | IDENT "auto_using"; ":"; "("; auto_using; ")"
   | IDENT "hintbases"; ":"; "("; hintbases; ")"
-  | IDENT "eauto_search_strategy"; ":"; "("; eauto_search_strategy; ")"
-  | IDENT "eauto_search_strategy_name"; ":"; "("; eauto_search_strategy_name;
-    ")"
-  | IDENT "debug"; ":"; "("; debug; ")"
   | IDENT "rewstrategy"; ":"; "("; rewstrategy; ")"
   | IDENT "glob_constr_with_bindings"; ":"; "("; constr_with_bindings; ")"
   | IDENT "strategy_level_or_var"; ":"; "("; strategy_level_or_var; ")"

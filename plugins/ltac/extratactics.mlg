@@ -238,11 +238,6 @@ VERNAC COMMAND EXTEND HintRewrite CLASSIFIED BY { classify_hint }
   { add_rewrite_hint ~locality ~poly:poly_def ["core"] o (Some t) l }
 END
 
-VERNAC COMMAND EXTEND HintCreateRewriteDb CLASSIFIED BY { classify_hint }
-| #[ locality = Synterp.module_locality ] [ "Create" "Rewrite" "HintDb" ident(id) ] ->
-  { create_rewrite_hint_db ~local:locality ~name:(Id.to_string id) }
-END
-
 (**********************************************************************)
 (* Refine                                                             *)
 
@@ -269,54 +264,6 @@ END
 (* Solve unification constraints using heuristics or fail if any remain *)
 TACTIC EXTEND solve_constraints
 | [ "solve_constraints" ] -> { Refine.solve_constraints }
-END
-
-(**********************************************************************)
-(* Inversion lemmas (Leminv)                                          *)
-
-{
-
-open Inv
-open Leminv
-
-let seff id = VtSideff ([id.CAst.v], VtLater)
-
-}
-
-VERNAC COMMAND EXTEND DeriveInversionClear
-| #[ polymorphic; ] [ "Derive" "Inversion_clear" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
-  => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c s false inv_clear_tac }
-
-| #[ polymorphic; ] [ "Derive" "Inversion_clear" identref(na) "with" constr(c) ] => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c UnivGen.QualityOrSet.prop false inv_clear_tac }
-END
-
-VERNAC COMMAND EXTEND DeriveInversion
-| #[ polymorphic; ] [ "Derive" "Inversion" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
-  => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c s false inv_tac }
-
-| #[ polymorphic; ] [ "Derive" "Inversion" identref(na) "with" constr(c) ] => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c UnivGen.QualityOrSet.prop false inv_tac }
-END
-
-VERNAC COMMAND EXTEND DeriveDependentInversion
-| #[ polymorphic; ] [ "Derive" "Dependent" "Inversion" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
-  => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c s true dinv_tac }
-END
-
-VERNAC COMMAND EXTEND DeriveDependentInversionClear
-| #[ polymorphic; ] [ "Derive" "Dependent" "Inversion_clear" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
-  => { seff na }
-  -> { let poly = PolyFlags.of_univ_poly polymorphic in
-       add_inversion_lemma_exn ~poly na c s true dinv_clear_tac }
 END
 
 (**********************************************************************)
@@ -552,13 +499,6 @@ TACTIC EXTEND unshelve
 | [ "unshelve" tactic1(t) ] -> { Internals.unshelve ist t }
 END
 
-(* Command to add every unshelved variables to the focus *)
-VERNAC COMMAND EXTEND Unshelve STATE proof
-| [ "Unshelve" ]
-  => { classify_as_proofstep }
-  -> { fun ~pstate -> Declare.Proof.map ~f:(fun p  -> Proof.unshelve p) pstate  }
-END
-
 (* Gives up on the goals under focus: the goals are considered solved,
    but the proof cannot be closed until the user goes back and solve
    these goals. *)
@@ -665,16 +605,6 @@ END
 
 TACTIC EXTEND decompose
 | [ "decompose" "[" ne_constr_list(l) "]" constr(c) ] -> { Internals.decompose l c }
-END
-
-(** library/keys *)
-
-VERNAC COMMAND EXTEND Declare_keys CLASSIFIED AS SIDEFF
-| [ "Declare" "Equivalent" "Keys" constr(c) constr(c') ] -> { Internals.declare_equivalent_keys c c' }
-END
-
-VERNAC COMMAND EXTEND Print_keys CLASSIFIED AS QUERY
-| [ "Print" "Equivalent" "Keys" ] -> { Feedback.msg_notice (Keys.pr_keys Printer.pr_global) }
 END
 
 TACTIC EXTEND optimize_heap

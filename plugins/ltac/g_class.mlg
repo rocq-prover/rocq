@@ -12,71 +12,10 @@
 
 open Class_tactics
 open Stdarg
-open Classes
 
 }
 
 DECLARE PLUGIN "rocq-runtime.plugins.ltac"
-
-(** Options: depth, debug and transparency settings. *)
-
-VERNAC COMMAND EXTEND Typeclasses_Unfold_Settings CLASSIFIED AS SIDEFF
-| #[ locality = Attributes.hint_locality ]
-  [ "Typeclasses" "Transparent" ne_reference_list(cl) ] -> {
-    set_typeclass_transparency_com ~locality cl true
-  }
-END
-
-VERNAC COMMAND EXTEND Typeclasses_Rigid_Settings CLASSIFIED AS SIDEFF
-| #[ locality = Attributes.hint_locality ]
-  [ "Typeclasses" "Opaque" ne_reference_list(cl) ] -> {
-    set_typeclass_transparency_com ~locality cl false
-  }
-END
-
-{
-
-let pr_debug _prc _prlc _prt b =
-  if b then Pp.str "debug" else Pp.mt()
-
-}
-
-ARGUMENT EXTEND debug TYPED AS bool PRINTED BY { pr_debug }
-| [ "debug" ] -> { true }
-| [ ] -> { false }
-END
-
-{
-
-let pr_search_strategy_name _prc _prlc _prt = function
-  | Dfs -> Pp.str "dfs"
-  | Bfs -> Pp.str "bfs"
-
-let pr_search_strategy _prc _prlc _prt = function
-  | Some s -> pr_search_strategy_name _prc _prlc _prt s
-  | None -> Pp.mt ()
-
-}
-
-ARGUMENT EXTEND eauto_search_strategy_name PRINTED BY { pr_search_strategy_name }
-| [ "bfs" ] -> { Bfs }
-| [ "dfs" ] -> { Dfs }
-END
-
-ARGUMENT EXTEND eauto_search_strategy PRINTED BY { pr_search_strategy }
-| [ "(" eauto_search_strategy_name(s) ")" ] -> { Some s }
-| [ ] -> { None }
-END
-
-(* true = All transparent, false = Opaque if possible *)
-
-VERNAC COMMAND EXTEND Typeclasses_Settings CLASSIFIED AS SIDEFF
- | [ "Typeclasses" "eauto" ":=" debug(d) eauto_search_strategy(s) natural_opt(depth) ] -> {
-     set_typeclasses_debug d;
-     Option.iter set_typeclasses_strategy s;
-     set_typeclasses_depth depth
-   }
-END
 
 TACTIC EXTEND typeclasses_eauto
  | [ "typeclasses" "eauto" "dfs" nat_or_var_opt(d) "with" ne_preident_list(l) ] ->

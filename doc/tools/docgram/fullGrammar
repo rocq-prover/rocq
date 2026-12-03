@@ -556,6 +556,21 @@ command: [
 | "Hint" hint opt_hintbases
 | "Optimize" "Proof"
 | "Optimize" "Heap"
+| "Unshelve"
+| "Derive" "Inversion_clear" identref "with" constr "Sort" sort_quality_or_set
+| "Derive" "Inversion_clear" identref "with" constr
+| "Derive" "Inversion" identref "with" constr "Sort" sort_quality_or_set
+| "Derive" "Inversion" identref "with" constr
+| "Derive" "Dependent" "Inversion" identref "with" constr "Sort" sort_quality_or_set
+| "Derive" "Dependent" "Inversion_clear" identref "with" constr "Sort" sort_quality_or_set
+| "Typeclasses" "Transparent" LIST1 reference
+| "Typeclasses" "Opaque" LIST1 reference
+| "Typeclasses" "eauto" ":=" debug eauto_search_strategy OPT natural
+| "Hint" "Cut" "[" hints_path_entry "]" opthints
+| "Create" "Rewrite" "HintDb" ident
+| "Print" "Rewrite" "HintDb" preident
+| "Declare" "Equivalent" "Keys" constr constr
+| "Print" "Equivalent" "Keys"
 | "Comments" LIST0 comment
 | "Attributes" attribute_list
 | "Declare" "Instance" ident_decl binders ":" term200 hint_info
@@ -644,23 +659,9 @@ command: [
 | "Hint" "Rewrite" orient LIST1 constr "using" generic_tactic ":" LIST1 preident
 | "Hint" "Rewrite" orient LIST1 constr
 | "Hint" "Rewrite" orient LIST1 constr "using" generic_tactic
-| "Create" "Rewrite" "HintDb" ident
-| "Derive" "Inversion_clear" identref "with" constr "Sort" sort_quality_or_set
-| "Derive" "Inversion_clear" identref "with" constr
-| "Derive" "Inversion" identref "with" constr "Sort" sort_quality_or_set
-| "Derive" "Inversion" identref "with" constr
-| "Derive" "Dependent" "Inversion" identref "with" constr "Sort" sort_quality_or_set
-| "Derive" "Dependent" "Inversion_clear" identref "with" constr "Sort" sort_quality_or_set
 | "Declare" "Left" "Step" constr
 | "Declare" "Right" "Step" constr
-| "Unshelve"
-| "Declare" "Equivalent" "Keys" constr constr
-| "Print" "Equivalent" "Keys"
 | "infoH" tactic
-| "Hint" "Cut" "[" hints_path_entry "]" opthints
-| "Typeclasses" "Transparent" LIST1 reference
-| "Typeclasses" "Opaque" LIST1 reference
-| "Typeclasses" "eauto" ":=" debug eauto_search_strategy OPT natural
 | "Tactic" "Notation" OPT ltac_tactic_level LIST1 ltac_production_item ":=" tactic
 | "Print" "Ltac" reference
 | "Locate" "Ltac" reference
@@ -688,7 +689,6 @@ command: [
 | "Declare" "Morphism" constr ":" identref
 | "Add" "Morphism" constr "with" "signature" lconstr "as" identref
 | "Add" "Parametric" "Morphism" binders ":" constr "with" "signature" lconstr "as" identref
-| "Print" "Rewrite" "HintDb" preident
 | "Reset" "Ltac" "Profile"
 | "Show" "Ltac" "Profile"
 | "Show" "Ltac" "Profile" "CutOff" integer
@@ -761,6 +761,45 @@ hint: [
 
 mode: [
 | LIST1 [ "+" | "=" | "!" | "-" ]
+]
+
+debug: [
+| "debug"
+|
+]
+
+eauto_search_strategy_name: [
+| "bfs"
+| "dfs"
+]
+
+eauto_search_strategy: [
+| "(" eauto_search_strategy_name ")"
+|
+]
+
+hints_path_entry: [
+| hints_path1
+]
+
+hints_path1: [
+| hints_path1 "*"
+| hints_path1 "|" hints_path0
+| hints_path1 hints_path0
+| hints_path0
+]
+
+hints_path0: [
+| "(" hints_path1 ")"
+| "emp"
+| "eps"
+| LIST1 global
+| "_"
+]
+
+opthints: [
+| ":" LIST1 preident
+|
 ]
 
 int_or_var: [
@@ -2146,45 +2185,6 @@ hintbases: [
 
 auto_using: [
 | "using" LIST1 uconstr SEP ","
-|
-]
-
-hints_path_entry: [
-| hints_path1
-]
-
-hints_path1: [
-| hints_path1 "*"
-| hints_path1 "|" hints_path0
-| hints_path1 hints_path0
-| hints_path0
-]
-
-hints_path0: [
-| "(" hints_path1 ")"
-| "emp"
-| "eps"
-| LIST1 global
-| "_"
-]
-
-opthints: [
-| ":" LIST1 preident
-|
-]
-
-debug: [
-| "debug"
-|
-]
-
-eauto_search_strategy_name: [
-| "bfs"
-| "dfs"
-]
-
-eauto_search_strategy: [
-| "(" eauto_search_strategy_name ")"
 |
 ]
 
