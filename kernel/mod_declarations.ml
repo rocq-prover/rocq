@@ -182,6 +182,8 @@ and infer_delta : 'a 'b. _ -> 'a generic_module_body -> 'b delta_resolver option
   | NoFunctor struc ->
     match m.mod_expr, mod_type_alg m with
     | ModBodyVal Algebraic (MENoFunctor (MEident mp')), None when not (ModPath.equal mp mp') ->
+      (* mp = mp' is possible with modules from [strengthen] (used in subtyping)
+         and add_mp_delta_resolver would assert false on it. *)
       Some (infer_struct_delta_gen mp (Some mp') struc)
     | _ ->
       Some (infer_struct_delta_gen mp None struc)
