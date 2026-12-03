@@ -475,7 +475,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
         in
         let subst1 = join nsubst subst1 in
         let delta1 = subst_codom_delta_resolver nsubst delta1 in
-        let subst2 = add_mp mp2 mp1 (forget_inline_delta_resolver delta1) subst2 in
+        let subst2 = add_mp mp2 mp1 delta1 subst2 in
         let env = add_module_parameter arg_id2 arg_t2 env in
         let cst = check_modtypes (cst, ustate) (FunctorArgument (nargs+1) :: trace) env mparg2 arg_t2 mparg1 arg_t1 subst2 subst1 in
         (* contravariant *)

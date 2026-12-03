@@ -193,7 +193,7 @@ struct
           let resolver = match infer_delta mp mb with
           | None -> empty_delta_resolver mp
           | Some delta ->
-            Modops.inline_delta_resolver ~lax:true env inl mp farg_b delta
+            Modops.inline_delta_resolver ~lax:true env inl mp farg_b @@ start_inline_delta_resolver delta
           in
           mbid_left,join (map_mbid mbid mp resolver) subst
 
@@ -1027,7 +1027,7 @@ let inlined_bodies env inl ~is_mod me =
       | None -> accu (* a functor argument declares nothing *)
       | Some delta ->
         let reso =
-          Modops.inline_delta_resolver ~lax:true env inl mparg farg_b delta
+          Modops.inline_delta_resolver ~lax:true env inl mparg farg_b @@ start_inline_delta_resolver delta
         in
         let fold kn c accu =
           let can = Constant.canonical (constant_of_delta_kn delta kn) in
@@ -1043,8 +1043,7 @@ let inlined_bodies env inl ~is_mod me =
     the module [mp] whose fields are [struc], as the resolver of a
     substitution, adding the body of every field of [mp] whose canonical name
     is that of an inlinable field of an argument. *)
-let subst_reso_of_struct inlined mp struc reso =
-  let accu = forget_inline_delta_resolver reso in
+let subst_reso_of_struct inlined mp struc accu =
   if KerName.Map.is_empty inlined then accu
   else
     let rec walk mp struc accu =
@@ -1071,7 +1070,7 @@ let subst_reso_of_struct inlined mp struc reso =
     instantiated yet in that case. *)
 let subst_reso_of_module env inlined mp =
   let mb = Environ.lookup_module mp env in
-  let reso = infer_functor_delta mp mb in
+  let reso = start_inline_delta_resolver @@ infer_functor_delta mp mb in
   match mod_type mb with
   | MoreFunctor _ -> reso
   | NoFunctor struc -> subst_reso_of_struct inlined mp struc reso
@@ -1226,7 +1225,7 @@ let end_module_core id m_info objects fs =
       | Some (mty, _) ->
         let resolver = infer_functor_delta mp (Global.lookup_module mp) in
         subst_sobjs
-          (map_mp (get_module_path mty) mp (of_body_delta_resolver resolver)) sobjs
+          (map_mp (get_module_path mty) mp resolver) sobjs
   in
   let node = ModuleObject (id,sobjs) in
   (* We add the keep objects, if any, and if this isn't a functor *)
@@ -1553,7 +1552,7 @@ let declare_one_include_core (me,base,kind,inl) =
   let () = assert (ModPath.equal cur_mp (Global.current_modpath ())) in
 
   let inlined = RawModOps.Interp.inlined_bodies env inl ~is_mod me in
-  let resolver = Global.add_include me is_mod inl in
+  let resolver = start_inline_delta_resolver @@ Global.add_include me is_mod inl in
   let struc = match RawModOps.Interp.current_struct () with
   | NoFunctor struc -> struc
   | MoreFunctor _ -> assert false
@@ -1566,7 +1565,7 @@ let declare_one_include_core (me,base,kind,inl) =
       let self =
         make_module_body (RawModOps.Interp.current_struct ())
       in
-      let reso = Option.get @@ infer_delta cur_mp self in
+      let reso = start_inline_delta_resolver @@ Option.get @@ infer_delta cur_mp self in
       include_subst env cur_mp reso mbids typ inl
     with NoIncludeSelf -> empty_subst
   in

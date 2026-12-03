@@ -28,17 +28,12 @@ type mp_hint =
 | MPequiv of ModPath.t  (** the canonical form of the key *)
 | MPlift                (** the prefix rule stops here *)
 
-type mod_body = [ `ModBody ]
-type mod_type = [ `ModType ]
-type mod_subst = [ `ModSubst ]
+type noinline = [ `NoInline ]
+type withinline = [ `WithInline ]
 
-(** Delta-resolvers come in three kinds depending on which kind of object they
-    refer to. All have the same aliasing information but differ for inlining.
-    - Module bodies have no inlining data.
-    - Module substitutions have inlining payloads recording the term a constant
-      is to be replaced with. *)
+(** Delta-resolvers come in two kinds depending on if they have inlining info. *)
 type _ inlining =
-| Payload : constr UVars.univ_abstracted -> mod_subst inlining
+| Payload : constr UVars.univ_abstracted -> withinline inlining
 
 (* NB: earlier constructor Prefix_equiv of ModPath.t
    is now stored in a separate table, see Deltamap.t below *)
@@ -158,8 +153,7 @@ end
 
 type 'a delta_resolver = 'a Deltamap.t
 
-let forget_inline_delta_resolver = Deltamap.forget_inline
-let of_body_delta_resolver = Deltamap.forget_inline
+let start_inline_delta_resolver = Deltamap.forget_inline
 
 let empty_delta_resolver = Deltamap.empty
 let has_root_delta_resolver mp reso =
@@ -172,7 +166,6 @@ module Umap :
     type 'a t
     val empty : 'a t
     val is_empty : 'a t -> bool
-    val add_mbi : MBId.t -> 'a -> 'a t -> 'a t
     val add_mp : ModPath.t -> 'a -> 'a t -> 'a t
     val find : ModPath.t -> 'a t -> 'a
     val join : 'a t -> 'a t -> 'a t
@@ -181,14 +174,13 @@ module Umap :
   type 'a t = 'a ModPath.Map.t
   let empty = ModPath.Map.empty
   let is_empty m = ModPath.Map.is_empty m
-  let add_mbi mbi x m = ModPath.Map.add (MPbound mbi) x m
   let add_mp mp x m = ModPath.Map.add mp x m
   let find = ModPath.Map.find
   let fold = ModPath.Map.fold
   let join map1 map2 = fold add_mp map1 map2
 end
 
-type substitution = mod_subst delta_resolver Umap.t
+type substitution = withinline delta_resolver Umap.t
 
 let empty_subst = Umap.empty
 
@@ -254,12 +246,16 @@ let lift_mp_delta_resolver mp = Deltamap.lift_mp mp
 
 (** Extending a [substitution] without sequential composition *)
 
-let add_mbid mbid mp resolve s =
-  let () = assert (ModPath.equal mp (Deltamap.root resolve)) in
-  Umap.add_mbi mbid resolve s
+let maybe_start_inline (type a) (reso:a delta_resolver) : withinline delta_resolver =
+  match KerName.Map.choose_opt reso.imap with
+  | Some (_, Payload _) -> reso
+  | None -> Deltamap.forget_inline reso
+
 let add_mp mp1 mp2 resolve s =
   let () = assert (ModPath.equal mp2 (Deltamap.root resolve)) in
-  Umap.add_mp mp1 resolve s
+  Umap.add_mp mp1 (maybe_start_inline resolve) s
+
+let add_mbid mbid mp resolve s = add_mp (MPbound mbid) mp resolve s
 
 let map_mbid mbid mp resolve =
   add_mbid mbid mp resolve empty_subst
@@ -313,7 +309,7 @@ let mind_of_delta_kn resolve kn =
   MutInd.make kn (kn_of_delta resolve kn)
 
 let fold_inline_body_delta_resolver f resolver accu =
-  let fold kn (inl : mod_subst inlining) accu = match inl with
+  let fold kn inl accu = match inl with
   | Payload c -> f kn c accu
   in
   Deltamap.fold_inl fold resolver accu
@@ -653,7 +649,7 @@ let subst_mp_delta (type a) subst mp mkey : a delta_resolver * ModPath.t =
       reso, mp1
 
 type 'a inline_handler =
-| InlineKeep : mod_subst inline_handler (* keep inlining data *)
+| InlineKeep : withinline inline_handler (* keep inlining data *)
 | InlineDrop : 'a inline_handler  (* drop inlining data *)
 
 let gen_subst_delta_resolver (type a) (handler : a inline_handler) dom (subst : substitution) (resolver : a delta_resolver) : a delta_resolver =
@@ -698,10 +694,10 @@ let subst_codom_delta_resolver subst reso =
 let subst_dom_codom_delta_resolver subst reso =
   gen_subst_delta_resolver InlineDrop true subst reso
 
-let subst_codom_delta_resolver_subst subst (reso : mod_subst delta_resolver) =
+let subst_codom_delta_resolver_subst subst (reso : withinline delta_resolver) =
   gen_subst_delta_resolver InlineKeep false subst reso
 
-let subst_dom_codom_delta_resolver_subst subst (reso : mod_subst delta_resolver) =
+let subst_dom_codom_delta_resolver_subst subst (reso : withinline delta_resolver) =
   gen_subst_delta_resolver InlineKeep true subst reso
 
 let update_delta_resolver (type a) resolver1 resolver2 : a delta_resolver =

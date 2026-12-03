@@ -392,7 +392,7 @@ let include_applied_structure mp_from struc reso mp =
   let subst =
     let subst = map_mp mp_from mp (empty_delta_resolver mp) in
     map_mp mp_from mp
-      (of_body_delta_resolver (subst_dom_codom_delta_resolver subst reso))
+      (subst_dom_codom_delta_resolver subst reso)
   in
   let struc' =
     strengthen_and_subst_struct struc subst mp_from mp true
@@ -429,7 +429,7 @@ let strengthen_and_subst_module_body mp_from mb mp include_b = match mod_type mb
         dom
       else add_mp_delta_resolver mp mp_alias dom
     in
-    let subst = map_mp mp_from mp (of_body_delta_resolver new_resolver) in
+    let subst = map_mp mp_from mp new_resolver in
     let struc' =
       strengthen_and_subst_struct struc subst
         mp_from mp mb_is_an_alias
@@ -513,4 +513,4 @@ let inline_delta_resolver ?(lax=false) env inl mp mtb delta =
           let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
           add_inline_body_delta_resolver kn constr l
   in
-  make_inline (forget_inline_delta_resolver delta) constants
+  make_inline delta constants

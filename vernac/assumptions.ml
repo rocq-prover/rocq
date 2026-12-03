@@ -84,7 +84,7 @@ and fields_of_mp mp =
   let open Mod_subst in
   let mb = lookup_module_in_impl mp in
   let fields,inner_mp,subs = fields_of_mb empty_subst mp mb [] in
-  let delta_mb = infer_functor_delta mp mb in
+  let delta_mb = start_inline_delta_resolver @@ infer_functor_delta mp mb in
   let subs =
     if ModPath.equal inner_mp mp then subs
     else

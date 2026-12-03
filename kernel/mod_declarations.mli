@@ -62,12 +62,12 @@ val mod_type : 'a generic_module_body -> module_signature
 val mod_type_alg : 'a generic_module_body -> module_expression option
 
 (** [None] if the argument is a functor, [infer_struct_delta] of the [mod_type] otherwise *)
-val infer_delta : ModPath.t -> _ generic_module_body -> 'a delta_resolver option
+val infer_delta : ModPath.t -> _ generic_module_body -> noinline delta_resolver option
 
-val infer_functor_delta : ModPath.t -> 'a generic_module_body -> 'b delta_resolver
+val infer_functor_delta : ModPath.t -> 'a generic_module_body -> noinline delta_resolver
 
 (** Aliasings inferred from the [structure_body] assuming it is at the given modpath. *)
-val infer_struct_delta : ModPath.t -> structure_body -> 'a delta_resolver
+val infer_struct_delta : ModPath.t -> structure_body -> noinline delta_resolver
 
 (** {6 Builders} *)
 
