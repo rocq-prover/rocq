@@ -43,8 +43,6 @@ val start_inline_delta_resolver : noinline delta_resolver -> withinline delta_re
 (** Given a root, build a resolver. *)
 val empty_delta_resolver : ModPath.t -> 'a delta_resolver
 
-val has_root_delta_resolver : ModPath.t -> 'a delta_resolver -> bool
-
 (** [add_mp_delta_resolver mp v reso] assumes that root(reso) ⊆ mp and mp ≠ v. *)
 val add_mp_delta_resolver :
   ModPath.t -> ModPath.t -> 'a delta_resolver -> 'a delta_resolver
@@ -69,10 +67,6 @@ val add_inline_body_delta_resolver :
     result is root(reso2). *)
 val add_delta_resolver : 'a delta_resolver -> 'a delta_resolver -> 'a delta_resolver
 
-(** Assuming mp ⊆ root(delta), [upcast_delta_resolver mp delta] allows seeing
-    [delta] as a resolver with root = mp. *)
-val upcast_delta_resolver : ModPath.t -> 'a delta_resolver -> 'a delta_resolver
-
 (** Effect of a [delta_resolver] on a module path, on a kernel name *)
 
 val mp_of_delta : 'a delta_resolver -> ModPath.t -> ModPath.t
@@ -83,14 +77,6 @@ val kn_of_delta : 'a delta_resolver -> KerName.t -> KerName.t
     account: a module is equivalent to another one as soon as one of its
     ancestors is. *)
 val mp_is_alias : 'a delta_resolver -> ModPath.t -> bool
-
-(** Build a constant whose canonical part is obtained via a resolver *)
-
-val constant_of_delta_kn : 'a delta_resolver -> KerName.t -> Constant.t
-
-(** Same for inductive names *)
-
-val mind_of_delta_kn : 'a delta_resolver -> KerName.t -> MutInd.t
 
 val fold_inline_body_delta_resolver :
   (KerName.t -> constr UVars.univ_abstracted -> 'b -> 'b) ->

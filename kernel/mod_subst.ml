@@ -88,11 +88,6 @@ module Deltamap = struct
       (KerName.Map.fold fkn reso.kmap (KerName.Map.fold finl reso.imap accu))
   let join map1 map2 = fold add_mp_hint add_kn add_inl map1 map2
 
-  (** if mp0 ⊆ root, we can see a resolver on root as a resolver on mp *)
-  let upcast mp0 reso =
-    let () = assert (ModPath.subpath mp0 reso.root) in
-    { reso with root = mp0 }
-
   (** keep only data that is relevant for names with a modpath ⊇ root *)
   let reroot root reso =
     if ModPath.equal root reso.root then reso
@@ -156,10 +151,6 @@ type 'a delta_resolver = 'a Deltamap.t
 let start_inline_delta_resolver = Deltamap.forget_inline
 
 let empty_delta_resolver = Deltamap.empty
-let has_root_delta_resolver mp reso =
-  ModPath.equal mp (Deltamap.root reso)
-
-let upcast_delta_resolver = Deltamap.upcast
 
 module Umap :
   sig
@@ -301,12 +292,6 @@ let kn_of_delta resolve kn = match kn_of_delta_opt resolve kn with
 let add_inline_body_delta_resolver kn c resolve =
   let () = assert (Option.is_empty (Deltamap.find_inl_opt kn resolve)) in
   Deltamap.add_inl kn (Payload c) resolve
-
-let constant_of_delta_kn resolve kn =
-  Constant.make kn (kn_of_delta resolve kn)
-
-let mind_of_delta_kn resolve kn =
-  MutInd.make kn (kn_of_delta resolve kn)
 
 let fold_inline_body_delta_resolver f resolver accu =
   let fold kn inl accu = match inl with

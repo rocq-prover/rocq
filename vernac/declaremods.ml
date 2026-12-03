@@ -1030,7 +1030,7 @@ let inlined_bodies env inl ~is_mod me =
           Modops.inline_delta_resolver ~lax:true env inl mparg farg_b @@ start_inline_delta_resolver delta
         in
         let fold kn c accu =
-          let can = Constant.canonical (constant_of_delta_kn delta kn) in
+          let can = kn_of_delta delta kn in
           KerName.Map.add can c (KerName.Map.add kn c accu)
         in
         fold_inline_body_delta_resolver fold reso accu
