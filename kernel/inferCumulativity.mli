@@ -14,6 +14,8 @@ val infer_inductive
       parameters. *)
   -> env_ar_par : Environ.env
   (** Environment containing the polymorphic universes and the inductives then the parameters. *)
+  -> nparams : int
+  (** Length of the context of the parameters, let-ins included. *)
   -> arities : Constr.t list
   -> ctors : Constr.t list list
   -> (Univ.Level.t * UVars.Variance.t option) array
