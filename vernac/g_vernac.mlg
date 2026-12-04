@@ -598,7 +598,7 @@ GRAMMAR EXTEND Gram
         rfu_notation } } ] ]
   ;
   record_fields:
-    [ RIGHTA [ f = record_field; ";"; fs = record_fields -> { f :: fs }
+    [ [ f = record_field; ";"; fs = record_fields -> { f :: fs }
       | f = record_field -> { [f] }
       | -> { [] }
     ] ]
@@ -1307,7 +1307,7 @@ GRAMMAR EXTEND Gram
       | IDENT "headconcl" -> { InConcl, true } ] ]
   ;
   search_queries:
-    [ RIGHTA [ m = ne_in_or_out_modules -> { ([],m) }
+    [ [ m = ne_in_or_out_modules -> { ([],m) }
       | s = search_query; l = search_queries ->
         { let (sl,m) = l in (s::sl,m) }
       | -> { ([],SearchOutside []) }

@@ -368,26 +368,14 @@ string_opt:
 | STRING { Some $1 }
 ;
 
-assoc_opt:
-| { None }
-| assoc { Some $1 }
-;
-
-assoc:
-| LEFTA { LeftA }
-| RIGHTA { RightA }
-| NONA { NonA }
-| BOTHA { BothA }
-;
-
 levels:
 | level { [$1] }
 | level PIPE levels { $1 :: $3 }
 ;
 
 level:
-| string_opt assoc_opt LBRACKET rules_opt RBRACKET
-  { { grule_label = $1; grule_assoc = $2; grule_prods = $4; } }
+| string_opt LBRACKET rules_opt RBRACKET
+  { { grule_label = $1; grule_prods = $3; } }
 ;
 
 rules_opt:
@@ -445,10 +433,10 @@ doc_gram_entries:
 doc_gram_entry:
 | qualid_or_ident COLON LBRACKET PIPE doc_gram_rules RBRACKET
   { { gentry_name = $1;
-      gentry_rules = GDataFresh (None, [{ grule_label = None; grule_assoc = None; grule_prods = $5; }]) } }
+      gentry_rules = GDataFresh (None, [{ grule_label = None; grule_prods = $5; }]) } }
 | qualid_or_ident COLON LBRACKET RBRACKET
   { { gentry_name = $1;
-      gentry_rules = GDataFresh (None, [{ grule_label = None; grule_assoc = None; grule_prods = []; }]) } }
+      gentry_rules = GDataFresh (None, [{ grule_label = None; grule_prods = []; }]) } }
 ;
 
 doc_gram_rules:

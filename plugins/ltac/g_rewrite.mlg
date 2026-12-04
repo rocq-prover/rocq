@@ -101,12 +101,12 @@ END
 GRAMMAR EXTEND Gram
   GLOBAL: rewstrategy;
   rewstrategy:
-    [ "2" NONA
+    [ "2"
       [ IDENT "fix"; id = identref; ":="; s = rewstrategy LEVEL "1" -> { StratFix (id, s) }
       | h = LIST1 rewstrategy LEVEL "1" SEP ";" -> {
           let x, h = match h with [] -> assert false | x::h -> x, h in
           List.fold_left (fun a b -> StratBinary (Compose, a, b)) x h } ]
-    | "1" RIGHTA
+    | "1"
       [ "<-"; c = constr -> { StratConstr (c, false) }
       | IDENT "subterms"; h = SELF -> { StratUnary (Subterms, h) }
       | IDENT "subterm"; h = SELF -> { StratUnary (Subterm, h) }
@@ -126,7 +126,7 @@ GRAMMAR EXTEND Gram
       | IDENT "fold"; c = constr -> { StratFold c }
       | IDENT "matches"; c = constr -> { StratMatches c }
       | IDENT "tactic"; c = tactic -> { StratTactic c } ]
-    | "0" NONA
+    | "0"
       [ c = constr -> { StratConstr (c, true) }
       | IDENT "id" -> { StratId }
       | IDENT "fail" -> { StratFail }

@@ -585,7 +585,6 @@ let read_mlg g is_edit ast file level_renames symdef_map =
           | GDataReuse (lbl, r) ->
             let r = {
               grule_label = lbl;
-              grule_assoc = None;
               grule_prods = r;
             } in
             (None, [r])

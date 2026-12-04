@@ -146,16 +146,16 @@ GRAMMAR EXTEND Gram
   GLOBAL: ltac2_expr ltac2_type tac2def_val tac2def_typ tac2def_ext tac2def_syn tac2abbrev_syn
           tac2def_mut tac2expr_in_env ltac2_atom;
   tac2pat:
-    [ "3" LEFTA
+    [ "3"
       [ p = tac2pat; "|"; pl = LIST1 tac2pat LEVEL "2" SEP "|" ->
         { let pl = p :: pl in
           CAst.make ~loc @@ CPatOr pl }
       | p = tac2pat; "as"; id = identref -> { CAst.make ~loc @@ CPatAs (p,id) } ]
-    | "2" RIGHTA
+    | "2"
       [ p1 = tac2pat; "::"; p2 = tac2pat ->
         { CAst.make ~loc @@ CPatRef (AbsKn (Other Tac2quote.Refs.c_cons), [p1; p2])}
       ]
-    | "1" LEFTA
+    | "1"
       [ qid = Prim.qualid; pl = LIST1 tac2pat LEVEL "0" -> {
         if Tac2env.is_constructor qid then
           CAst.make ~loc @@ CPatRef (RelId qid, pl)
@@ -191,7 +191,7 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   ltac2_expr:
-    [ "6" RIGHTA
+    [ "6"
         [ e1 = SELF; ";"; e2 = SELF -> { CAst.make ~loc @@ CTacSeq (e1, e2) } ]
     | "5"
       [ "fun"; it = LIST1 input_fun; ty = type_cast; "=>"; body = ltac2_expr LEVEL "6" ->
@@ -203,15 +203,15 @@ GRAMMAR EXTEND Gram
       | "if"; e = ltac2_expr LEVEL "5"; "then"; e1 = ltac2_expr LEVEL "5"; "else"; e2 = ltac2_expr LEVEL "5" ->
         { CAst.make ~loc @@ CTacIft (e, e1, e2) }
       ]
-    | "4" LEFTA [ ]
+    | "4" [ ]
     | "3" [ e0 = SELF; ","; el = LIST1 NEXT SEP "," ->
         { let el = e0 :: el in
           CAst.make ~loc @@ CTacApp (CAst.make ~loc @@ CTacCst (AbsKn (Tuple (List.length el))), el) } ]
-    | "2" RIGHTA
+    | "2"
       [ e1 = ltac2_expr; "::"; e2 = ltac2_expr ->
         { CAst.make ~loc @@ CTacApp (CAst.make ~loc @@ CTacCst (AbsKn (Other Tac2quote.Refs.c_cons)), [e1; e2]) }
       ]
-    | "1" LEFTA
+    | "1"
       [ e = ltac2_expr; el = LIST1 ltac2_expr LEVEL "0" ->
         { CAst.make ~loc @@ CTacApp (e, el) }
       | e = SELF; ".("; qid = Prim.qualid; ")" ->
@@ -318,13 +318,13 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   ltac2_type:
-    [ "5" RIGHTA
+    [ "5"
       [ t1 = ltac2_type; "->"; t2 = ltac2_type -> { CAst.make ~loc @@ CTypArrow (t1, t2) } ]
     | "2"
       [ t = ltac2_type; "*"; tl = LIST1 ltac2_type LEVEL "1" SEP "*" ->
       { let tl = t :: tl in
         CAst.make ~loc @@ CTypRef (AbsKn (Tuple (List.length tl)), tl) } ]
-    | "1" LEFTA
+    | "1"
       [ t = SELF; qid = Prim.qualid -> { CAst.make ~loc @@ CTypRef (RelId qid, [t]) } ]
     | "0"
       [ "(";  p = LIST1 ltac2_type LEVEL "5" SEP ","; ")"; qid = OPT Prim.qualid ->
@@ -374,7 +374,7 @@ GRAMMAR EXTEND Gram
         { (atts, c, args) } ] ]
   ;
   tac2rec_fields:
-    [ RIGHTA [ f = tac2rec_field; ";"; l = tac2rec_fields -> { f :: l }
+    [ [ f = tac2rec_field; ";"; l = tac2rec_fields -> { f :: l }
       | f = tac2rec_field; ";" -> { [f] }
       | f = tac2rec_field -> { [f] }
       | -> { [] } ] ]
@@ -383,7 +383,7 @@ GRAMMAR EXTEND Gram
     [ [ mut = mut_flag; id = Prim.ident; ":"; t = ltac2_type -> { (id, mut, t) } ] ]
   ;
   tac2rec_fieldexprs:
-    [ RIGHTA [ f = tac2rec_fieldexpr; ";"; l = tac2rec_fieldexprs -> { f :: l }
+    [ [ f = tac2rec_fieldexpr; ";"; l = tac2rec_fieldexprs -> { f :: l }
       | f = tac2rec_fieldexpr; ";" -> { [f] }
       | f = tac2rec_fieldexpr-> { [f] }
       | -> { [] } ] ]
@@ -401,7 +401,7 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   tac2rec_fieldpats:
-    [ RIGHTA [ f = tac2rec_fieldpat; ";"; l = tac2rec_fieldpats -> { f :: l }
+    [ [ f = tac2rec_fieldpat; ";"; l = tac2rec_fieldpats -> { f :: l }
       | f = tac2rec_fieldpat; ";" -> { [f] }
       | f = tac2rec_fieldpat-> { [f] }
       | -> { [] } ] ]
@@ -751,7 +751,7 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   for_each_goal:
-    [ RIGHTA [ ta = ltac2_expr; "|"; tg = for_each_goal -> { let (first,last) = tg in (Some ta :: first, last) }
+    [ [ ta = ltac2_expr; "|"; tg = for_each_goal -> { let (first,last) = tg in (Some ta :: first, last) }
       | ta = ltac2_expr; ".."; l = tactic_then_last -> { ([], Some (Some ta, l)) }
       | ".."; l = tactic_then_last -> { ([], Some (None, l)) }
       | ta = ltac2_expr -> { ([Some ta], None) }

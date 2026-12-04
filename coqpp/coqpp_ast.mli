@@ -75,7 +75,6 @@ type symb =
 
 type gram_rule = {
   grule_label : string option;
-  grule_assoc : assoc option;
   grule_prods : gram_prod list;
 }
 
