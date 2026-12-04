@@ -200,26 +200,18 @@ let debug_pr_delta pr resolve =
   let l = Deltamap.fold mp_to_string kn_to_string inl_to_string resolve [] in
   v 0 @@ prlist_with_sep pr_comma (fun p -> p) (List.rev l)
 
-let debug_string_of_delta resolve =
-  string_of_ppcmds @@ debug_pr_delta (fun _ -> str "_") resolve
-
-let list_contents subst =
-  let one_pair reso = (ModPath.to_string (Deltamap.root reso), debug_string_of_delta reso) in
+let list_contents prc subst =
+  let one_pair reso = (ModPath.to_string (Deltamap.root reso), debug_pr_delta prc reso) in
   let mp_one_pair mp0 p l = (ModPath.to_string mp0, one_pair p)::l in
   Umap.fold mp_one_pair subst []
 
-let debug_string_of_subst subst =
-  let l = List.map (fun (s1,(s2,s3)) -> s1^"|->"^s2^"["^s3^"]")
-    (list_contents subst)
+let debug_pr_subst prc subst =
+  let l = list_contents prc subst in
+  let f (s1,(s2,s3)) =
+    hov 2 (str s1 ++ spc () ++ str "|-> " ++ str s2 ++
+           spc () ++ hov 2 (str "[" ++ s3 ++ str "]"))
   in
-  "{" ^ String.concat "; " l ^ "}"
-
-let debug_pr_subst subst =
-  let l = list_contents subst in
-  let f (s1,(s2,s3)) = hov 2 (str s1 ++ spc () ++ str "|-> " ++ str s2 ++
-                              spc () ++ str "[" ++ str s3 ++ str "]")
-  in
-  str "{" ++ hov 2 (prlist_with_sep pr_comma f l) ++ str "}"
+  str "{" ++ v 0 (prlist_with_sep pr_comma f l) ++ str "}"
 
 (* </debug> *)
 

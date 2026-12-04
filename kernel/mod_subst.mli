@@ -125,9 +125,7 @@ val subst_dom_codom_delta_resolver :
 
 (**/**)
 (* debugging *)
-val debug_string_of_subst : substitution -> string
-val debug_pr_subst : substitution -> Pp.t
-val debug_string_of_delta : 'a delta_resolver -> string
+val debug_pr_subst : (Constr.constr UVars.univ_abstracted -> Pp.t) -> substitution -> Pp.t
 val debug_pr_delta :
   (Constr.constr UVars.univ_abstracted -> Pp.t) -> 'a delta_resolver -> Pp.t
 (**/**)
