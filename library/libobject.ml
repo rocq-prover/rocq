@@ -76,6 +76,7 @@ type ('a,'b,'discharged) object_declaration = {
   open_function : open_filter -> int -> 'b -> unit;
   classify_function : 'a -> substitutivity;
   subst_function :  Mod_subst.substitution * 'a -> 'a;
+  erase_function : 'a -> 'a;
   discharge_function : 'a -> 'discharged option;
   rebuild_function : 'discharged -> 'a;
 }
@@ -89,6 +90,7 @@ let default_object ?(stage=Summary.Stage.Interp) s = {
   subst_function = (fun _ ->
     CErrors.anomaly Pp.(str "The object " ++ str s
       ++ str " does not know how to substitute!"));
+  erase_function = (fun x -> x);
   classify_function = (fun _ -> CErrors.anomaly Pp.(str "no classify function for " ++ str s));
   discharge_function = (fun _ -> None);
   rebuild_function = (fun x -> x);
@@ -180,6 +182,9 @@ let declare_named_object_full odecl =
       open_function = (fun f i (p, (id, o)) -> odecl.open_function f i (oname p id, o));
       classify_function = (fun (id, o) -> odecl.classify_function o);
       subst_function = (fun (subst, (id, o)) -> id, odecl.subst_function (subst, o));
+      erase_function = (fun ((id, o) as x) ->
+          let o' = odecl.erase_function o in
+          if o' == o then x else (id, o'));
       discharge_function = (fun (id, o) -> Option.map (fun x -> id, x) (odecl.discharge_function o));
       rebuild_function = Util.on_snd odecl.rebuild_function;
     }
@@ -226,6 +231,11 @@ let open_object f i (sp, Dyn.Dyn (tag, v)) =
 let subst_object (subs, Dyn.Dyn (tag, v)) =
   let O decl = DynMap.find tag !cache_tab in
   Dyn.Dyn (tag, decl.subst_function (subs, v))
+
+let erase_object (Dyn.Dyn (tag, v) as obj) =
+  let O decl = DynMap.find tag !cache_tab in
+  let v' = decl.erase_function v in
+  if v' == v then obj else Dyn.Dyn (tag, v')
 
 let classify_object (Dyn.Dyn (tag, v)) =
   let O decl = DynMap.find tag !cache_tab in
