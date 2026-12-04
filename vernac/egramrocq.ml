@@ -197,22 +197,6 @@ let find_position accu custom forpat assoc level =
 (**********************************************************************)
 (* Binding constr entry keys to entries                               *)
 
-(* Camlp5 levels do not treat NonA: use RightA with a NEXT on the left *)
-let camlp5_assoc =
-  let open Gramlib.Gramext in function
-    | Some NonA | Some RightA -> RightA
-    | None | Some LeftA -> LeftA
-    | Some BothA -> assert false
-
-let assoc_eq al ar =
-  let open Gramlib.Gramext in
-  match al, ar with
-  | NonA, NonA
-  | RightA, RightA
-  | LeftA, LeftA -> true
-  | BothA, _ | _, BothA -> assert false
-  | _, _ -> false
-
 (** [adjust_level assoc fromlev prod] where [assoc] and [fromlev] are the name
    and associativity of the level where to add the rule; the meaning of
    the result is
@@ -240,10 +224,9 @@ let adjust_level custom assoc {notation_entry = custom'; notation_level = fromle
   | (DefaultLevel,BorderProd (Right,Some RightA)) -> NumLevel fromlev
 (* Compute production name on the left side *)
   (* If the expected assoc is the current one, set to SELF *)
-  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some LeftA)) when assoc_eq LeftA (camlp5_assoc assoc) ->
+  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some LeftA)) ->
       DefaultLevel
   (* Otherwise, force the level, n or n-1, according to expected assoc *)
-  | (NumLevel n,BorderProd (Left,Some LeftA)) -> NumLevel n
   | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some _)) -> NextLevel
   (* None means NEXT *)
   | (NextLevel,_) -> assert (notation_entry_eq custom custom'); NextLevel
