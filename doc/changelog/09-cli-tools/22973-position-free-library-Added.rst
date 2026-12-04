@@ -6,5 +6,5 @@
   positions leave the ``.vo`` file unchanged; imported declarations then
   lose their source position (:cmd:`About`).
   Libraries whose compiled form is shared differently in memory
-  can still differ (`#22826 <https://github.com/rocq-prover/rocq/issues/22826>`_,
+  can still differ (`#22973 <https://github.com/rocq-prover/rocq/pull/22973>`_, fixes `#22826 <https://github.com/rocq-prover/rocq/issues/22826>`_,
   by zitrono).
