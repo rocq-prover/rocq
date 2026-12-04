@@ -95,7 +95,7 @@ let extend_vernac_command_grammar s =
   let rules = [make_rule mkact gl] in
   if Procq.Entry.is_empty nt then
     (* Small hack to tolerate empty entries in VERNAC { ... } EXTEND *)
-    Extend (nt, (Procq.Fresh (Gramlib.Gramext.First, [None, None, rules])))
+    Extend (nt, (Procq.Fresh (Gramlib.Gramext.First, [None, rules])))
   else
     Extend (nt, (Procq.Reuse (None, rules)))
 

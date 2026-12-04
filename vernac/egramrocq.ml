@@ -510,8 +510,8 @@ let prepare_empty_levels forpat (where,(pos,p4assoc,name)) =
   let empty = match pos with
   | ReuseFirst -> Procq.Reuse (None, [])
   | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [])
-  | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [(name, p4assoc, [])])
-  | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [(name, p4assoc, [])])
+  | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [(name, [])])
+  | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [(name, [])])
   in
   ExtendRule (target_entry where forpat, empty)
 
@@ -570,7 +570,7 @@ let extend_constr (type r) state (forpat:r target) ng =
         let MayRecR symbs = ty_erase r in
         Procq.Production.make symbs act
       in
-      let rule = name, p4assoc, [r] in
+      let rule = name, [r] in
       match pos with
       | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [rule])
       | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [rule])

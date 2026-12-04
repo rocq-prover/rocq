@@ -120,7 +120,7 @@ module type S = sig
   end
 
   type 'a single_extend_statement =
-    string option * Gramext.g_assoc option * 'a Production.t list
+    string option * 'a Production.t list
 
   type 'a extend_statement =
   | Reuse of string option * 'a Production.t list

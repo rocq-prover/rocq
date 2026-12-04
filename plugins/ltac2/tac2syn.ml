@@ -725,9 +725,7 @@ let perform_notation syn st =
   let pos = Some (level_name lev) in
   let rule = match fresh with
     | None -> Procq.Reuse (pos, [rule])
-    | Some pos' ->
-      (* BothA means we can have SELF on both the left and right of a rule. *)
-      Procq.Fresh (pos', [pos, Some BothA, [rule]])
+    | Some pos' -> Procq.Fresh (pos', [pos, [rule]])
   in
   let entry = match entry with
     | None -> internal_ltac2_expr

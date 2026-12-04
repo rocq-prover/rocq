@@ -107,7 +107,7 @@ let epsilon_value (type s tr a) f (e : (s, tr, a) Symbol.t) =
   let r = Production.make (Rule.next Rule.stop e) (fun x _ -> f x) in
   let { GState.estate; kwstate } = gstate() in
   let estate, entry = Entry.make "epsilon" estate in
-  let ext = Fresh (Gramlib.Gramext.First, [None, None, [r]]) in
+  let ext = Fresh (Gramlib.Gramext.First, [None, [r]]) in
   let estate = safe_extend estate entry ext in
   let kwstate = add_extend_kws add_kw kwstate ext in
   let strm = Stream.empty () in
@@ -269,7 +269,7 @@ let eoi_entry en =
   let e = Entry.make ((Entry.name en) ^ "_eoi") in
   let symbs = Rule.next (Rule.next Rule.stop (Symbol.nterm en)) (Symbol.token Tok.PEOI) in
   let act = fun _ x loc -> x in
-  let ext = Fresh (Gramlib.Gramext.First, [None, None, [Production.make symbs act]]) in
+  let ext = Fresh (Gramlib.Gramext.First, [None, [Production.make symbs act]]) in
   (* ignore_kw: doesn't matter here, no potential keywords in the rule *)
   grammar_extend ~ignore_kw:true e ext;
   e

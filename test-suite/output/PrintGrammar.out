@@ -1,33 +1,33 @@
 Entry constr is
-[ LEFTA
+[ 
   [ "@"; global; univ_annot
   | term LEVEL "8" ] ]
 
 Entry lconstr is
-[ LEFTA
+[ 
   [ term LEVEL "200" ] ]
 
 Entry term is
-[ "200" RIGHTA
+[ "200"
   [  ]
-| "100" RIGHTA
+| "100"
   [ NEXT; "<:"; term LEVEL "200"
   | NEXT; "<<:"; term LEVEL "200"
   | NEXT; ":>"; term LEVEL "200"
   | NEXT; ":"; term LEVEL "200" ]
-| "99" RIGHTA
+| "99"
   [ NEXT; "->"; term LEVEL "200" ]
-| "95" RIGHTA
+| "95"
   [ NEXT; "<->"; NEXT ]
-| "90" RIGHTA
+| "90"
   [  ]
-| "85" RIGHTA
+| "85"
   [ NEXT; "\\/"; term LEVEL "85" ]
-| "80" RIGHTA
+| "80"
   [ NEXT; "/\\"; term LEVEL "80" ]
-| "75" RIGHTA
+| "75"
   [ "~"; term LEVEL "75" ]
-| "70" RIGHTA
+| "70"
   [ NEXT; ">"; NEXT
   | NEXT; ">="; NEXT
   | NEXT; "<"; NEXT; "<="; NEXT
@@ -41,23 +41,23 @@ Entry term is
   | NEXT; "="; NEXT; "="; NEXT
   | NEXT; "="; NEXT; ":>"; NEXT
   | NEXT; "="; NEXT ]
-| "60" RIGHTA
+| "60"
   [ NEXT; "++"; term LEVEL "60"
   | NEXT; "::"; term LEVEL "60" ]
-| "50" LEFTA
+| "50"
   [ SELF; "||"; NEXT
   | SELF; "-"; NEXT
   | SELF; "+"; NEXT ]
-| "40" LEFTA
+| "40"
   [ SELF; "&&"; NEXT
   | SELF; "/"; NEXT
   | SELF; "*"; NEXT ]
-| "35" RIGHTA
+| "35"
   [ "/"; term LEVEL "35"
   | "-"; term LEVEL "35" ]
-| "30" RIGHTA
+| "30"
   [ NEXT; "^"; term LEVEL "30" ]
-| "10" LEFTA
+| "10"
   [ SELF; LIST1 arg
   | "exists2"; "'"; pattern LEVEL "0"; ":"; term LEVEL "200"; ",";
     term LEVEL "200"; "&"; term LEVEL "200"
@@ -85,18 +85,18 @@ Entry term is
     term LEVEL "200"
   | "fix"; fix_decls
   | "cofix"; cofix_decls ]
-| "9" LEFTA
+| "9"
   [ ".."; term LEVEL "0"; ".." ]
-| "8" LEFTA
+| "8"
   [  ]
-| "1" LEFTA
+| "1"
   [ SELF; ".2"
   | SELF; ".1"
   | SELF; ".("; "@"; global; univ_annot; LIST0 (term LEVEL "9"); ")"
   | SELF; ".("; global; univ_annot; LIST0 arg; ")"
   | SELF; "%"; IDENT
   | SELF; "%_"; IDENT ]
-| "0" LEFTA
+| "0"
   [ "{"; "'"; pattern LEVEL "0"; "&"; term LEVEL "200"; "&";
     term LEVEL "200"; "}"
   | "{"; "'"; pattern LEVEL "0"; "&"; term LEVEL "200"; "}"
@@ -139,13 +139,13 @@ Entry term is
     test_array_closing; "|"; "]"; univ_annot ] ]
 
 Entry univ_annot is
-[ LEFTA
+[ 
   [ "@{"; LIST0 univ_level_or_quality; OPT [ "+" ];
     OPT [ ";"; LIST0 univ_level_or_quality; OPT [ "+" ] ]; "}"
   |  ] ]
 
 Entry fix_decls is
-[ LEFTA
+[ 
   [ fix_decl; "with"; LIST1 fix_decl SEP "with"; "for"; identref
   | fix_decl ] ]
 
