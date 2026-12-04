@@ -201,10 +201,16 @@ let unfold_flags ts =
    with full transparency. *)
 type approx =
 | SStar
+(** Matches anything *)
 | SRigid of term_label * approx list
+(** Application of a rigid head *)
 | SArg of int * int
+(** SArg (k, nargs) is the neutral application of the variable Rel (n - k) bound
+    under n binders to [nargs] arguments *)
 | SProj of Projection.Repr.t * approx * int
+(** SProj (p, c, n) is the projection of [c], applied to [n] arguments *)
 | SCase of int * int
+(** Neutral case on a variable, see {!SArg} *)
 
 let approx_depth = 4
 
