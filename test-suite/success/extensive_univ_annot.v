@@ -112,11 +112,38 @@ Check le@{+}.
 (* These Checks must fail *)
 Fail Check le@{_ _ _ +}.
 Fail Check iff_sortpoly@{_ _ _ _}.
-(* Shouldn't this be equivalent to `iff_sortpoly@{+;_ _ _ _}` ? Not yet at least.
-  See discussion about this topic in PR #22621 (github.com/rocq-prover/rocq/pull/22621).
- *)
+  (* Shouldn't this be equivalent to `iff_sortpoly@{+;_ _ _ _}` ? Not yet at least.
+    See discussion about this topic in PR #22621 (github.com/rocq-prover/rocq/pull/22621).
+  *)
 
 (* Changed `univ_name_list` *)
+
 Print le@{+}.
 About le@{+}.
 Fail Print le@{_ _ _ +}.
+
+(* If no ";" is provided, the presence or absence
+of "+" applies to both qualities and universe levels. *)
+
+(* This should not fail anymore *)
+Definition sp_noscolon@{+} (A : Univ) := A.
+Definition sp_only_quals@{+} (A : Univ@{_;0}) := A.
+  (* We previously had "Quality is unbound." error *)
+Definition sp_scolon@{+;+} (A : Univ) := A.
+Check sp_scolon@{+}.
+Print sp_scolon@{+}.
+About sp_noscolon.
+About sp_scolon.
+About sp_only_quals.
+
+(* Mixing explicit names with "+" *)
+Definition sp_mixed@{s;+} (A : Univ@{s;_}) := A.
+Definition sp_mixed2@{s;u +} (A : Univ@{s;u}) := A.
+About sp_mixed.
+About sp_mixed2.
+
+(* Both definitions are equivalent *)
+Inductive ind_plus@{+} (A : Univ) : Univ := ind_plus_c : A -> ind_plus A.
+Inductive ind_plus_sc@{+;+} (A : Univ) : Univ := ind_plus_sc_c : A -> ind_plus_sc A.
+About ind_plus.
+About ind_plus_sc.
