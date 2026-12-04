@@ -1624,28 +1624,49 @@ let () = Tactics.declare_intro_decomp_eq intro_decomp_eq
 
 let decomp_tuple env sigma c =
   let rec decomprec accu ex = match find_sigma_data_decompose env sigma ex with
-  | ({ proj1; proj2 }), (u, a, b, car, cdr) ->
-    decomprec ((proj1, proj2, u, a, b, car, cdr) :: accu) cdr
+  | sigdata, (_, _, _, car, cdr) ->
+    decomprec ((sigdata, car, cdr) :: accu) cdr
   | exception Constr_matching.PatternMatchingFailure -> List.rev accu
   in
   decomprec [] c
 
-let make_tuple_projs data =
-  let fold accu (p1, p2, u, a, b, _, _) =
-    let proj = applist (mkConstU (destConstRef p1, u), [a; b; accu]) in
-    let accu = applist (mkConstU (destConstRef p2, u), [a; b; accu]) in
-    accu, proj
+let make_tuple_ctx env sigma typ data =
+  let rec fold env ctx tele ty = function
+  | [] -> Rel.Declaration.LocalAssum (anonR, ty) :: ctx, List.rev tele
+  | (sigdata, _, _) :: data ->
+    let hd, args = decompose_app sigma (whd_all env sigma ty) in
+    match EConstr.kind sigma hd, args with
+    | Ind (_, u), [| a; b |] when isRefX env sigma sigdata.typ hd ->
+      let decl = Rel.Declaration.LocalAssum (anonR, a) in
+      let ty = beta_applist sigma (lift 1 b, [mkRel 1]) in
+      fold (push_rel decl env) (decl :: ctx) ((sigdata, u, a, b) :: tele) ty data
+    | _ -> fold env ctx tele ty []
   in
-  let last, projs = List.fold_left_map fold (mkRel 1) data in
-  projs @ [last]
+  fold env [] [] typ data
 
-let make_tuple_args sigma arg typ data =
-  let fold _ (_, _, _, a, b, car, cdr) =
-    let typ = beta_applist sigma (b, [car]) in
-    (cdr, typ), (car, a)
+let make_tuple_projs env sigma tele =
+  let fold (sigma, accu, subst) (sigdata, u, a, b) =
+    (* [a] and [b] are guaranteed to be rel-free, no need to lift *)
+    let a = substl subst a in
+    let b = substl subst b in
+    let p1 = mkConstU (destConstRef sigdata.proj1, u) in
+    let p2 = mkConstU (destConstRef sigdata.proj2, u) in
+    let sigma, proj = Typing.checked_applist env sigma p1 [a; b; accu] in
+    let sigma, accu = Typing.checked_applist env sigma p2 [a; b; accu] in
+    (sigma, accu, proj :: subst), proj
   in
-  let last, args = List.fold_left_map fold (arg, typ) data in
+  let (sigma, last, _), projs = List.fold_left_map fold (sigma, mkRel 1, []) tele in
+  sigma, projs @ [last]
+
+let make_tuple_args arg data =
+  let fold _ (_, car, cdr) = cdr, car in
+  let last, args = List.fold_left_map fold arg data in
   args @ [last]
+
+(* No lifting of [args] nor [body], they are guaranteed rel-free *)
+let abstract_tuple_args sigma args body =
+  let fold e (i, body) = (i + 1, replace_term sigma e (mkRel i) body) in
+  snd (List.fold_right fold args (1, body))
 
 let subst_tuple_term env sigma dep_pair1 dep_pair2 body =
   let typ = get_type_of env sigma dep_pair1 in
@@ -1655,28 +1676,25 @@ let subst_tuple_term env sigma dep_pair1 dep_pair2 body =
   (* We adjust to the shortest decomposition *)
   let n = min (List.length data1) (List.length data2) in
   let data1 = List.firstn n data1 in
+  (* We compute the telescope of the abstracted subterms from the type *)
+  let ctx, tele = make_tuple_ctx env sigma typ data1 in
+  let n = List.length tele in
+  let data1 = List.firstn n data1 in
   let data2 = List.firstn n data2 in
   (* We rewrite dep_pair1 ... *)
-  let proj_list = make_tuple_projs data1 in
-  let e1_list = make_tuple_args sigma dep_pair1 typ data1 in
+  let penv = push_rel (Rel.Declaration.LocalAssum (anonR, typ)) env in
+  let sigma, proj_list = make_tuple_projs penv sigma tele in
+  let e1_list = make_tuple_args dep_pair1 data1 in
   (* ... and use dep_pair2 to compute the expected goal *)
-  let e2_list = make_tuple_args sigma dep_pair2 typ data2 in
+  let e2_list = make_tuple_args dep_pair2 data2 in
   (* We build the expected goal *)
-  let fold (e, t) body = lambda_create env sigma (ERelevance.relevant, t, subst_term sigma e body) in
-  let abst_B = List.fold_right fold e1_list body in
-  let ctx, abst_B = decompose_lambda_n_assum sigma (List.length e1_list) abst_B in
+  let abst_B = abstract_tuple_args sigma e1_list body in
   (* Retype the body, it might be ill-typed if it depends on the abstracted subterms *)
-  let sigma, _ = Typing.type_of (push_rel_context ctx env) sigma abst_B in
-  let sigma =
-    (* FIXME: this should be enforced before. We only have to check the last
-       projection, since all previous ones mention a prefix of the subtypes. *)
-    let env = push_rel (Rel.Declaration.LocalAssum (anonR, typ)) env in
-    let sigma, _ = Typing.type_of env sigma (List.last proj_list) in
-    sigma
-  in
+  let sigma, _ = Typing.recheck_against (push_rel_context ctx env) sigma body abst_B in
+  (* No need to lift [body] above as it is rel-free *)
   let pred_body = Vars.substl (List.rev proj_list) abst_B in
   let body = mkApp (lambda_create env sigma (ERelevance.relevant,typ,pred_body),[|dep_pair1|]) in
-  let expected_goal = Vars.substl (List.rev_map fst e2_list) abst_B in
+  let expected_goal = Vars.substl (List.rev e2_list) abst_B in
   (* Simulate now the normalisation treatment made by Logic.mk_refgoals *)
   let expected_goal = nf_betaiota env sigma expected_goal in
   (sigma, (body, expected_goal))
