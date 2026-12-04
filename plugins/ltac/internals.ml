@@ -265,17 +265,3 @@ let infoH ~pstate (tac : raw_tactic_expr) : unit =
     Proofview.tclUNIT ()
   in
   ignore (Declare.Proof.by (Global.env ()) tac pstate)
-
-let declare_equivalent_keys c c' =
-  let get_key c =
-    let env = Global.env () in
-    let evd = Evd.from_env env in
-    let (evd, c) = Constrintern.interp_open_constr env evd c in
-    let kind c = EConstr.kind evd c in
-    Keys.constr_key env kind c
-  in
-  let k1 = get_key c in
-  let k2 = get_key c' in
-    match k1, k2 with
-    | Some k1, Some k2 -> Keys.declare_equiv_keys k1 k2
-    | _ -> ()

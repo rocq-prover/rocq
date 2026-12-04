@@ -151,3 +151,193 @@ VERNAC COMMAND EXTEND OptimizeProof
 | [ "Optimize" "Heap" ] => { Vernacextend.classify_as_proofstep } ->
   { Gc.compact () }
 END
+
+{
+
+open Stdarg
+
+}
+
+VERNAC COMMAND EXTEND Unshelve STATE proof
+| [ "Unshelve" ]
+  => { Vernacextend.classify_as_proofstep }
+  -> { fun ~pstate -> Declare.Proof.map ~f:(fun p  -> Proof.unshelve p) pstate  }
+END
+
+{
+
+let seff id = Vernacextend.VtSideff ([id.CAst.v], VtLater)
+
+}
+
+VERNAC COMMAND EXTEND DeriveInversionClear
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Inversion_clear" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
+  => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c s false Inv.inv_clear_tac }
+
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Inversion_clear" identref(na) "with" constr(c) ] => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c UnivGen.QualityOrSet.prop false Inv.inv_clear_tac }
+END
+
+VERNAC COMMAND EXTEND DeriveInversion
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Inversion" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
+  => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c s false Inv.inv_tac }
+
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Inversion" identref(na) "with" constr(c) ] => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c UnivGen.QualityOrSet.prop false Inv.inv_tac }
+END
+
+VERNAC COMMAND EXTEND DeriveDependentInversion
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Dependent" "Inversion" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
+  => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c s true Inv.dinv_tac }
+END
+
+VERNAC COMMAND EXTEND DeriveDependentInversionClear
+| #[ polymorphic = Attributes.polymorphic; ] [ "Derive" "Dependent" "Inversion_clear" identref(na) "with" constr(c) "Sort" sort_quality_or_set(s) ]
+  => { seff na }
+  -> { let poly = PolyFlags.of_univ_poly polymorphic in
+       Leminv.add_inversion_lemma_exn ~poly na c s true Inv.dinv_clear_tac }
+END
+
+VERNAC COMMAND EXTEND Typeclasses_Unfold_Settings CLASSIFIED AS SIDEFF
+| #[ locality = Attributes.hint_locality ]
+  [ "Typeclasses" "Transparent" ne_reference_list(cl) ] -> {
+    Classes.set_typeclass_transparency_com ~locality cl true
+  }
+END
+
+VERNAC COMMAND EXTEND Typeclasses_Rigid_Settings CLASSIFIED AS SIDEFF
+| #[ locality = Attributes.hint_locality ]
+  [ "Typeclasses" "Opaque" ne_reference_list(cl) ] -> {
+    Classes.set_typeclass_transparency_com ~locality cl false
+  }
+END
+
+{
+
+let pr_debug b =
+  if b then Pp.str "debug" else Pp.mt()
+
+let pr_search_strategy_name = let open Class_tactics in function
+  | Dfs -> Pp.str "dfs"
+  | Bfs -> Pp.str "bfs"
+
+let pr_search_strategy = function
+  | Some s -> pr_search_strategy_name s
+  | None -> Pp.mt ()
+
+}
+
+VERNAC ARGUMENT EXTEND debug PRINTED BY { pr_debug }
+| [ "debug" ] -> { true }
+| [ ] -> { false }
+END
+
+VERNAC ARGUMENT EXTEND eauto_search_strategy_name PRINTED BY { pr_search_strategy_name }
+| [ "bfs" ] -> { Class_tactics.Bfs }
+| [ "dfs" ] -> { Class_tactics.Dfs }
+END
+
+VERNAC ARGUMENT EXTEND eauto_search_strategy PRINTED BY { pr_search_strategy }
+| [ "(" eauto_search_strategy_name(s) ")" ] -> { Some s }
+| [ ] -> { None }
+END
+
+VERNAC COMMAND EXTEND Typeclasses_Settings CLASSIFIED AS SIDEFF
+ | [ "Typeclasses" "eauto" ":=" debug(d) eauto_search_strategy(s) natural_opt(depth) ] -> {
+     Class_tactics.set_typeclasses_debug d;
+     Option.iter Class_tactics.set_typeclasses_strategy s;
+     Class_tactics.set_typeclasses_depth depth
+   }
+END
+
+{
+
+let pr_pre_hints_path c = Hints.pp_hints_path_gen Libnames.pr_qualid c
+
+let hints_path = Entry.make "hints_path"
+
+let pr_opthints = let open Pp in function
+  | None -> mt ()
+  | Some l -> str ":" ++ prlist (fun s -> spc () ++ str s) l
+
+}
+
+VERNAC ARGUMENT EXTEND hints_path_entry
+PRINTED BY { pr_pre_hints_path }
+| [ hints_path(p) ] -> { p }
+END
+
+GRAMMAR EXTEND Gram
+  GLOBAL: hints_path;
+  hints_path:
+    [ "1" LEFTA
+      [ p = hints_path; "*" -> { Hints.PathStar p }
+      | p = hints_path; "|"; q = hints_path LEVEL "0" -> { Hints.PathOr (p, q) }
+      | p = hints_path; q = hints_path LEVEL "0" -> { Hints.PathSeq (p, q) }
+      ]
+    | "0" NONA
+      [ "("; p = hints_path; ")" -> { p }
+      | IDENT "emp" -> { Hints.PathEmpty }
+      | IDENT "eps" -> { Hints.PathEpsilon }
+      | g = LIST1 global -> { Hints.PathAtom (Hints.PathHints g) }
+      | "_" -> { Hints.PathAtom Hints.PathAny }
+      ]
+    ];
+END
+
+VERNAC ARGUMENT EXTEND opthints PRINTED BY { pr_opthints }
+| [ ":" ne_preident_list(l) ] -> { Some l }
+| [ ] -> { None }
+END
+
+VERNAC COMMAND EXTEND HintCut CLASSIFIED AS SIDEFF
+| #[ locality = Attributes.hint_locality; ] [ "Hint" "Cut" "[" hints_path_entry(p) "]" opthints(dbnames) ] -> {
+  let entry = Hints.HintsCutEntry (Hints.glob_hints_path p) in
+  Hints.add_hints ~locality
+    (match dbnames with None -> ["core"] | Some l -> l) entry;
+ }
+END
+
+VERNAC COMMAND EXTEND HintCreateRewriteDb CLASSIFIED AS SIDEFF
+| #[ locality = Synterp.module_locality ] [ "Create" "Rewrite" "HintDb" ident(id) ] ->
+  { Autorewrite.create_rewrite_hint_db ~local:locality ~name:(Names.Id.to_string id) }
+END
+
+VERNAC COMMAND EXTEND PrintRewriteHintDb CLASSIFIED AS QUERY
+| [ "Print" "Rewrite" "HintDb" preident(s) ] ->
+  { Feedback.msg_notice (Autorewrite.print_rewrite_hintdb s) }
+END
+
+{
+
+let declare_equivalent_keys c c' =
+  let get_key c =
+    let env = Global.env () in
+    let evd = Evd.from_env env in
+    let (evd, c) = Constrintern.interp_open_constr env evd c in
+    let kind c = EConstr.kind evd c in
+    Keys.constr_key env kind c
+  in
+  let k1 = get_key c in
+  let k2 = get_key c' in
+    match k1, k2 with
+    | Some k1, Some k2 -> Keys.declare_equiv_keys k1 k2
+    | _ -> ()
+
+}
+
+VERNAC COMMAND EXTEND Declare_keys CLASSIFIED AS SIDEFF
+| [ "Declare" "Equivalent" "Keys" constr(c) constr(c') ] -> { declare_equivalent_keys c c' }
+END
+
+VERNAC COMMAND EXTEND Print_keys CLASSIFIED AS QUERY
+| [ "Print" "Equivalent" "Keys" ] -> { Feedback.msg_notice (Keys.pr_keys Printer.pr_global) }
+END
