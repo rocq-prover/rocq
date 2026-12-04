@@ -219,7 +219,7 @@ let hintmap_of env sigma hdc secvars concl =
   | None ->
     fun db -> Some (None, Hint_db.map_none ~secvars db)
   | Some hdc ->
-    fun db -> Hint_db.map_eauto_modes env sigma ~secvars hdc concl db
+    fun db -> Hint_db.map_eauto_modes ~approximate:true env sigma ~secvars hdc concl db
 
 type hint_v = {
   hint_tac : unit Proofview.tactic;

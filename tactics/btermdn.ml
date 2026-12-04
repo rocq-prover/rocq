@@ -189,25 +189,251 @@ let decomp_lambda_constr env sigma ts decomp : EConstr.t -> EConstr.t -> constr_
 (* The pattern view functions below try to overapproximate βι-neutral terms up
    to η-conversion. Some historical design choices are still incorrect w.r.t. to
    this specification. TODO: try to make them follow the spec. *)
-let constr_val_discr env sigma ts t : constr_res =
+
+let unfold_flags ts =
+  let ts = match ts with None -> TransparentState.full | Some ts -> ts in
+  (* Only use betadeltazeta, iota and fix are computationally explosive *)
+  RedFlags.red_add_transparent
+    RedFlags.(mkflags [fBETA; fDELTA; fZETA]) ts
+
+(* Head of a transparent constant body, reduced under its lambdas. Only heads
+   no conversion can unfold become labels, as e.g. auto converts closed terms
+   with full transparency. *)
+type approx =
+| SStar
+(** Matches anything *)
+| SRigid of term_label * approx list
+(** Application of a rigid head *)
+| SArg of int * int
+(** SArg (k, nargs) is the neutral application of the variable Rel (n - k) bound
+    under n binders to [nargs] arguments *)
+| SProj of Projection.Repr.t * approx * int
+(** SProj (p, c, n) is the projection of [c], applied to [n] arguments *)
+| SCase of int * int
+(** Neutral case on a variable, see {!SArg} *)
+
+let approx_depth = 4
+
+let rec approximate env sigma ts n depth t =
+  if Int.equal depth 0 then SStar else
+  let t =
+    try Reductionops.clos_whd_flags (unfold_flags ts) env sigma t
+    with e when CErrors.noncritical e -> t
+  in
+  let h, args = EConstr.decompose_app sigma t in
+  let nargs = Array.length args in
+  let sub a = approximate env sigma ts n (depth - 1) a in
+  let subs l = List.map sub l in
+  let open GlobRef in
+  match EConstr.kind sigma h with
+  | Rel k when k <= n -> SArg (n - k, nargs)
+  | Construct (c, _) ->
+    SRigid (GRLabel (ConstructRef (Environ.QConstruct.canonize env c)), subs (Array.to_list args))
+  | Ind (i, _) ->
+    SRigid (GRLabel (IndRef (Environ.QInd.canonize env i)), subs (Array.to_list args))
+  | Const (c, _) when not (evaluable_constant c env ts) ->
+    begin match Environ.lookup_constant_opt c env with
+    | Some { Declarations.const_body = (Declarations.Undef _ | Declarations.OpaqueDef _); _ } ->
+      let c = Environ.QConstant.canonize env c in
+      let lbl, rest = label_of_opaque_constant c (Array.to_list args) in
+      SRigid (lbl, subs rest)
+    | Some _ | None -> SStar
+    end
+  | Var id when not (evaluable_named id env ts) ->
+    begin match Environ.lookup_named id env with
+    | Context.Named.Declaration.LocalAssum _ -> SRigid (GRLabel (VarRef id), subs (Array.to_list args))
+    | Context.Named.Declaration.LocalDef _ -> SStar
+    | exception Not_found -> SStar
+    end
+  | Sort _ when Int.equal nargs 0 -> SRigid (SortLabel, [])
+  | Prod (_, d, _) when Int.equal nargs 0 -> SRigid (ProdLabel, [sub d; SStar])
+  | Proj (p, _, c) ->
+    if evaluable_projection (Projection.repr p) env ts then
+      SProj (Projection.repr p, sub c, nargs)
+    else SStar
+  | Case (_, _, _, _, _, c, _) when EConstr.isRel sigma c && EConstr.destRel sigma c <= n ->
+    SCase (n - EConstr.destRel sigma c, nargs)
+  | _ -> SStar
+
+let is_eta_constructor env = function
+| GRLabel (GlobRef.ConstructRef ((mind, _), _)) when not (Environ.mem_mind mind env) -> true
+| GRLabel (GlobRef.ConstructRef ((mind, i), _)) ->
+  let mib = Environ.lookup_mind mind env in
+  begin match mib.Declarations.mind_packets.(i).Declarations.mind_record with
+  | Declarations.PrimRecord _ -> mib.Declarations.mind_finite == Declarations.BiFinite
+  | Declarations.NotRecord | Declarations.FakeRecord -> false
+  end
+| _ -> false
+
+(* One per hint database and transparent state. Entries are checked against
+   the constant body, which closing a section changes in place. *)
+type cache = (Declarations.constant_body * int * approx) Environ.QConstant.Map.t ref
+
+let empty_cache () = ref Environ.QConstant.Map.empty
+
+(* Heads labelled by the syntactic patterns (Hint Extern) of a dnet: goals
+   keep wildcards for them, since such patterns match them rigidly. *)
+type syntactic = {
+  syn_consts : unit Environ.QConstant.Map.t;
+  syn_projs : unit Environ.QProjection.Repr.Map.t;
+}
+
+let empty_syntactic = {
+  syn_consts = Environ.QConstant.Map.empty;
+  syn_projs = Environ.QProjection.Repr.Map.empty;
+}
+
+let is_syntactic_const env syn c =
+  Environ.QConstant.Map.mem env c syn.syn_consts ||
+  match Structures.PrimitiveProjections.find_opt c with
+  | Some p -> Environ.QProjection.Repr.Map.mem env p syn.syn_projs
+  | None -> false
+
+let const_approx env sigma ts cache c =
+  match Environ.lookup_constant_opt c env with
+  | None -> (0, SStar)
+  | Some cb ->
+  match Environ.QConstant.Map.find_opt env c !cache with
+  | Some (cb', n, s) when cb' == cb -> (n, s)
+  | _ ->
+    let (n, s) as ans = match cb.Declarations.const_body with
+    | Declarations.Def b ->
+      let b = EConstr.of_constr b in
+      let rec strip env n b = match EConstr.kind sigma b with
+      | Lambda (na, ty, b) ->
+        strip (EConstr.push_rel (Context.Rel.Declaration.LocalAssum (na, ty)) env) (n + 1) b
+      | _ -> (env, n, b)
+      in
+      let env', n, body = strip env 0 b in
+      (n, approximate env' sigma ts n approx_depth body)
+    | _ -> (0, SStar)
+    in
+    let () = cache := Environ.QConstant.Map.add env c (cb, n, s) !cache in
+    ans
+
+let constr_val_discr ~apx env sigma ts t : constr_res =
+  let rec neutral t =
+    let h, _ = EConstr.decompose_app sigma t in
+    match EConstr.kind sigma h with
+    | Rel _ -> true
+    | Var id ->
+      begin match Environ.lookup_named id env with
+      | Context.Named.Declaration.LocalAssum _ -> true
+      | Context.Named.Declaration.LocalDef _ -> false
+      | exception Not_found -> false
+      end
+    | Const (c, _) ->
+      begin match Environ.lookup_constant_opt c env with
+      | Some { Declarations.const_body = (Declarations.Undef _ | Declarations.OpaqueDef _); _ } -> true
+      | Some _ | None -> false
+      end
+    | Proj (_, _, c) -> neutral c
+    | _ -> false
+  in
+  let stuck_proj p c stack =
+    Label (ProjLabel (Environ.QProjection.Repr.canonize env p, 0), Constr c :: stack)
+  in
   (* Should we perform weak βι here? *)
   let open GlobRef in
-  let rec decomp (stack : partial_constr list) (t : EConstr.t) : constr_res =
+  let rec stars k = List.init k (fun _ -> PartialConstr Everything)
+  and decomp_with stack pc = match pc with
+  | Constr t ->
+    begin match decomp stack t with
+    | Nothing -> Everything (* non-indexable terms can be unlocked by reduction *)
+    | (Label _ | Everything) as r -> r
+    end
+  | PartialConstr r -> if List.is_empty stack then r else Everything
+  and child cache syn args s = match s with
+  | SArg (j, 0) -> args.(j)
+  | _ -> PartialConstr (eval cache syn args [] s)
+  and eval cache syn args extra s = match s with
+  | SStar -> Everything
+  | SRigid (l, _) when is_eta_constructor env l -> Everything
+  | SRigid (l, ch) -> Label (l, List.map (fun s -> child cache syn args s) ch @ extra)
+  | SArg (j, k) -> decomp_with (stars k @ extra) args.(j)
+  | SProj (p, s', k) ->
+    begin match field_of_approx cache syn p args s' with
+    | Some pc -> decomp_with (stars k @ extra) pc
+    | None ->
+      begin match s' with
+      | SArg (j, 0) ->
+        begin match args.(j) with
+        | Constr c when neutral c -> stuck_proj p c (stars k @ extra)
+        | Constr _ | PartialConstr _ -> Everything
+        end
+      | SStar | SRigid _ | SArg _ | SProj _ | SCase _ -> Everything
+      end
+    end
+  | SCase (j, k) ->
+    begin match args.(j) with
+    | Constr c when neutral c ->
+      let stack = stars k @ extra in
+      begin match decomp stack c with
+      | (Label _ | Nothing) as res -> Label (CaseLabel, PartialConstr res :: stack)
+      | Everything -> Everything
+      end
+    | Constr _ | PartialConstr _ -> Everything
+    end
+  and field_index p = Projection.Repr.npars p + Projection.Repr.arg p
+  and field_of_approx cache syn p args s = match s with
+  | SArg (j, 0) -> field_of_partial cache syn p args.(j)
+  | SRigid (GRLabel (ConstructRef _), ch) ->
+    Option.map (fun s -> child cache syn args s) (List.nth_opt ch (field_index p))
+  | _ -> None
+  and field_of_partial cache syn p pc = match pc with
+  | PartialConstr _ -> None
+  | Constr t ->
+    let h, a = EConstr.decompose_app sigma t in
+    match EConstr.kind sigma h with
+    | Construct _ ->
+      let i = field_index p in
+      if i < Array.length a then Some (Constr a.(i)) else None
+    | Const (d, _) when evaluable_constant d env ts ->
+      let n, s = const_approx env sigma ts cache d in
+      if Array.length a < n then None
+      else
+        let dargs = Array.map (fun x -> Constr x) (Array.sub a 0 n) in
+        field_of_approx cache syn p dargs s
+    | _ -> None
+  and approx_const apx c stack = match apx with
+  | None -> Everything
+  | Some (cache, syn) ->
+    if is_syntactic_const env syn c then Everything
+    else
+      let n, s = const_approx env sigma ts cache c in
+      if List.length stack < n then Everything
+      else
+        let args = Array.of_list (List.firstn n stack) in
+        eval cache syn args (List.skipn n stack) s
+  and approx_proj apx p c stack = match apx with
+  | None -> Everything
+  | Some (cache, syn) ->
+    if Environ.QProjection.Repr.Map.mem env p syn.syn_projs then Everything
+    else match field_of_partial cache syn p (Constr c) with
+    | Some pc -> decomp_with stack pc
+    | None -> if neutral c then stuck_proj p c stack else Everything
+  and decomp (stack : partial_constr list) (t : EConstr.t) : constr_res =
     debug Pp.(fun () -> str "constr_val_discr.decomp input: " ++ Printer.pr_leconstr_env env sigma t);
     let out = match EConstr.kind sigma t with
     | App (f,l) -> decomp (Array.fold_right (fun a l -> Constr a :: l) l stack) f
-    | Proj (p,_,c) when evaluable_projection (Projection.repr p) env ts -> Everything
+    | Proj (p,_,c) when evaluable_projection (Projection.repr p) env ts ->
+      approx_proj apx (Projection.repr p) c stack
     | Proj (p,_,c) ->
       let p = Environ.QProjection.canonize env p in
       Label(ProjLabel (Projection.repr p, 0), Constr c :: stack)
     | Cast (c,_,_) -> decomp stack c
-    | Const (c,_) when evaluable_constant c env ts -> Everything
+    | Const (c,_) when evaluable_constant c env ts ->
+      approx_const apx c stack
     | Const (c,_) ->
       let c = Environ.QConstant.canonize env c in
       Label (label_of_opaque_constant c stack)
     | Ind (ind_sp,_) ->
       let ind_sp = Environ.QInd.canonize env ind_sp in
       Label(GRLabel (IndRef ind_sp), stack)
+    | Construct ((ind, _), u)
+      when Option.has_some apx && Declareops.is_record_with_eta (Inductive.lookup_mind_specif env ind) (EConstr.EInstance.kind sigma u) ->
+      (* XXX we should also do that when not approximating *)
+      Everything
     | Construct (cstr_sp,_) ->
       let cstr_sp = Environ.QConstruct.canonize env cstr_sp in
       Label(GRLabel (ConstructRef cstr_sp), stack)
@@ -219,6 +445,8 @@ let constr_val_discr env sigma ts t : constr_res =
     | Lambda _ -> Everything
     | Sort _ -> Label(SortLabel, [])
     | Evar _ -> Everything
+    | Case (_, _, _, _, _, c, _) when EConstr.isMeta sigma (fst (EConstr.decompose_app sigma c)) ->
+      Everything
     | Case (_, _, _, _, _, c, _) ->
       begin
         match decomp stack c with
@@ -424,10 +652,10 @@ let bounded_constr_pat_discr_syntactic env (t,depth) =
   | None -> None
   | Some (c,l) -> Some(c,List.map (fun c -> (c,depth-1)) l)
 
-let bounded_constr_val_discr env st sigma (t,depth) =
+let bounded_constr_val_discr ~apx env st sigma (t,depth) =
   if Int.equal depth 0 then
     Nothing
-  else match constr_val_discr env sigma st t with
+  else match constr_val_discr ~apx env sigma st t with
   | Label (c,l) -> Label(c,List.map (fun c -> (c,depth-1)) l)
   | Nothing -> Nothing
   | Everything -> Everything
@@ -450,11 +678,26 @@ struct
   let pattern env st pat =
     Dn.pattern (bounded_constr_pat_discr env st) (Pattern pat, !dnet_depth)
 
-  let pattern_syntactic env pat =
-    Dn.pattern (bounded_constr_pat_discr_syntactic env) (Pattern pat, !dnet_depth)
+  let pattern_syntactic env syn pat =
+    let syn = ref syn in
+    let record p = match bounded_constr_pat_discr_syntactic env p with
+      | Some (GRLabel (GlobRef.ConstRef c), _) as r ->
+        let () = syn := { !syn with syn_consts = Environ.QConstant.Map.add env c () !syn.syn_consts } in
+        r
+      | Some (ProjLabel (pr, _), _) as r ->
+        let () = syn := { !syn with syn_projs = Environ.QProjection.Repr.Map.add env pr () !syn.syn_projs } in
+        r
+      | r -> r
+    in
+    let pat = Dn.pattern record (Pattern pat, !dnet_depth) in
+    !syn, pat
 
-  let constr_pattern env sigma st pat =
-    let mk p = match bounded_constr_val_discr env st sigma p with
+  let constr_pattern ~approximate env sigma st pat =
+    let apx = match approximate with
+    | None -> None
+    | Some cache -> Some (cache, empty_syntactic)
+    in
+    let mk p = match bounded_constr_val_discr ~apx env st sigma p with
     | Label l -> Some l
     | Everything | Nothing -> None
     in
@@ -464,7 +707,7 @@ struct
   let add = Dn.add
   let rmv = Dn.rmv
 
-  let lookup env sigma st dn t =
-    Dn.lookup dn (bounded_constr_val_discr env st sigma) (Constr t,!dnet_depth)
+  let lookup ~approximate env sigma st dn t =
+    Dn.lookup dn (bounded_constr_val_discr ~apx:approximate env st sigma) (Constr t,!dnet_depth)
 
 end
