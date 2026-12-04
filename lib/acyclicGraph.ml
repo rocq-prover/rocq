@@ -946,8 +946,7 @@ module Make (Point:Point) = struct
          | exception Not_found ->
            (* v is not equal to any kept point *)
            match PMap.find_opt v.canon seen with
-           | Some true -> add_from u csts seen todo
-           | Some false when not strict -> add_from u csts seen todo
+           | Some strict' when strict' || not strict -> add_from u csts seen todo
            | _ ->
              let seen = PMap.add v.canon strict seen in
              let todo = PMap.fold (fun v' strict' todo ->
