@@ -115,6 +115,11 @@ let subst_abbreviation (subst,abbrev) =
   let abbrev_pattern = Notation_ops.subst_interpretation subst abbrev.abbrev_pattern in
   { abbrev with abbrev_pattern }
 
+let erase_abbreviation abbrev =
+  match abbrev.abbrev_src with
+  | None -> abbrev
+  | Some _ -> { abbrev with abbrev_src = None }
+
 let classify_abbreviation abbrev =
   if abbrev.abbrev_local = Local then Dispose else Substitute
 
@@ -124,6 +129,7 @@ let inAbbreviation : Id.t -> abbreviation -> obj =
     load_function = load_abbreviation;
     open_function = filtered_open open_abbreviation;
     subst_function = subst_abbreviation;
+    erase_function = erase_abbreviation;
     classify_function = classify_abbreviation }
 
 let declare ~local user_warns id ~onlyparsing pat =

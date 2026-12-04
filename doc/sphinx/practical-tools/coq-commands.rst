@@ -582,8 +582,8 @@ and ``rocq repl``, unless stated otherwise:
   :cmd:`About` does not show where an imported constant was declared.
 
   The option covers the objects that provide an erasure function. At
-  present these are constants. Notations, hints and Ltac definitions are
-  not covered yet, and neither are the objects of plugins such as Ltac2
+  present these are constants and notations (including abbreviations). Hints
+  and Ltac definitions are not covered yet, and neither are the objects of plugins such as Ltac2
   (whose positions remain in the file). The positions stored in
   the compiled library (``.vo`` kernel data) are not source positions, and
   the opaque proof segment is not affected. The option does not

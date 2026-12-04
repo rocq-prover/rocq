@@ -1,7 +1,7 @@
 - **Added:**
   :n:`-position-free-library` command line option of :n:`rocq compile`,
   which removes source positions from the library objects that provide an
-  erasure function (constants, with notations, hints and Ltac to follow;
+  erasure function (constants and notations, with hints and Ltac to follow;
   Ltac2 and other plugin objects are not covered), so that edits which only move source
   positions leave the ``.vo`` file unchanged; imported declarations then
   lose their source position (:cmd:`About`).
