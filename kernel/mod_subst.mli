@@ -117,10 +117,10 @@ val subst_dom_delta_resolver :
 
 (** Apply the substitution on the codomain of the resolver  *)
 val subst_codom_delta_resolver :
-  substitution -> 'a delta_resolver -> 'a delta_resolver
+  substitution -> noinline delta_resolver -> noinline delta_resolver
 
 val subst_dom_codom_delta_resolver :
-  substitution -> 'a delta_resolver -> 'a delta_resolver
+  substitution -> noinline delta_resolver -> noinline delta_resolver
 
 
 (**/**)

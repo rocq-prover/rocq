@@ -627,7 +627,7 @@ let subst_mp_delta (type a) subst mp mkey : a delta_resolver * ModPath.t =
 
 type 'a inline_handler =
 | InlineKeep : withinline inline_handler (* keep inlining data *)
-| InlineDrop : 'a inline_handler  (* drop inlining data *)
+| InlineDrop : noinline inline_handler  (* drop inlining data *)
 
 let gen_subst_delta_resolver (type a) (handler : a inline_handler) dom (subst : substitution) (resolver : a delta_resolver) : a delta_resolver =
   let mp_apply_subst mkey hint rslv =
