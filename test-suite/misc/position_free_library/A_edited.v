@@ -2,6 +2,12 @@
 
 Definition foo := 1.
 
+(* inductives *)
+Inductive ind :=
+  | Ind1
+  | Ind2 (n : nat).
+Record rec := { fld : nat }.
+
 (* another one, in the
    middle of the file *)
 Lemma bar : foo = 1.

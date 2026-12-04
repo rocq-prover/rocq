@@ -1,4 +1,6 @@
 Definition foo := 1.
+Inductive ind := Ind1 | Ind2 (n : nat).
+Record rec := { fld : nat }.
 Lemma bar : foo = 1.
 Proof. reflexivity. Qed.
 

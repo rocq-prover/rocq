@@ -63,6 +63,18 @@ let cache_inductive o =
 let discharge_inductive names =
   Some names
 
+let erase_lident ({ CAst.loc } as x) =
+  match loc with None -> x | Some _ -> CAst.make x.CAst.v
+
+let erase_inductive obj =
+  let erase_block ((typename, consnames) as b) =
+    let typename' = erase_lident typename in
+    let consnames' = CList.Smart.map erase_lident consnames in
+    if typename' == typename && consnames' == consnames then b
+    else (typename', consnames') in
+  let ind_names = CList.Smart.map erase_block obj.ind_names in
+  if ind_names == obj.ind_names then obj else { ind_names }
+
 let objInductive : (Id.t * inductive_obj) Libobject.Dyn.tag =
   let open Libobject in
   declare_named_object_full {(default_object "INDUCTIVE") with
@@ -71,6 +83,7 @@ let objInductive : (Id.t * inductive_obj) Libobject.Dyn.tag =
     open_function = filtered_open open_inductive;
     classify_function = (fun a -> Substitute);
     subst_function = ident_subst_function;
+    erase_function = erase_inductive;
     discharge_function = discharge_inductive;
   }
 

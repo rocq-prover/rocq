@@ -43,6 +43,18 @@ build_b out1 "$d/b1"
 build_b out2 "$d/b2"
 cmp "$d/b1/B.vo" "$d/b2/B.vo"
 
+# the cost: an imported declaration has no source position
+cat > "$d/lib/C.v" <<EOT
+From PFL Require Import A.
+About foo.
+EOT
+cp "$d/out2/A.vo" "$d/lib/A.vo"
+$coqc -R "$d/lib" PFL "$d/lib/C.v" > "$d/about_free" 2>&1
+cp "$d/out4/A.vo" "$d/lib/A.vo"
+$coqc -R "$d/lib" PFL "$d/lib/C.v" > "$d/about_pos" 2>&1
+grep -q "Declared in library PFL.A, line" "$d/about_pos" || { cat "$d/about_pos"; exit 1; }
+if grep -q "Declared in" "$d/about_free"; then cat "$d/about_free"; exit 1; fi
+
 # the checker accepts a position-free library
 cp "$d/out2/A.vo" "$d/lib/A.vo"
 "$BIN/rocqchk" -silent -R "$d/lib" PFL PFL.A
