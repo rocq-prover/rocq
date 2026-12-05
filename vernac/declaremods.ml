@@ -286,6 +286,46 @@ and subst_objects subst seg =
   in
   List.Smart.map subst_one seg
 
+(** Erasure of source positions, with the same traversal as substitution.
+    Everything physically unchanged is returned as is. *)
+
+let rec erase_aobjs = function
+  | Objs o as objs ->
+    let o' = erase_objects o in
+    if o == o' then objs else Objs o'
+  | Ref _ as r -> r
+
+and erase_sobjs (mbids,aobjs as sobjs) =
+  let aobjs' = erase_aobjs aobjs in
+  if aobjs' == aobjs then sobjs else (mbids, aobjs')
+
+and erase_objects seg =
+  let erase_one node =
+    match node with
+    | AtomicObject obj ->
+      let obj' = Libobject.erase_object obj in
+      if obj' == obj then node else AtomicObject obj'
+    | ModuleObject (id, sobjs) ->
+      let sobjs' = erase_sobjs sobjs in
+      if sobjs' == sobjs then node else ModuleObject (id, sobjs')
+    | ModuleTypeObject (id, sobjs) ->
+      let sobjs' = erase_sobjs sobjs in
+      if sobjs' == sobjs then node else ModuleTypeObject (id, sobjs')
+    | IncludeObject aobjs ->
+      let aobjs' = erase_aobjs aobjs in
+      if aobjs' == aobjs then node else IncludeObject aobjs'
+    | KeepObject (id, { keep_objects }) ->
+      let objs' = erase_objects keep_objects in
+      if objs' == keep_objects then node
+      else KeepObject (id, { keep_objects = objs' })
+    | EscapeObject (id, { escape_objects }) ->
+      let objs' = erase_objects escape_objects in
+      if objs' == escape_objects then node
+      else EscapeObject (id, { escape_objects = objs' })
+    | ExportObject _ -> node
+  in
+  List.Smart.map erase_one seg
+
 (** The [StagedMod] abstraction factors out the code dealing with modules
   that is common to all stages. *)
 module StagedMod(Actions : ModActions) = struct
@@ -1591,6 +1631,18 @@ type library_name = DirPath.t
     and some "keep" and "escape" objects. *)
 
 type library_objects = Libobject.t list * keep_objects * escape_objects
+
+let erase_library_objects ((objs, keep, esc) as lo : library_objects) : library_objects =
+  let objs' = erase_objects objs in
+  let keep' =
+    let l = keep.keep_objects in
+    let l' = erase_objects l in
+    if l' == l then keep else { keep_objects = l' } in
+  let esc' =
+    let l = esc.escape_objects in
+    let l' = erase_objects l in
+    if l' == l then esc else { escape_objects = l' } in
+  if objs' == objs && keep' == keep && esc' == esc then lo else (objs', keep', esc')
 
 module Synterp = struct
 

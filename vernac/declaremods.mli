@@ -153,6 +153,10 @@ val close_section : unit -> unit
 
 end
 
+(** Remove source positions from the objects of a library, through
+    the [erase_function] of each object. *)
+val erase_library_objects : library_objects -> library_objects
+
 val start_library : library_name -> unit
 
 val end_library :
