@@ -205,7 +205,7 @@ let deprecated_conversion_at_with =
 
 GRAMMAR EXTEND Gram
   GLOBAL: simple_tactic constr_with_bindings quantified_hypothesis
-  bindings open_constr uconstr
+  bindings open_constr delayed_open_constr uconstr
   intropattern simple_intropattern
   in_clause clause_dft_concl hypident destruction_arg;
 
@@ -214,6 +214,9 @@ GRAMMAR EXTEND Gram
     [ [ id = identref -> { id } ] ]
   ;
   open_constr:
+    [ [ c = constr -> { c } ] ]
+  ;
+  delayed_open_constr:
     [ [ c = constr -> { c } ] ]
   ;
   uconstr:

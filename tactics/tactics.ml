@@ -3162,7 +3162,7 @@ let intros_symmetry =
    --Eduardo (19/8/97)
 *)
 
-type transitivity_arg = Closed of constr | Open of constr option
+type transitivity_arg = Closed of constr | Open of constr delayed_open option
 
 let (forward_setoid_transitivity, setoid_transitivity) = Hook.make ()
 
@@ -3204,7 +3204,10 @@ let transitivity_red allowred t =
         (Tacticals.pf_constr_of_global eq_data.trans >>= fun trans ->
           match t with
           | Open None -> eapply trans
-          | Open (Some t) -> eapply_with_bindings (trans, ImplicitBindings [t])
+          | Open (Some t) ->
+            let sigma, t = Proofview.Goal.(t (env gl) (sigma gl)) in
+            Proofview.Unsafe.tclEVARS sigma <+>
+            eapply_with_bindings (trans, ImplicitBindings [t])
           | Closed t -> apply_with_bindings (trans, ImplicitBindings [t]))
    | None,eq,eq_kind ->
       match t with

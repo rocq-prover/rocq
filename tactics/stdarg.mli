@@ -56,6 +56,9 @@ val wit_uconstr : (constr_expr , glob_constr_and_expr, Ltac_pretype.closed_glob_
 val wit_open_constr :
   (constr_expr, glob_constr_and_expr, constr) genarg_type
 
+val wit_delayed_open_constr :
+  (constr_expr, glob_constr_and_expr, constr Tactypes.delayed_open) genarg_type
+
 val wit_clause_dft_concl :  (lident Locus.clause_expr, lident Locus.clause_expr, Names.Id.t Locus.clause_expr) genarg_type
 
 val wit_open_binders : local_binder_expr list uniform_genarg_type

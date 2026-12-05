@@ -2322,7 +2322,10 @@ let setoid_transitivity c =
            env evm car rel)
         (fun proof -> match c with
         | Open None -> eapply proof
-        | Open Some c -> eapply_with_bindings (proof,ImplicitBindings [ c ])
+        | Open Some c ->
+          let sigma, c = c env evm in
+          Proofview.Unsafe.tclEVARS sigma <+>
+          eapply_with_bindings (proof,ImplicitBindings [ c ])
         | Closed c -> apply_with_bindings (proof,ImplicitBindings [ c ])))
     (transitivity_red true c)
 

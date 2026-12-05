@@ -564,7 +564,7 @@ val setoid_symmetry_in : (Id.t -> unit Proofview.tactic) Hook.t
     Actual occurences contained in [clause] are not used: only the hypotheses names are relevant. *)
 val intros_symmetry : clause -> unit Proofview.tactic
 
-type transitivity_arg = Closed of constr | Open of constr option
+type transitivity_arg = Closed of constr | Open of constr delayed_open option
 
 (** Hook to the [setoid_transitivity] tactic, set at runtime. *)
 val setoid_transitivity : (transitivity_arg -> unit Proofview.tactic) Hook.t
@@ -584,7 +584,7 @@ val transitivity : constr -> unit Proofview.tactic
 (** Variant of [transitivity_red] which does not perform reduction,
     uses [eapply eq_trans],
     and falls back to [setoid_transitivity] in case of failure. *)
-val etransitivity : constr option -> unit Proofview.tactic
+val etransitivity : constr delayed_open option -> unit Proofview.tactic
 
 (** [intros_transitivity t] performs [intros] followed by [transitivity t] or [etransivity t]
     (depending on whether [t] is [Closed] or [Open]). *)

@@ -2173,6 +2173,10 @@ let lifts f = (); fun ist x -> Ftactic.enter begin fun gl ->
   Proofview.tclTHEN (Proofview.Unsafe.tclEVARS sigma) (Ftactic.return v)
 end
 
+let lifts' f = (); fun ist x -> Ftactic.return begin fun env sigma ->
+  f ist env sigma x
+end
+
 let interp_bindings' ist bl = Ftactic.return begin fun env sigma ->
   interp_bindings ist env sigma bl
   end
@@ -2207,6 +2211,7 @@ let () =
   register_interp0 Redexpr.wit_red_expr (lifts interp_red_expr);
   register_interp0 wit_quant_hyp (lift interp_declared_or_quantified_hypothesis);
   register_interp0 wit_open_constr (lifts interp_open_constr);
+  register_interp0 wit_delayed_open_constr (lifts' interp_open_constr);
   register_interp0 wit_bindings interp_bindings';
   register_interp0 wit_constr_with_bindings interp_constr_with_bindings';
   register_interp0 wit_open_constr_with_bindings interp_open_constr_with_bindings';

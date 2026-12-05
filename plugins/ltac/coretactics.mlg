@@ -40,7 +40,7 @@ END
 
 TACTIC EXTEND etransitivity
 | [ "etransitivity" ] -> { Tactics.intros_transitivity (Open None) }
-| [ "etransitivity" open_constr(c) ] -> { Tactics.intros_transitivity (Open (Some c)) }
+| [ "etransitivity" delayed_open_constr(c) ] -> { Tactics.intros_transitivity (Open (Some c)) }
 END
 
 TACTIC EXTEND cut

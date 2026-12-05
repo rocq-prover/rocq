@@ -293,6 +293,7 @@ let () =
   Gensubst.register_subst0 wit_clause_dft_concl (fun _ v -> v);
   Gensubst.register_subst0 wit_uconstr (fun subst c -> subst_glob_constr subst c);
   Gensubst.register_subst0 wit_open_constr (fun subst c -> subst_glob_constr subst c);
+  Gensubst.register_subst0 wit_delayed_open_constr (fun subst c -> subst_glob_constr subst c);
   Gensubst.register_subst0 Redexpr.wit_red_expr subst_glob_red_expr;
   Gensubst.register_subst0 wit_quant_hyp subst_declared_or_quantified_hypothesis;
   Gensubst.register_subst0 wit_bindings subst_bindings;
