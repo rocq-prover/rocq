@@ -50,7 +50,7 @@ module CM = Map.Make(Termops.ConstrData)
 type t = {
   max_uid : int;
   repr : int CM.t;
-  data : Constr.t Int.Map.t;
+  data : Constr.t Lazy.t Int.Map.t;
 }
 
 type uid = int
@@ -61,22 +61,25 @@ let empty = {
   data = Int.Map.empty;
 }
 
-(* This is nonsense, but backwards compatibility mandates it *)
 let add flags env sigma c e =
-  let c = Reductionops.clos_norm_flags flags.reds env sigma c in
-  let c = EConstr.to_constr ~abort_on_undefined_evars:false sigma c in
-  match CM.find_opt c e.repr with
+  let raw = EConstr.to_constr ~abort_on_undefined_evars:false sigma c in
+  match CM.find_opt raw e.repr with
   | Some i -> e, i
   | None ->
     let i = e.max_uid in
+    (* This is nonsense, but backwards compatibility mandates it *)
+    let nf = lazy (
+      let c = Reductionops.clos_norm_flags flags.reds env sigma c in
+      EConstr.to_constr ~abort_on_undefined_evars:false sigma c)
+    in
     let e = {
       max_uid = i + 1;
-      repr = CM.add c i e.repr;
-      data = Int.Map.add i c e.data;
+      repr = CM.add raw i e.repr;
+      data = Int.Map.add i nf e.data;
     } in
     e, i
 
-let find id e = EConstr.of_constr (Int.Map.find id e.data)
+let find id e = EConstr.of_constr (Lazy.force (Int.Map.find id e.data))
 
 let repr id = id
 
@@ -240,7 +243,7 @@ let build_atoms (type a) ~flags state env sigma metagen (side : a side) cciterm 
             build_rec (var::subst) polarity b
       | Atom t->
           let unsigned = fresh_atom ~flags state env sigma subst t in
-            if not (isMeta sigma (repr_atom !state unsigned)) then (* discarding wildcard atoms *)
+            if not (isRel sigma t && destRel sigma t <= List.length subst) then (* discarding wildcard atoms *)
               if polarity then
                 positive:= unsigned :: !positive
               else
