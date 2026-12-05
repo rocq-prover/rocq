@@ -488,6 +488,7 @@ let type_case_scrutinee env (mib, _mip) (u', largs) u pms (pctx, p) c =
   Vars.substl subst p
 
 let type_of_case env (mib, mip as specif) ci u pms (pctx, pnas, p, rp, pt) iv c ct lf lft =
+  let () = check_mind env (fst ci.ci_ind) in
   let ((ind, u'), largs) =
     try find_rectype env ct
     with Not_found -> error_case_not_inductive env (make_judge c ct) in
@@ -526,6 +527,7 @@ let type_of_case env (mib, mip as specif) ci u pms (pctx, pnas, p, rp, pt) iv c 
   rslty
 
 let type_of_projection env p c ct =
+  let () = check_mind env (Projection.mind p) in
   let pr, pty = lookup_projection p env in
   let (ind,u), args =
     try find_rectype env ct

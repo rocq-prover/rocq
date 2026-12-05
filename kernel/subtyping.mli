@@ -16,8 +16,8 @@ val check_subtypes : ('a, Conversion.graph_inconsistency) Conversion.universe_st
 
 (** Check that a declaration whose user and canonical names differ is a valid
     alias of the canonical declaration already present in the environment. *)
-val check_constant_alias : env -> Constant.t -> Declarations.constant_body -> unit
-val check_inductive_alias : env -> MutInd.t -> Declarations.mutual_inductive_body -> unit
+val check_constant_alias : env -> KerName.t -> Declarations.constant_body -> unit
+val check_inductive_alias : env -> KerName.t -> Declarations.mutual_inductive_body -> unit
 
 val check_polymorphic_universes :
   Environ.env ->

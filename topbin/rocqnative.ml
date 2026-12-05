@@ -332,8 +332,7 @@ let compile senv ~in_file =
   (* Replay locally the module being extracted *)
   let env = match modl with
   | NoFunctor struc ->
-    let reso = Mod_declarations.mod_delta (Safe_typing.module_of_library lib.Library.library_data) in
-    Modops.add_structure (MPfile dir) struc reso (Safe_typing.env_of_safe_env senv)
+    Modops.add_structure (MPfile dir) struc (Safe_typing.env_of_safe_env senv)
   | MoreFunctor _ -> assert false
   in
   Library.save_library_to env dir out_vo modl

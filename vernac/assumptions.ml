@@ -84,23 +84,17 @@ and fields_of_mp mp =
   let open Mod_subst in
   let mb = lookup_module_in_impl mp in
   let fields,inner_mp,subs = fields_of_mb empty_subst mp mb [] in
-  let delta_mb = mod_delta mb in
+  let delta_mb = infer_functor_delta mp mb in
   let subs =
-    (* XXX this code makes little sense, adding a delta_mb to subs if the root
-       does not coincide with mp used to be equivalent to a no-op and now fails
-       with an assertion failure. More likely than not, this means that we have
-       no idea about what we are doing. *)
     if ModPath.equal inner_mp mp then subs
-    else if has_root_delta_resolver mp delta_mb then
-      add_mp inner_mp mp (of_body_delta_resolver delta_mb) subs
     else
-      add_mp inner_mp mp (empty_delta_resolver mp) subs
+      add_mp inner_mp mp delta_mb subs
   in
   Modops.subst_structure subs mp fields
 
 and fields_of_mb subs mp mb args = match Mod_declarations.mod_expr mb with
   | Algebraic expr -> fields_of_expression subs mp args (mod_type mb) expr
-  | Struct (_, sign) ->
+  | Struct sign ->
     let sign = Modops.annotate_struct_body sign (mod_type mb) in
     fields_of_signature subs mp args sign
   | Abstract|FullStruct -> fields_of_signature subs mp args (mod_type mb)

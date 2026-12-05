@@ -134,7 +134,7 @@ val type_of_constructors : pinductive -> mind_specif -> types array
     into the same constructor type referring instead to a context made
     from the abstract declaration of the inductive types (e.g. turns
     [nat->nat] into [mkArrowR (Rel 1) (Rel 2)]); takes as arguments the number
-    of inductive types in the block and the name of the block *)
+    of inductive types in the block and the name of the block (only user part is used). *)
 val abstract_constructor_type_relatively_to_inductive_types_context :
   int -> MutInd.t -> types -> types
 

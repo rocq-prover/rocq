@@ -132,10 +132,6 @@ let destr_nofunctor mp = function
   | NoFunctor a -> a
   | MoreFunctor _ -> error_is_a_functor mp
 
-let get_global_delta mb = match mod_global_delta mb with
-| None -> assert false
-| Some delta -> delta
-
 (** {6 Misc operations } *)
 
 let rec annotate_module_expression me mty = match me, mty with
@@ -160,14 +156,15 @@ let subst_structure subst = subst_structure subst_codom subst
 let add_retroknowledge l env =
   List.fold_left Primred.add_retroknowledge env l
 
-let rec add_structure : type a. _ -> _ -> a delta_resolver -> _ -> _ -> _ =
-  fun mp sign resolver linkinfo env ->
+let rec add_structure mp sign linkinfo env =
   let add_field env (l,elem) = match elem with
     | SFBconst cb ->
-      let c = constant_of_delta_kn resolver (KerName.make mp l) in
+      let knu = KerName.make mp l in
+      let c = constant_of_decl knu cb in
       Environ.add_constant_key c cb linkinfo env
     | SFBmind mib ->
-      let mind = mind_of_delta_kn resolver (KerName.make mp l) in
+      let knu = KerName.make mp l in
+      let mind = mind_of_decl knu mib in
       let mib =
         if mib.mind_private != None then
           { mib with mind_private = Some true }
@@ -184,15 +181,14 @@ and add_module mp mb linkinfo env =
   let env = Environ.shallow_add_module mp mb env in
   match mod_type mb with
   | NoFunctor struc ->
-    let delta = get_global_delta mb in
-    add_structure mp struc delta linkinfo env
+    add_structure mp struc linkinfo env
   | MoreFunctor _ -> env
 
 let add_linked_module mp mb linkinfo env =
   add_module mp mb linkinfo env
 
-let add_structure mp sign resolver env =
-  add_structure mp sign resolver no_link_info env
+let add_structure mp sign env =
+  add_structure mp sign no_link_info env
 
 let add_module mp mb env =
   add_module mp mb no_link_info env
@@ -227,14 +223,14 @@ let compile_constant_bytecode env vmtab cb =
 
 (* The environment is threaded exactly as in [add_structure], so that each
    constant is compiled in the environment it is declared in. *)
-let rec compile_structure env vmtab mp res struc =
+let rec compile_structure env vmtab mp struc =
   let fold (env, vmtab, accu) (lab, sfb) = match sfb with
   | SFBconst cb ->
-    let c = constant_of_delta_kn res (KerName.make mp lab) in
+    let c = constant_of_decl (KerName.make mp lab) cb in
     let vmtab, cb = compile_constant_bytecode env vmtab cb in
     Environ.add_constant c cb env, vmtab, (lab, SFBconst cb) :: accu
   | SFBmind mib ->
-    let mind = mind_of_delta_kn res (KerName.make mp lab) in
+    let mind = mind_of_decl (KerName.make mp lab) mib in
     Environ.add_mind mind mib env, vmtab, (lab, sfb) :: accu
   | SFBmodule mb ->
     let mp = MPdot (mp, lab) in
@@ -250,175 +246,121 @@ let rec compile_structure env vmtab mp res struc =
   let (_ : env), vmtab, accu = List.fold_left fold (env, vmtab, []) struc in
   vmtab, List.rev accu
 
-and compile_signature env vmtab mp res = function
+and compile_signature env vmtab mp = function
   | MoreFunctor (arg_id, mtb, body) ->
     let vmtab, mtb = compile_module_bytecode env vmtab (MPbound arg_id) mtb in
     let env = add_module_parameter arg_id mtb env in
-    let vmtab, body = compile_signature env vmtab mp res body in
+    let vmtab, body = compile_signature env vmtab mp body in
     vmtab, MoreFunctor (arg_id, mtb, body)
   | NoFunctor struc ->
-    let vmtab, struc = compile_structure env vmtab mp res struc in
+    let vmtab, struc = compile_structure env vmtab mp struc in
     vmtab, NoFunctor struc
 
 and compile_module_bytecode : 'a. env -> Vmlibrary.t -> ModPath.t ->
   'a generic_module_body -> Vmlibrary.t * 'a generic_module_body =
   fun env vmtab mp mb ->
-  let vmtab, sign = compile_signature env vmtab mp (mod_delta mb) (mod_type mb) in
+  let vmtab, sign = compile_signature env vmtab mp (mod_type mb) in
   vmtab, set_signature sign mb
 
 (** {6 Strengthening a signature for subtyping } *)
 
-let strengthen_const mp_from l cb resolver =
-  let kn = KerName.make mp_from l in
-  let con = constant_of_delta_kn resolver kn in
-  let cb = match cb.const_aliasing with
-    | Some _ -> cb
-    | None -> { cb with const_aliasing = Some (Constant.canonical con) }
-  in
-  match cb.const_body with
-  | Def _ -> cb
-  | _ ->
-    let u = UVars.make_abstract_instance (Declareops.constant_polymorphic_context cb) in
+let strengthen_const mp_from l cb =
+  match cb.const_aliasing with
+  | Some _ -> cb
+  | None ->
+    let kn = KerName.make mp_from l in
+    let con = Constant.make1 kn in
+    let cb = { cb with const_aliasing = Some kn } in
+    match cb.const_body with
+    | Def _ -> cb
+    | _ ->
+      let u = UVars.make_abstract_instance (Declareops.constant_polymorphic_context cb) in
       { cb with
         const_body = Def (mkConstU (con,u));
         const_body_code = Vmbytegen.compile_alias con }
 
-let strengthen_mind mp_from l mib resolver =
+let strengthen_mind mp_from l mib =
   match mib.mind_aliasing with
   | Some _ -> mib
   | None ->
     let kn = KerName.make mp_from l in
-    let mind = mind_of_delta_kn resolver kn in
-    { mib with mind_aliasing = Some (MutInd.canonical mind) }
+    { mib with mind_aliasing = Some kn }
+
+let is_strengthened_module mb =
+  match mod_type_alg mb, mod_expr mb with
+  | None, Algebraic (MENoFunctor (MEident _)) -> true
+  | _ -> false
 
 let rec strengthen_module mp mb = match mod_type mb with
-| NoFunctor struc ->
-  let delta_mb = get_global_delta mb in
-  if mp_is_alias delta_mb mp then mb (* already strengthened *)
-  else
-    let reso, struc' = strengthen_signature mp struc delta_mb in
-    let reso = lift_mp_delta_resolver mp (add_delta_resolver delta_mb reso) in
-    strengthen_module_body ~src:mp (NoFunctor struc') reso mb
 | MoreFunctor _ -> mb
+| NoFunctor struc ->
+  if is_strengthened_module mb then mb
+  else
+    let struc' = strengthen_signature mp struc in
+    strengthen_module_body ~src:mp (NoFunctor struc') mb
 
-and strengthen_signature : type a.
-  ModPath.t -> structure_body -> a delta_resolver ->
-    mod_body delta_resolver * structure_body =
-  fun mp struc reso0 ->
-  let strengthen_field reso item = match item with
+and strengthen_signature mp struc =
+  let strengthen_field item = match item with
   | (l, SFBconst cb) ->
-    reso, (l, SFBconst (strengthen_const mp l cb reso0))
+    (l, SFBconst (strengthen_const mp l cb))
   | (l, SFBmodule mb) ->
     let mp' = MPdot (mp, l) in
     let mb' = strengthen_module mp' mb in
-    let reso = match mod_global_delta mb with
-    | None ->
-      (* See {!strengthen_and_subst_module} *)
-      lift_mp_delta_resolver mp' reso
-    | Some delta ->
-      add_delta_resolver delta reso
-    in
-    reso, (l, SFBmodule mb')
+    (l, SFBmodule mb')
   | (_, (SFBmind _ | SFBrules _ | SFBmodtype _)) ->
-    reso, item
+    item
   in
-  List.fold_left_map strengthen_field (empty_delta_resolver mp) struc
+  List.map strengthen_field struc
 
 let strengthen mtb mp = match mod_type mtb with
-| NoFunctor struc ->
-  let delta_mtb = get_global_delta mtb in
-  (* Has mtb already been strengthened ? *)
-  if mp_is_alias delta_mtb mp then mtb
-  else
-    let reso', struc' = strengthen_signature mp struc delta_mtb in
-    let reso' = add_delta_resolver delta_mtb (of_body_delta_resolver (lift_mp_delta_resolver mp reso')) in
-    strengthen_module_type struc' reso' mtb
 | MoreFunctor _ -> mtb
-
-(** Aliasing of a module depending on the nature of the target.
-
-    [Module M := P] makes [M] another name for [P], so the resolver records the
-    full equivalence [M ↦ P].
-
-    [Include P] within a module [M] must never record an equivalence keyed on
-    [M]. [M] is not [P], it receives the fields of [P] but may be extended with
-    further fields later on which should not be aliased with [M] at the risk
-    of inconsistency. We must further refine the situation in two cases.
-    If [P] is a ground module, paths [P.l] are valid and aliasing can refer to
-    them. If [P] is a functor application, it is a transient object which does
-    not exist in the environment. Aliasing cannot refer to the source fields,
-    i.e. we adopt a generative semantics. *)
-type aliasing =
-| AliasDef (** Case [Module M := P] *)
-| AliasIncl of bool (** Case [Include P], the boolean is true when [P] ground *)
+| NoFunctor struc ->
+    let struc' = strengthen_signature mp struc in
+    strengthen_module_type struc' mtb
 
 (** {6 Strengthening a module for [Module M := M'] or [Include M] } *)
 
 let rec strengthen_and_subst_module mb subst mp_from mp_to =
   match mod_type mb with
   | NoFunctor struc ->
-    let delta_mb = get_global_delta mb in
-    let mb_is_an_alias = mp_is_alias delta_mb mp_from in
+    let mb_is_an_alias = is_strengthened_module mb in
     if mb_is_an_alias then
       subst_module subst_dom_codom subst mp_from mb
     else
-      let reso',struc' =
+      let struc' =
         strengthen_and_subst_struct struc subst
-          mp_from mp_to false AliasDef delta_mb
+          mp_from mp_to false
       in
-      (* Don't forget to add the original resolver up to substitution *)
-      let reso' = add_delta_resolver (subst_dom_delta_resolver mp_from mp_to delta_mb) (add_mp_delta_resolver mp_to mp_from reso') in
-      strengthen_module_body ~src:mp_from (NoFunctor struc') reso' mb
+      strengthen_module_body ~src:mp_from (NoFunctor struc') mb
   | MoreFunctor _ ->
     let subst = add_mp mp_from mp_to (empty_delta_resolver mp_to) subst in
     subst_module subst_dom_codom subst mp_from mb
 
-and strengthen_and_subst_struct struc subst mp_from mp_to alias incl reso =
+(* XXX rm alias arg? *)
+and strengthen_and_subst_struct struc subst mp_from mp_to alias =
   (* Relate the field [l] of the copy to the field of the source. *)
-  let include_field accu l = match incl with
-  | AliasDef ->
-    (* Already a consequence of the alias [mp_from ↦ mp_to] *)
-    accu
-  | AliasIncl ground ->
-    (* Add per-field aliases as the parent module doesn't have the global one *)
-    let kn_from = KerName.make mp_from l in
-    let kn_to = KerName.make mp_to l in
-    let kn_canonical = kn_of_delta reso kn_from in
-    if ground then
-      (* Pick the canonical name of the actual object [kn_from]. *)
-      if KerName.equal kn_to kn_canonical then
-        (* This only happens for Include Self and will fail later with a duplicate label error. *)
-        accu
-      else add_kn_delta_resolver kn_to kn_canonical accu
-    else
-      (* [kn_from] is a transient name that only exists locally *)
-      let kn_canonical = subst_kn subst kn_canonical in
-      (* TODO: we should have a more robust check *)
-      if KerName.equal kn_to kn_canonical then accu
-      else add_kn_delta_resolver kn_to kn_canonical accu
-  in
-  let strengthen_and_subst_field reso' item = match item with
+  let strengthen_and_subst_field item = match item with
     | (l,SFBconst cb) ->
         let cb' = subst_const_body subst cb in
         let cb' =
           if alias then (* optimization *) cb'
-          else strengthen_const mp_from l cb' reso
+          else strengthen_const mp_from l cb'
         in
         let item' = if cb' == cb then item else (l, SFBconst cb') in
-        include_field reso' l, item'
+        item'
     | (l,SFBmind mib) ->
         let mib' = subst_mind_body subst mib in
         let mib' = if alias then (* optimization *) mib'
-          else strengthen_mind mp_from l mib' reso
+          else strengthen_mind mp_from l mib'
         in
         let item' = if mib' == mib then item else (l, SFBmind mib') in
         (* Same as constant *)
-        include_field reso' l, item'
+        item'
     | (l, SFBrules rrb) ->
         let rrb' = subst_rewrite_rules subst rrb in
         let item' = if rrb' == rrb then item else (l, SFBrules rrb') in
         (* Same as constant *)
-        include_field reso' l, item'
+        item'
     | (l,SFBmodule mb) ->
         let mp_from' = MPdot (mp_from,l) in
         let mp_to' = MPdot (mp_to,l) in
@@ -432,21 +374,16 @@ and strengthen_and_subst_struct struc subst mp_from mp_to alias incl reso =
            on names, hence we add the fact that the functor can only
            be equivalent to itself. If we adopt an applicative
            semantic for functor this should be changed.*)
-        begin match mod_global_delta mb' with
-        | None -> (* functor case *)
-          lift_mp_delta_resolver mp_to' reso', item'
-        | Some delta ->
-          add_delta_resolver delta reso', item'
-        end
+        item'
     | (l,SFBmodtype mty) ->
         let mp_from' = MPdot (mp_from,l) in
         let mp_to' = MPdot(mp_to,l) in
         let subst' = add_mp mp_from' mp_to' (empty_delta_resolver mp_to') subst in
         let mty' = subst_modtype subst_dom_codom subst' mp_from' mty in
         let item' = if mty' == mty then item else (l, SFBmodtype mty') in
-        lift_mp_delta_resolver mp_to' reso', item'
+        item'
   in
-  List.Smart.fold_left_map strengthen_and_subst_field (empty_delta_resolver mp_to) struc
+  List.Smart.map strengthen_and_subst_field struc
 
 (** [include_applied_structure mp_from struc reso mp] includes into [mp] the
     result of a functor application. Nothing is strengthened, as there is no module
@@ -457,10 +394,10 @@ let include_applied_structure mp_from struc reso mp =
     map_mp mp_from mp
       (of_body_delta_resolver (subst_dom_codom_delta_resolver subst reso))
   in
-  let reso', struc' =
-    strengthen_and_subst_struct struc subst mp_from mp true (AliasIncl false) reso
+  let struc' =
+    strengthen_and_subst_struct struc subst mp_from mp true
   in
-  struc', reso'
+  struc'
 
 (** Let P be a module path when we write:
      "Module M:=P." or "Module M. Include P. End M."
@@ -480,8 +417,8 @@ let include_applied_structure mp_from struc reso mp =
 
 let strengthen_and_subst_module_body mp_from mb mp include_b = match mod_type mb with
   | NoFunctor struc ->
-    let delta_mb = get_global_delta mb in
-    let mb_is_an_alias = mp_is_alias delta_mb mp_from in
+    let mb_is_an_alias = is_strengthened_module mb in
+    let delta_mb = infer_struct_delta mp_from struc in
     (* if mb.mod_mp is an alias then the strengthening is useless
        (i.e. it is already done)*)
     let mp_alias = mp_of_delta delta_mb mp_from in
@@ -493,17 +430,21 @@ let strengthen_and_subst_module_body mp_from mb mp include_b = match mod_type mb
       else add_mp_delta_resolver mp mp_alias dom
     in
     let subst = map_mp mp_from mp (of_body_delta_resolver new_resolver) in
-    let reso',struc' =
+    let struc' =
       strengthen_and_subst_struct struc subst
-        mp_from mp mb_is_an_alias (if include_b then AliasIncl true else AliasDef) delta_mb
+        mp_from mp mb_is_an_alias
     in
-    let reso' = if include_b then reso' else add_delta_resolver new_resolver reso' in
-    strengthen_module_body ~src:mp_from (NoFunctor struc') reso' mb
+    strengthen_module_body ~src:mp_from (NoFunctor struc') mb
   | MoreFunctor _ ->
     (* Functor inclusion is handled by [Mod_typing]. *)
     let () = assert (not include_b) in
     let subst = map_mp mp_from mp (empty_delta_resolver mp) in
     Mod_declarations.subst_module subst_dom_codom subst mp_from mb
+
+(* [mp_from] is the ambient modpath of [sign] *)
+let subst_modtype_signature mp_from mp_to sign =
+  let subst = map_mp mp_from mp_to (empty_delta_resolver mp_to) in
+  Mod_declarations.subst_signature subst_dom_codom subst mp_from sign
 
 (* [mp_from] is the ambient modpath of [sign] *)
 let subst_modtype_signature_and_resolver mp_from mp_to sign reso =
@@ -556,18 +497,14 @@ let inline_delta_resolver env inl mp mtb delta =
   let rec make_inline delta = function
     | [] -> delta
     | kn :: r ->
-      let con = constant_of_delta_kn delta kn in
-      if not (Environ.mem_constant con env) then
-        error_no_such_label_sub (Constant.label con)
-          (ModPath.to_string (Constant.modpath con))
-      else
-        let constant = lookup_constant con env in
-        let l = make_inline delta r in
-        match constant.const_body with
-        | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> l
-        | Def constr ->
-          let ctx = Declareops.constant_polymorphic_context constant in
-          let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
-          add_inline_body_delta_resolver kn constr l
+      let con = Environ.constant_of_kn env kn in
+      let constant = lookup_constant con env in
+      let l = make_inline delta r in
+      match constant.const_body with
+      | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> l
+      | Def constr ->
+        let ctx = Declareops.constant_polymorphic_context constant in
+        let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
+        add_inline_body_delta_resolver kn constr l
   in
   make_inline (forget_inline_delta_resolver delta) constants

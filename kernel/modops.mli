@@ -38,8 +38,7 @@ val subst_structure : substitution -> ModPath.t -> structure_body -> structure_b
 
 (** {6 Adding to an environment } *)
 
-val add_structure :
-  ModPath.t -> structure_body -> 'a delta_resolver -> env -> env
+val add_structure : ModPath.t -> structure_body -> env -> env
 
 (** adds a module and its components, but not the constraints *)
 val add_module : ModPath.t -> module_body -> env -> env
@@ -58,7 +57,7 @@ val add_module_parameter : MBId.t -> module_type_body -> env -> env
     exactly as [add_structure] does. Used by the checker, which does not trust
     the VM bytecode serialized in a [.vo] file. *)
 val compile_signature :
-  env -> Vmlibrary.t -> ModPath.t -> 'a delta_resolver -> module_signature ->
+  env -> Vmlibrary.t -> ModPath.t -> module_signature ->
   Vmlibrary.t * module_signature
 
 (** Same, for a whole module (type) body. *)
@@ -80,10 +79,13 @@ val strengthen_and_subst_module_body : ModPath.t -> module_body -> ModPath.t -> 
     equivalence is recorded for [mp] itself. *)
 val include_applied_structure :
   ModPath.t -> structure_body -> mod_body delta_resolver ->
-  ModPath.t -> structure_body * mod_body delta_resolver
+  ModPath.t -> structure_body
 
 val subst_modtype_signature_and_resolver : ModPath.t -> ModPath.t ->
   module_signature -> 'a delta_resolver -> module_signature * 'a delta_resolver
+
+val subst_modtype_signature : ModPath.t -> ModPath.t ->
+  module_signature -> module_signature
 
 (** {6 Building map of constants to inline } *)
 

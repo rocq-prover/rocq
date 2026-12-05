@@ -2308,17 +2308,18 @@ let vernac_print_debug_delta qid =
   let delta = match qid with
   | None ->
     let senv = Global.safe_env () in
-    Safe_typing.delta_of_senv senv
+    Mod_declarations.infer_struct_delta (Safe_typing.current_modpath senv)
+      (Safe_typing.structure_body_of_safe_env senv)
   | Some qid ->
     match Nametab.locate_modtype qid with
     | mp ->
       let mb = Global.lookup_modtype mp in
-      Mod_declarations.mod_delta mb
+      Mod_declarations.infer_functor_delta mp mb
     | exception Not_found ->
       match Nametab.locate_module qid with
       | mp ->
         let mb = Global.lookup_module mp in
-        Mod_subst.of_body_delta_resolver (Mod_declarations.mod_delta mb)
+        Mod_declarations.infer_functor_delta mp mb
       | exception Not_found ->
         CErrors.user_err Pp.(str "Unknown module or module type " ++ pr_qualid qid)
   in
