@@ -71,6 +71,7 @@ let val_rewstrategy = Val.create "rewstrategy"
 let val_modpath = Val.create "modpath"
 let val_module_field = Val.create "module_field"
 let val_scheme_kind : string Val.tag = Val.create "scheme_kind"
+let val_assumption_data : Printer.context_object Val.tag = Val.create "assumption_data"
 
 let extract_val (type a) (type b) (tag : a Val.tag) (tag' : b Val.tag) (v : b) : a =
 match Val.eq tag tag' with
@@ -538,3 +539,7 @@ let err_division_by_zero =
 
 let err_invalid_arg msg =
   LtacError (rocq_core "Invalid_argument", [|of_option of_pp (Some msg)|])
+
+let of_assumption_data c = of_ext val_assumption_data c
+let to_assumption_data c = to_ext val_assumption_data c
+let assumption_data = repr_ext val_assumption_data
