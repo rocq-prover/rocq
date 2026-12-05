@@ -138,7 +138,8 @@ let evd_convertible env evd x y =
 
     - Preconditions: the well-typedness of the term fields, i.e. that they
       have some type in Γ (in Γ, _ : car for [body] in [PrfCongr]), and that
-      [dom] is a type of the relevance of [name] in [PrfLam], as well as the
+      [dom] is a type of the relevance of [name] in [PrfLam] and [PrfLet],
+      that [value] has type [dom] in [PrfLet], as well as the
       conversion rfrom ≡ rto in [PrfRefl]. They are assumed by [eval_proof]
       and must be established where the proof is built.
     - Checked judgements: that the term fields have the stated types, and
@@ -283,6 +284,17 @@ type proof =
     ─────────────────────────────────────────
     ⟦p⟧ = fun name : dom => ⟦prf⟧
     T   = forall name : dom, R b b' *)
+| PrfLet of { name : Name.t binder_annot; value : econstr; dom : econstr; prf : proof }
+(** Local definition, where the relevance of [name] is the one of s. The
+    type T is the relation R, under the same local definition, relating
+    [let name := value : dom in b] and [let name := value : dom in b'].
+
+    Γ ⊢ dom : s
+    Γ ⊢ value : dom
+    Γ, name := value : dom ⊢ ⟦prf⟧ : R b b'
+    ─────────────────────────────────────────
+    ⟦p⟧ = let name := value : dom in ⟦prf⟧
+    T   = let name := value : dom in R b b' *)
 | PrfTrans of { car : etypes; rel : econstr; lft : econstr; mid : econstr; rgt : econstr; fst : proof; snd : proof }
 (** Transitivity, with [?t : Transitive car rel].
 
@@ -951,6 +963,12 @@ let rec eval_proof env ext evars sort prf = match prf with
   let evars, prf = eval_proof nenv next evars sort prf in
   let prf = mkLambda (name, dom, prf) in
   evars, prf
+| PrfLet { name; value; dom; prf } ->
+  let decl = Context.Rel.Declaration.LocalDef (name, value, dom) in
+  let nenv = EConstr.push_rel decl env in
+  let next = Evarutil.push_rel_decl_to_named_context env (goalevars evars) decl ext in
+  let evars, prf = eval_proof nenv next evars sort prf in
+  evars, mkLetIn (name, value, dom, prf)
 | PrfProperProxy { car; rel; trm } ->
   let proxy =
     if sort then PropGlobal.proper_proxy_type
@@ -1291,9 +1309,79 @@ let dependent_arguments env sigma m args =
   let () = aux (Retyping.get_type_of env sigma m) 0 in
   deps
 
+let subterm_letin { state; env; ext_ctx; unfresh; cstr = (prop, cstr); evars } s n v t b =
+  let open Context.Rel.Declaration in
+  (* First try to rewrite in the value, using Leibniz equality *)
+  let evars', eqty = app_poly_sort prop env evars rocq_eq [| t |] in
+  let state, v' =
+    s.strategy { state ; env ; ext_ctx ; unfresh ;
+                 term1 = v ; ty1 = t ;
+                 cstr = (prop, Some eqty) ; evars = evars' }
+  in
+  let res =
+    match v' with
+    | Success r ->
+      let sigma = goalevars r.rew_evars in
+      (* The body abstracted over the value must be well-typed, and its type must
+         not depend on the bound variable. *)
+      let env' = EConstr.push_rel (LocalAssum (n, t)) env in
+      begin match Typing.type_of env' sigma b with
+      | exception e when CErrors.noncritical e -> Fail
+      | sigma, bty ->
+        if not (noccurn sigma 1 bty) then Fail
+        else
+          let bty = lift (-1) bty in
+          let r = { r with rew_evars = (sigma, cstrevars r.rew_evars) } in
+          let vfrom = r.rew_from and vto = r.rew_to in
+          let r = make_leibniz_proof env b bty r in
+          (* Keep the local definition in the rewritten term *)
+          let r = { r with rew_from = mkLetIn (n, vfrom, t, b) ; rew_to = mkLetIn (n, vto, t, b) } in
+          match r.rew_prf with
+          | RewPrf (rel, prf) -> Success (apply_constraint env r.rew_car rel prf (prop, cstr) r)
+          | RewCast _ -> Success r
+      end
+    | Fail | Identity -> v'
+  in
+  match res with
+  | Success _ -> state, res
+  | Fail | Identity ->
+    (* Otherwise rewrite in the body *)
+    let unfresh, n' =
+      let id = match n.binder_name with
+        | Anonymous -> Namegen.default_dependent_ident
+        | Name id -> id
+      in
+      let id = Tactics.fresh_id_in_env unfresh id env in
+      Id.Set.add id unfresh, { n with binder_name = Name id }
+    in
+    let decl = LocalDef (n', v, t) in
+    let env' = EConstr.push_rel decl env in
+    let ext_ctx = Evarutil.push_rel_decl_to_named_context env (goalevars evars) decl ext_ctx in
+    let bty = Retyping.get_type_of env' (goalevars evars) b in
+    let state, b' =
+      s.strategy { state ; env = env' ; ext_ctx ; unfresh ;
+                   term1 = b ; ty1 = bty ;
+                   cstr = (prop, Option.map (lift 1) cstr) ; evars }
+    in
+    let res =
+      match b' with
+      | Success r ->
+        let sigma = goalevars r.rew_evars in
+        let mklet c = if noccurn sigma 1 c then lift (-1) c else mkLetIn (n, v, t, c) in
+        let rew_prf = match r.rew_prf with
+          | RewPrf (rel, prf) -> RewPrf (mklet rel, PrfLet { name = n'; value = v; dom = t; prf })
+          | RewCast _ as prf -> prf
+        in
+        Success { r with rew_car = mklet r.rew_car ; rew_prf ;
+                         rew_from = mkLetIn (n, v, t, r.rew_from) ;
+                         rew_to = mkLetIn (n, v, t, r.rew_to) }
+      | Fail | Identity -> res
+    in
+    state, res
+
 let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
-  let aux { state ; env ; ext_ctx ; unfresh ;
-                term1 = t ; ty1 = ty ; cstr = (prop, cstr) ; evars } =
+  let aux ({ state ; env ; ext_ctx ; unfresh ;
+                term1 = t ; ty1 = ty ; cstr = (prop, cstr) ; evars } as info) =
     let cstr' = Option.map (fun c -> (ty, Some c)) cstr in
       match EConstr.kind (goalevars evars) t with
       | App (m, args) ->
@@ -1510,6 +1598,9 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                 rew_to = mkLambda (n, t, r.rew_to) }
           | Fail | Identity -> b'
         in state, res
+
+      | LetIn (n, v, t, b) ->
+        subterm_letin info s n v t b
 
       | Case (ci, u, pms, p, iv, c, brs) ->
         let ((nas, pbody), _) = p in
