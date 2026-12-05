@@ -200,13 +200,13 @@ end
 
 let map_union = Union.map
 
-let open_utf8_file_in fname =
+let open_utf8_file_in ?(binary=true) fname =
   let is_bom s =
     Int.equal (Char.code (Bytes.get s 0)) 0xEF &&
     Int.equal (Char.code (Bytes.get s 1)) 0xBB &&
     Int.equal (Char.code (Bytes.get s 2)) 0xBF
   in
-  let in_chan = open_in fname in
+  let in_chan = if binary then open_in_bin fname else open_in fname in
   let s = Bytes.make 3 ' ' in
   if input in_chan s 0 3 < 3 || not (is_bom s) then seek_in in_chan 0;
   in_chan
