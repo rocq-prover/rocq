@@ -17,6 +17,7 @@ open Tacexpr
 open Tactypes
 
 val open_constr : constr_expr Entry.t
+val delayed_open_constr : constr_expr Entry.t
 val constr_with_bindings : constr_expr with_bindings Entry.t
 val bindings : constr_expr bindings Entry.t
 val hypident : (Names.lident * Locus.hyp_location_flag) Entry.t

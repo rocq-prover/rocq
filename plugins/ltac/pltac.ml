@@ -16,6 +16,8 @@ let simple_tactic = Entry.make "simple_tactic"
 (* Typically for tactic user extensions *)
 let open_constr =
   Entry.make "open_constr"
+let delayed_open_constr =
+  Entry.make "delayed_open_constr"
 let constr_with_bindings =
   Entry.make "constr_with_bindings"
 let bindings =
@@ -61,6 +63,7 @@ let () =
   register_grammar wit_quant_hyp (quantified_hypothesis);
   register_grammar wit_uconstr (uconstr);
   register_grammar wit_open_constr (open_constr);
+  register_grammar wit_delayed_open_constr (delayed_open_constr);
   register_grammar wit_constr_with_bindings (constr_with_bindings);
   register_grammar wit_bindings (bindings);
   register_grammar wit_tactic (tactic);

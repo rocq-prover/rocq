@@ -1361,6 +1361,12 @@ let () =
     (make_constr_printer Printer.pr_econstr_n_env)
   ;
   Genprint.register_print0
+    wit_delayed_open_constr
+    (lift_env pr_constr_expr)
+    (lift_env (fun env sigma (c, _) -> pr_glob_constr_pptac env sigma c))
+    (make_constr_printer (fun env sigma n c -> let sigma, c = c env sigma in Printer.pr_econstr_n_env env sigma n c))
+  ;
+  Genprint.register_print0
     Redexpr.wit_red_expr
     (lift_env (fun env sigma -> pr_red_expr env sigma (pr_constr_expr, pr_lconstr_expr, pr_or_by_notation pr_qualid, pr_constr_pattern_expr,pr_or_var int, pr_raw_user_red_expr)))
     (lift_env (fun env sigma -> pr_red_expr env sigma

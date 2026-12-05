@@ -603,11 +603,15 @@ let () =
 
 let () =
   define "tac_transitivity" (constr @-> tac unit)
-    (fun c -> Tactics.intros_transitivity (Some c))
+    (fun c -> Tactics.intros_transitivity (Closed c))
 
 let () =
   define "tac_etransitivity" (unit @-> tac unit)
-    (fun _ -> Tactics.intros_transitivity None)
+    (fun () -> Tactics.intros_transitivity (Open None))
+
+let () =
+  define "tac_etransitivity_full" (option constr @-> tac unit)
+    (fun o -> Tactics.intros_transitivity (Open (Option.map (fun c -> (); fun _ sigma -> sigma, c) o)))
 
 let () =
   define "tac_cut" (constr @-> tac unit) Tactics.cut
