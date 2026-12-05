@@ -481,7 +481,7 @@ format_vosize() {
 
 prof_json_timings() {
   find "$1" -name '*.vo.prof.json' | while read -r prof; do
-    awk -v vo="${prof%.prof.json}" '/"name": "process"/ { t = $0; sub(/.*"ts": /, "", t); sub(/,.*/, "", t); if (/"ph": "B"/) b = t; else if (/"ph": "E"/) e = t } END { if (b != "" && e != "") printf "%s (real: %.2f)\n", vo, (e - b) / 1e6 }' "$prof"
+    jq -r --arg vo "${prof%.prof.json}" '[.traceEvents[] | select(.name == "process") | {(.ph): .ts}] | add | ((.E - .B) / 1e4 | round) as $cs | "\($vo) (real: \($cs / 100 | floor).\($cs % 100 | tostring | if length < 2 then "0" + . else . end))"' "$prof" || true
   done
 }
 
