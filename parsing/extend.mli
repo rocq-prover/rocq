@@ -13,7 +13,7 @@ open Globnames
 (** Entry keys for constr notations *)
 
 type production_position =
-  | BorderProd of Constrexpr.side * Gramlib.Gramext.g_assoc option
+  | BorderProd of Constrexpr.side * Notationextern.g_assoc option
   | InternalProd
 
 type production_level =

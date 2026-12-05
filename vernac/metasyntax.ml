@@ -396,7 +396,6 @@ let side = function
 let precedence_of_position_and_level from_level = function
   | NumLevel n, BorderProd (b,Some a) ->
     let prec =
-     let open Gramlib.Gramext in
      match a, b with
      | RightA, Left -> LevelLt n
      | RightA, Right -> LevelLe n
@@ -880,7 +879,7 @@ let border = function
   | (_,(ETConstr(_,_,(_,BorderProd (_,a))))) :: _ -> a
   | _ -> None
 
-let recompute_assoc typs = let open Gramlib.Gramext in
+let recompute_assoc typs =
   match border typs, border (List.rev typs) with
     | Some LeftA, Some RightA -> assert false
     | Some LeftA, _ -> Some LeftA
@@ -1010,8 +1009,8 @@ let warn_incompatible_assoc_same_level =
   CWarnings.create ~name:"notation-incompatible-associativities"
     ~category:CWarnings.CoreCategories.parsing
     Pp.(fun (lev, a, a') ->
-        str "Incompatible" ++ spc () ++ Gramlib.Gramext.pr_assoc a' ++ spc ()
-        ++ str "with previous" ++ spc () ++ Gramlib.Gramext.pr_assoc a ++ spc ()
+        str "Incompatible" ++ spc () ++ pr_assoc a' ++ spc ()
+        ++ str "with previous" ++ spc () ++ pr_assoc a ++ spc ()
         ++ pr_notation_entry_level lev ++ str ".")
 
 let warn_prefix_incompatible_level =
@@ -1140,7 +1139,7 @@ let inSyntaxExtension : syntax_extension_obj -> obj =
 module NotationMods = struct
 
 type notation_modifier = {
-  assoc         : Gramlib.Gramext.g_assoc option;
+  assoc         : g_assoc option;
   level         : int option;
   etyps         : (Id.t * CustomName.t simple_constr_prod_entry_key) list;
 }
@@ -1607,7 +1606,6 @@ let warn_ignored_no_assoc =
                  keep the current behavior and silence the warning.")
 
 let find_assoc entry level symbols assoc =
-  let open Gramlib.Gramext in
   let assoc = match assoc with None -> Some NonA | Some _ -> assoc in
   if assoc <> Some NonA then assoc, assoc else
     let oldassoc =

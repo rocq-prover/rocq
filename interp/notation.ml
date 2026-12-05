@@ -289,7 +289,6 @@ let declare_notation_level ntn level =
 
 let default_level_assoc_map =
   let ne n = { notation_entry = InConstrEntry; notation_level = n } in
-  let open Gramlib.Gramext in
   LevelMap.of_list
     [ ne 200, RightA;
       ne 100, RightA;

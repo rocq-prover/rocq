@@ -690,8 +690,8 @@ let fresh_level st entry lev =
     if Option.equal Int.equal last_before (Some lev) then st, None
     else
       let pos = match last_before with
-        | None -> Gramlib.Gramext.First
-        | Some lev' -> Gramlib.Gramext.After (level_name lev')
+        | None -> Gramlib.Grammar.First
+        | Some lev' -> Gramlib.Grammar.After (level_name lev')
       in
       let entry_levels = Int.Set.add lev entry_levels in
       let all_levels = Tac2Custom.Map.add entry entry_levels all_levels in

@@ -1458,9 +1458,9 @@ GRAMMAR EXTEND Gram
       | "in"; IDENT "custom"; x = qualid -> { SetCustomEntry (x,None) }
       | "in"; IDENT "custom"; x = qualid; "at"; IDENT "level"; n = natural ->
          { SetCustomEntry (x,Some n) }
-      | IDENT "left"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.LeftA }
-      | IDENT "right"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.RightA }
-      | IDENT "no"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.NonA }
+      | IDENT "left"; IDENT "associativity" -> { SetAssoc Notationextern.LeftA }
+      | IDENT "right"; IDENT "associativity" -> { SetAssoc Notationextern.RightA }
+      | IDENT "no"; IDENT "associativity" -> { SetAssoc Notationextern.NonA }
       | IDENT "only"; IDENT "printing" -> { SetOnlyPrinting }
       | IDENT "only"; IDENT "parsing" -> { SetOnlyParsing }
       | IDENT "format"; s = lstring -> { SetFormat (TextFormat s) }

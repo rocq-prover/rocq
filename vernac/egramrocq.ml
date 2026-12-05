@@ -159,7 +159,7 @@ let find_position accu custom forpat level =
      NextLevel = NEXT
      NumLevel n = constr LEVEL n *)
 let adjust_level custom {notation_entry = custom'; notation_level = fromlev} p =
-  let open Gramlib.Gramext in match p with
+  let open Extend in match p with
 (* If a level in a different grammar, no other choice than denoting it by absolute level *)
   | (NumLevel n,_) when not (notation_entry_eq custom custom') -> NumLevel n
 (* If a default level in a different grammar, the entry name is ok *)
@@ -464,8 +464,8 @@ let prepare_empty_levels forpat (where,(pos,name)) =
   let empty = match pos with
   | ReuseFirst -> Procq.Reuse (None, [])
   | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [])
-  | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [(name, [])])
-  | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [(name, [])])
+  | NewFirst -> Procq.Fresh (Gramlib.Grammar.First, [(name, [])])
+  | NewAfter n -> Procq.Fresh (Gramlib.Grammar.After (constr_level n), [(name, [])])
   in
   ExtendRule (target_entry where forpat, empty)
 
@@ -524,8 +524,8 @@ let extend_constr (type r) state (forpat:r target) ng =
       in
       let rule = name, [r] in
       match pos with
-      | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [rule])
-      | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [rule])
+      | NewFirst -> Procq.Fresh (Gramlib.Grammar.First, [rule])
+      | NewAfter n -> Procq.Fresh (Gramlib.Grammar.After (constr_level n), [rule])
       | ReuseFirst -> Procq.Reuse (None, [r])
       | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [r])
     in

@@ -184,10 +184,10 @@ let print_local fmt ext =
     fprintf fmt "in@ "
 
 let print_position fmt pos = match pos with
-| First -> fprintf fmt "Gramlib.Gramext.First"
-| Last -> fprintf fmt "Gramlib.Gramext.Last"
-| Before s -> fprintf fmt "Gramlib.Gramext.Before@ \"%s\"" s
-| After s -> fprintf fmt "Gramlib.Gramext.After@ \"%s\"" s
+| First -> fprintf fmt "Gramlib.Grammar.First"
+| Last -> fprintf fmt "Gramlib.Grammar.Last"
+| Before s -> fprintf fmt "Gramlib.Grammar.Before@ \"%s\"" s
+| After s -> fprintf fmt "Gramlib.Grammar.After@ \"%s\"" s
 
 let is_token s = match string_split s with
 | [s] -> is_uident s

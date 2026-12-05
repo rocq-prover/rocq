@@ -293,8 +293,8 @@ val declare_notation_level : notation -> level -> unit
 val level_of_notation : notation -> level
   (** raise [Not_found] if not declared *)
 
-val declare_level_assoc : notation_entry_level -> Gramlib.Gramext.g_assoc -> unit
-val assoc_of_level : notation_entry_level -> Gramlib.Gramext.g_assoc
+val declare_level_assoc : notation_entry_level -> g_assoc -> unit
+val assoc_of_level : notation_entry_level -> g_assoc
   (** raise [Not_found] if not declared *)
 
 (** Rem: printing rules for primitive token are canonical *)

@@ -990,7 +990,7 @@ let argument_extend (type a b c) ~plugin ~name ~ignore_kw (arg : (a, b, c) tacti
     let e = Procq.create_generic_entry2 name (Genarg.rawwit wit) in
     let plugin_uid = (plugin, "argextend:"^name) in
     let () = Egramml.grammar_extend ~plugin_uid ~ignore_kw
-        e (Procq.Fresh (Gramlib.Gramext.First, [None, rules])) in
+        e (Procq.Fresh (Gramlib.Grammar.First, [None, rules])) in
     e
   in
   let (rpr, gpr, tpr) = arg.arg_printer in

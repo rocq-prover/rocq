@@ -528,7 +528,7 @@ let pr_ne_params_list pr_c l =
 
 let pr_thm_token k = keyword (string_of_theorem_kind k)
 
-let pr_syntax_modifier = let open Gramlib.Gramext in CAst.with_val (function
+let pr_syntax_modifier = let open Extend in CAst.with_val (function
     | SetItemLevel (l,bko,n) ->
       prlist_with_sep sep_v2 str l ++ spc () ++ pr_at_level n ++
       pr_opt pr_constr_as_binder_kind bko

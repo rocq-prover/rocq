@@ -25,6 +25,12 @@ exception ParseError of string
 type norec
 type mayrec
 
+type position =
+| First
+| Last
+| Before of string
+| After of string
+
 module type S = sig
   type keyword_state
   type te
@@ -125,7 +131,7 @@ module type S = sig
   type 'a extend_statement =
   | Reuse of string option * 'a Production.t list
     (** Extend an existing level by its optional given name. If None, picks the topmost level. *)
-  | Fresh of Gramext.position * 'a single_extend_statement list
+  | Fresh of position * 'a single_extend_statement list
     (** Create a level at the given position. *)
 
   val generalize_symbol : ('a, 'tr, 'c) Symbol.t -> ('b, norec, 'c) Symbol.t option

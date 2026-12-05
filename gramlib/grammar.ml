@@ -2,7 +2,6 @@
 (* grammar.ml,v *)
 (* Copyright (c) INRIA 2007-2017 *)
 
-open Gramext
 open Format
 open Util
 
@@ -14,6 +13,12 @@ exception ParseError of string
 
 type norec = private [ `norec ]
 type mayrec = private [ `mayrec ]
+
+type position =
+| First
+| Last
+| Before of string
+| After of string
 
 module type S = sig
   type keyword_state
@@ -119,7 +124,7 @@ module type S = sig
 
   type 'a extend_statement =
   | Reuse of string option * 'a Production.t list
-  | Fresh of Gramext.position * 'a single_extend_statement list
+  | Fresh of position * 'a single_extend_statement list
 
   val generalize_symbol : ('a, 'tr, 'c) Symbol.t -> ('b, norec, 'c) Symbol.t option
 
@@ -247,8 +252,6 @@ type 'a ty_desc =
 | Dlevels of 'a ty_level list
 | Dparser of (L.keyword_state -> 'a parser_t)
 
-type position = LStream.position
-
 (** The closures are built by partially applying the parsing functions
     to [edesc] but without depending on the state (so when we update
     an entry we don't need to update closures in unrelated entries).
@@ -260,7 +263,7 @@ type ('t,'a) entry_data = {
   eentry : 'a ty_entry;
   edesc : 'a ty_desc;
   estart : 't -> int -> int -> 'a parser_t;
-  econtinue : 't -> int -> int -> bool -> position -> 'a -> 'a parser_t;
+  econtinue : 't -> int -> int -> bool -> LStream.position -> 'a -> 'a parser_t;
 }
 
 module rec EState : DMap.MapS
@@ -682,7 +685,7 @@ type 'a single_extend_statement =
 
 type 'a extend_statement =
 | Reuse of string option * 'a ty_production list
-| Fresh of Gramext.position * 'a single_extend_statement list
+| Fresh of position * 'a single_extend_statement list
 
 type 's add_kw = { add_kw : 'c. 's -> 'c pattern -> 's }
 
@@ -1078,7 +1081,7 @@ let parser_of_tokens : type s.
   loop 0 tokl
 
 let parser_cont : type s tr tr' a r.
-  (GState.t -> (a -> r) parser_t) -> s ty_entry -> (s, tr, a) ty_symbol -> (s, tr', a -> r) ty_tree -> GState.t -> position -> a -> _ -> r parser_v =
+  (GState.t -> (a -> r) parser_t) -> s ty_entry -> (s, tr, a) ty_symbol -> (s, tr', a -> r) ty_tree -> GState.t -> LStream.position -> a -> _ -> r parser_v =
   fun p1 entry s son gstate bp a0 (strm : _ LStream.t) ->
   match p1 gstate strm with
   | Ok v -> Ok (v a0)
