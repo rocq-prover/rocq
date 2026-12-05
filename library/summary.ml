@@ -36,11 +36,34 @@ module MarshMap = Dyn.Map(struct type 'a t = 'a -> 'a end)
 
 type ml_modules = string list
 
+type any_decl = AnyDecl : 'a Dyn.tag * 'a summary_declaration -> any_decl
+
+(** The summaries of a given stage. To make freezing and unfreezing cheap, we
+    keep a cached array view of the declarations, sorted by tag. Frozen states
+    are arrays of values in the same order. *)
+type registry = {
+  mutable decls : DynMap.t;
+  mutable marsh : MarshMap.t;
+  mutable view : (Dyn.any array * any_decl array) option;
+}
+
+let make_registry () = { decls = DynMap.empty; marsh = MarshMap.empty; view = None }
+
 let sum_mod : ml_modules summary_declaration option ref = ref None
-let sum_map_synterp = ref DynMap.empty
-let sum_map_interp = ref DynMap.empty
-let sum_marsh_synterp = ref MarshMap.empty
-let sum_marsh_interp = ref MarshMap.empty
+let sum_synterp = make_registry ()
+let sum_interp = make_registry ()
+
+let get_view reg = match reg.view with
+| Some v -> v
+| None ->
+  (* DynMap iterates in increasing tag order *)
+  let fold (DynMap.Any (tag, decl)) (tags, decls) =
+    (Dyn.Any tag :: tags, AnyDecl (tag, decl) :: decls)
+  in
+  let tags, decls = DynMap.fold fold reg.decls ([], []) in
+  let v = (Array.of_list (List.rev tags), Array.of_list (List.rev decls)) in
+  let () = reg.view <- Some v in
+  v
 
 let mangle id = id ^ "-SUMMARY"
 
@@ -57,23 +80,150 @@ let check_name sumname = match Dyn.name sumname with
 let declare_summary_tag sumname ?make_marshallable decl =
   let () = check_name (mangle sumname) in
   let tag = Dyn.create (mangle sumname) in
-  let sum_map, marsh_map = match decl.stage with
-    | Synterp -> sum_map_synterp, sum_marsh_synterp
-    | Interp -> sum_map_interp, sum_marsh_interp
+  let reg = match decl.stage with
+    | Synterp -> sum_synterp
+    | Interp -> sum_interp
   in
-  let () = sum_map := DynMap.add tag decl !sum_map in
+  let () = reg.decls <- DynMap.add tag decl reg.decls in
   let () = make_marshallable |> Option.iter (fun f ->
-      marsh_map := MarshMap.add tag f !marsh_map)
+      reg.marsh <- MarshMap.add tag f reg.marsh)
   in
+  let () = reg.view <- None in
   tag
 
 let declare_summary sumname ?make_marshallable decl =
   ignore(declare_summary_tag sumname ?make_marshallable decl)
 
-module ID = struct type 'a t = 'a end
-module Frozen = Dyn.Map(ID)
-module HMap = Dyn.HMap(Decl)(ID)
+module Frozen :
+sig
+  type t
+  val empty : t
+  val freeze : registry -> t
+  val unfreeze : partial:bool -> registry -> t -> unit
+  val make_marshallable : registry -> t -> t
+  val find : 'a Dyn.tag -> t -> 'a
+  val mem : 'a Dyn.tag -> t -> bool
+  val add : 'a Dyn.tag -> 'a -> t -> t
+  val remove : 'a Dyn.tag -> t -> t
+end =
+struct
+  (** [tags] is sorted, and [vals.(i)] is the value for [tags.(i)]. The [tags]
+      array is typically physically shared with the registry view, which gives
+      a fast path when unfreezing. *)
+  type t = { tags : Dyn.any array; vals : Obj.t array }
 
+  let empty = { tags = [||]; vals = [||] }
+
+  (* Do not use Array.map / Array.init on Obj.t, as they may create a flat
+     float array. *)
+  let make_vals n = Array.make n (Obj.repr 0)
+
+  let index (type a) (tag : a Dyn.tag) tags =
+    let rec search lo hi =
+      if hi <= lo then -1
+      else
+        let mid = lo + (hi - lo) / 2 in
+        let Dyn.Any t = Array.unsafe_get tags mid in
+        let c = Dyn.compare tag t in
+        if c = 0 then mid
+        else if c < 0 then search lo mid
+        else search (mid + 1) hi
+    in
+    search 0 (Array.length tags)
+
+  let freeze reg =
+    let tags, decls = get_view reg in
+    let vals = make_vals (Array.length decls) in
+    for i = 0 to Array.length decls - 1 do
+      let AnyDecl (_, decl) = Array.unsafe_get decls i in
+      Array.unsafe_set vals i (Obj.repr (decl.freeze_function ()))
+    done;
+    { tags; vals }
+
+  let warn_summary_out_of_scope =
+    CWarnings.create ~name:"summary-out-of-scope" ~default:Disabled Pp.(fun name ->
+        str "A Rocq plugin was loaded inside a local scope (such as a Section)." ++ spc() ++
+        str "It is recommended to load plugins at the start of the file." ++ spc() ++
+        str "Summary entry: " ++ str name)
+
+  let unfreeze ~partial reg fz =
+    (* We must be independent on the order of the declarations! *)
+    let tags, decls = get_view reg in
+    if tags == fz.tags then
+      for i = 0 to Array.length decls - 1 do
+        let AnyDecl (_, decl) = Array.unsafe_get decls i in
+        decl.unfreeze_function (Obj.obj (Array.unsafe_get fz.vals i))
+      done
+    else
+      let ufz (AnyDecl (tag, decl)) =
+        let i = index tag fz.tags in
+        if 0 <= i then decl.unfreeze_function (Obj.obj fz.vals.(i))
+        else if not partial then begin
+          warn_summary_out_of_scope (Dyn.repr tag);
+          decl.init_function ()
+        end
+      in
+      Array.iter ufz decls
+
+  let make_marshallable reg fz =
+    let vals = make_vals (Array.length fz.vals) in
+    for i = 0 to Array.length fz.vals - 1 do
+      let Dyn.Any tag = fz.tags.(i) in
+      let v = fz.vals.(i) in
+      let v = match MarshMap.find tag reg.marsh with
+      | exception Not_found -> v
+      | f -> Obj.repr (f (Obj.obj v))
+      in
+      vals.(i) <- v
+    done;
+    { tags = fz.tags; vals }
+
+  let find tag fz =
+    let i = index tag fz.tags in
+    if i < 0 then raise Not_found
+    else Obj.obj fz.vals.(i)
+
+  let mem tag fz = 0 <= index tag fz.tags
+
+  let add tag v fz =
+    let i = index tag fz.tags in
+    if 0 <= i then
+      let vals = Array.copy fz.vals in
+      let () = vals.(i) <- Obj.repr v in
+      { tags = fz.tags; vals }
+    else
+      let n = Array.length fz.tags in
+      (* insertion point *)
+      let rec pos j =
+        if j < n then
+          let Dyn.Any t = fz.tags.(j) in
+          if Dyn.compare tag t < 0 then j else pos (j + 1)
+        else n
+      in
+      let p = pos 0 in
+      let tags = Array.make (n + 1) (Dyn.Any tag) in
+      let vals = make_vals (n + 1) in
+      Array.blit fz.tags 0 tags 0 p;
+      Array.blit fz.vals 0 vals 0 p;
+      vals.(p) <- Obj.repr v;
+      Array.blit fz.tags p tags (p + 1) (n - p);
+      Array.blit fz.vals p vals (p + 1) (n - p);
+      { tags; vals }
+
+  let remove tag fz =
+    let i = index tag fz.tags in
+    if i < 0 then fz
+    else
+      let n = Array.length fz.tags in
+      let tags = Array.make (n - 1) (Dyn.Any tag) in
+      let vals = make_vals (n - 1) in
+      Array.blit fz.tags 0 tags 0 i;
+      Array.blit fz.vals 0 vals 0 i;
+      Array.blit fz.tags (i + 1) tags i (n - i - 1);
+      Array.blit fz.vals (i + 1) vals i (n - i - 1);
+      { tags; vals }
+
+end
 
 module type FrozenStage = sig
 
@@ -91,37 +241,8 @@ module type FrozenStage = sig
 
 end
 
-let freeze_summaries sum_map =
-  let map = { HMap.map = fun tag decl -> decl.freeze_function () } in
-  HMap.map map sum_map
-
-let make_marshallable marsh_map summaries =
-  let map = { Frozen.map = fun tag v -> match MarshMap.find tag marsh_map with
-      | exception Not_found -> v
-      | f -> f v }
-  in
-  Frozen.map map summaries
-
-let warn_summary_out_of_scope =
-  CWarnings.create ~name:"summary-out-of-scope" ~default:Disabled Pp.(fun name ->
-      str "A Rocq plugin was loaded inside a local scope (such as a Section)." ++ spc() ++
-      str "It is recommended to load plugins at the start of the file." ++ spc() ++
-      str "Summary entry: " ++ str name)
-
-let unfreeze_summaries ?(partial=false) sum_map summaries =
-  (* We must be independent on the order of the map! *)
-  let ufz (DynMap.Any (name, decl)) =
-    try decl.unfreeze_function Frozen.(find name summaries)
-    with Not_found ->
-      if not partial then begin
-        warn_summary_out_of_scope (Dyn.repr name);
-        decl.init_function ()
-      end
-  in
-  DynMap.iter ufz sum_map
-
-let init_summaries sum_map =
-  DynMap.iter (fun (DynMap.Any (_, decl)) -> decl.init_function ()) sum_map
+let init_summaries reg =
+  DynMap.iter (fun (DynMap.Any (_, decl)) -> decl.init_function ()) reg.decls
 
 module Synterp = struct
 
@@ -136,11 +257,11 @@ module Synterp = struct
   let empty_frozen = { summaries = Frozen.empty; ml_module = None }
 
   let freeze_summaries () =
-    let summaries = freeze_summaries !sum_map_synterp in
+    let summaries = Frozen.freeze sum_synterp in
     { summaries; ml_module = Option.map (fun decl -> decl.freeze_function ()) !sum_mod }
 
   let make_marshallable { summaries; ml_module } =
-    { summaries = make_marshallable !sum_marsh_synterp summaries;
+    { summaries = Frozen.make_marshallable sum_synterp summaries;
       ml_module }
 
   let unfreeze_summaries ?(partial=false) { summaries; ml_module } =
@@ -150,10 +271,10 @@ module Synterp = struct
     | None -> CErrors.anomaly Pp.(str "Undeclared ML-MODULES summary.")
     | Some decl -> Option.iter decl.unfreeze_function ml_module
     end;
-    unfreeze_summaries ~partial !sum_map_synterp summaries
+    Frozen.unfreeze ~partial sum_synterp summaries
 
   let init_summaries () =
-    init_summaries !sum_map_synterp
+    init_summaries sum_synterp
 
   (** Summary projection *)
   let project_from_summary { summaries; _ } tag =
@@ -168,15 +289,15 @@ type frozen = Frozen.t
 let empty_frozen = Frozen.empty
 
   let freeze_summaries () =
-    freeze_summaries !sum_map_interp
+    Frozen.freeze sum_interp
 
-  let make_marshallable summaries = make_marshallable !sum_marsh_interp summaries
+  let make_marshallable summaries = Frozen.make_marshallable sum_interp summaries
 
   let unfreeze_summaries ?(partial=false) summaries =
-    unfreeze_summaries ~partial !sum_map_interp summaries
+    Frozen.unfreeze ~partial sum_interp summaries
 
   let init_summaries () =
-    init_summaries !sum_map_interp
+    init_summaries sum_interp
 
   (** Summary projection *)
   let project_from_summary summaries tag =
