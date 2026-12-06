@@ -533,14 +533,62 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
     gen_elim ()
   end
 
+let quick_no_occurrence env sigma frzevars cls type_of_cls c (ctx, eqn, args) lft2rgt =
+  match args with
+  | [_; _; _] ->
+    let hd, _ = decompose_app sigma (Reductionops.whd_nored env sigma type_of_cls) in
+    begin match EConstr.kind sigma hd with
+    | Lambda _ | Meta _ | Evar _ -> None
+    | _ ->
+      let ty = it_mkProd_or_LetIn (applist (eqn, args)) ctx in
+      match Clenv.make_clenv_binding env sigma (c, ty) NoBindings with
+      | exception e when CErrors.noncritical e -> None
+      | eqclause ->
+        let sigma = Clenv.clenv_evd eqclause in
+        match decompose_app_list sigma (Clenv.clenv_type eqclause) with
+        | (_, [_; x; y]) ->
+          let op = Reductionops.nf_betaiota env sigma (if lft2rgt then x else y) in
+          let keyed = Unification.is_keyed_unification () in
+          let flags = if keyed then rewrite_keyed_unif_flags else rewrite_conv_closed_unif_flags in
+          let newevars = lazy (Evarutil.undefined_evars_of_term sigma (Clenv.clenv_type eqclause)) in
+          let flags = make_flags frzevars sigma flags newevars in
+          let flags = { flags with core_unify_flags = flags.subterm_unify_flags } in
+          let flags =
+            if keyed || occur_meta_or_existential sigma op then flags
+            else Unification.set_no_delta_flags flags
+          in
+          let metas = Clenv.clenv_meta_list eqclause in
+          begin match Unification.w_unify_to_subterm ~metas env sigma ~flags (op, type_of_cls) with
+          | _ -> None
+          | exception (Pretype_errors.PretypeError (env, sigma, Pretype_errors.NoOccurrenceFound (op, _)))
+            when not (dependent sigma op type_of_cls) ->
+            Some (Pretype_errors.PretypeError (env, sigma, Pretype_errors.NoOccurrenceFound (op, cls)))
+          | exception e when CErrors.noncritical e -> None
+          end
+        | _ -> None
+    end
+  | _ -> None
+
 let leibniz_rewrite_ebindings_clause cls lft2rgt tac c ((_, hdcncl, _) as t) l with_evars frzevars dep_proof_ok =
   Proofview.Goal.enter begin fun gl ->
+  let env = Proofview.Goal.env gl in
   let evd = Proofview.Goal.sigma gl in
   let type_of_cls = match cls with
   | None -> Proofview.Goal.concl gl
   | Some id -> Tacmach.pf_get_hyp_typ id gl in
   let dep = dep_proof_ok && dependent_no_evar evd c type_of_cls in
   let inccl = Option.is_empty cls in
+  let naive = match tac with None | Some (_, Naive) -> true | Some _ -> false in
+  let quick = match l with
+  | NoBindings when naive && not dep ->
+    quick_no_occurrence env evd frzevars cls type_of_cls c t lft2rgt
+  | _ -> None
+  in
+  match quick with
+  | Some e ->
+    let info = Exninfo.reify () in
+    Proofview.tclZERO ~info e
+  | None ->
   find_elim lft2rgt dep inccl type_of_cls t >>= fun (elim, indarg, warn) ->
       general_elim_clause with_evars frzevars tac cls c t l
         lft2rgt elim indarg >>= fun () ->

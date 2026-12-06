@@ -96,6 +96,8 @@ val default_no_delta_unify_flags : TransparentState.t -> unify_flags
 val elim_flags : unit -> unify_flags
 val elim_no_delta_flags : unit -> unify_flags
 
+val set_no_delta_flags : unify_flags -> unify_flags
+
 val is_keyed_unification : unit -> bool
 
 (** The "unique" unification function *)
