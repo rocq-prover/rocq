@@ -33,6 +33,7 @@ let pr_constr_expr env sigma c = pr_constr_expr ~flags:(current_flags()) env sig
 let pr_lconstr_expr env sigma c = pr_lconstr_expr ~flags:(current_flags()) env sigma c
 let pr_constr_pattern_expr env sigma c = pr_constr_pattern_expr ~flags:(current_flags()) env sigma c
 let pr_lconstr_pattern_expr env sigma c = pr_lconstr_pattern_expr ~flags:(current_flags()) env sigma c
+let pr_open_binders env sigma bl = pr_binders ~flags:(current_flags()) env sigma bl
 
 module Tag =
 struct
@@ -1306,6 +1307,7 @@ let make_constr_printer f c =
 let lift f a = Genprint.PrinterBasic (fun env sigma -> f a)
 let lift_env f a = Genprint.PrinterBasic (fun env sigma -> f env sigma a)
 let lift_top f a = Genprint.TopPrinterBasic (fun () -> f a)
+let lift_top_env f a = Genprint.TopPrinterNeedsContext (fun env sigma -> f env sigma a)
 
 let register_basic_print0 wit f g h =
   Genprint.register_print0 wit (lift f) (lift g) (lift_top h)
@@ -1334,6 +1336,9 @@ let () =
     (pr_or_by_notation pr_qualid) (pr_or_var (pr_located pr_global)) pr_global;
   register_basic_print0 wit_ident pr_id pr_id pr_id;
   register_basic_print0 wit_hyp pr_lident pr_lident pr_id;
+  register_vernac_print0 wit_identref (lift pr_lident);
+  Genprint.register_print0 wit_open_binders
+    (lift_env pr_open_binders) (lift_env pr_open_binders) (lift_top_env pr_open_binders);
   register_print0 wit_intropattern pr_raw_intro_pattern pr_glob_intro_pattern pr_intro_pattern_env [@warning "-3"];
   register_print0 wit_simple_intropattern pr_raw_intro_pattern pr_glob_intro_pattern pr_intro_pattern_env;
   Genprint.register_print0

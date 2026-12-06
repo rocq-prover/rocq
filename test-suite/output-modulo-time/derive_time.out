@@ -1,0 +1,5 @@
+Chars 40 - 77 [Require~Import~Corelib.derive....] 0. secs (0.u,0.s)
+Chars 78 - 122 [Derive~x~in~(eq_refl~x~=~eq_re...] 0. secs (0.u,0.s)
+Chars 123 - 129 [Proof.] 0. secs (0.u,0.s)
+Chars 130 - 142 [reflexivity.] 0. secs (0.u,0.s)
+Chars 143 - 147 [Qed.] 0. secs (0.u,0.s)
