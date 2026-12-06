@@ -547,7 +547,7 @@ let quick_no_occurrence env sigma frzevars cls type_of_cls c (ctx, eqn, args) lf
         let sigma = Clenv.clenv_evd eqclause in
         match decompose_app_list sigma (Clenv.clenv_type eqclause) with
         | (_, [_; x; y]) ->
-          let op = if lft2rgt then x else y in
+          let op = Reductionops.nf_betaiota env sigma (if lft2rgt then x else y) in
           let keyed = Unification.is_keyed_unification () in
           let flags = if keyed then rewrite_keyed_unif_flags else rewrite_conv_closed_unif_flags in
           let newevars = lazy (Evarutil.undefined_evars_of_term sigma (Clenv.clenv_type eqclause)) in
