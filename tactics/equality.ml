@@ -536,7 +536,7 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
 let quick_no_occurrence env sigma frzevars cls type_of_cls c (ctx, eqn, args) lft2rgt =
   match args with
   | [_; _; _] ->
-    let hd, _ = decompose_app sigma type_of_cls in
+    let hd, _ = decompose_app sigma (Reductionops.whd_nored env sigma type_of_cls) in
     begin match EConstr.kind sigma hd with
     | Lambda _ | Meta _ | Evar _ -> None
     | _ ->
@@ -548,13 +548,15 @@ let quick_no_occurrence env sigma frzevars cls type_of_cls c (ctx, eqn, args) lf
         match decompose_app_list sigma (Clenv.clenv_type eqclause) with
         | (_, [_; x; y]) ->
           let op = if lft2rgt then x else y in
-          let flags =
-            if Unification.is_keyed_unification () then rewrite_keyed_unif_flags
-            else rewrite_conv_closed_unif_flags
-          in
+          let keyed = Unification.is_keyed_unification () in
+          let flags = if keyed then rewrite_keyed_unif_flags else rewrite_conv_closed_unif_flags in
           let newevars = lazy (Evarutil.undefined_evars_of_term sigma (Clenv.clenv_type eqclause)) in
           let flags = make_flags frzevars sigma flags newevars in
           let flags = { flags with core_unify_flags = flags.subterm_unify_flags } in
+          let flags =
+            if keyed || occur_meta_or_existential sigma op then flags
+            else Unification.set_no_delta_flags flags
+          in
           let metas = Clenv.clenv_meta_list eqclause in
           begin match Unification.w_unify_to_subterm ~metas env sigma ~flags (op, type_of_cls) with
           | _ -> None
