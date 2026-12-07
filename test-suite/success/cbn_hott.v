@@ -139,6 +139,7 @@ Inductive paths {A : Type} (a : A) : A -> Type :=
 Arguments idpath {A a} , [A] a.
 
 Scheme paths_ind := Induction for paths Sort Type.
+Scheme Rewriting for paths.
 
 Notation "x = y :> A" := (@paths A x y) : type_scope.
 Notation "x = y" := (x = y :>_) : type_scope.
