@@ -145,13 +145,25 @@ module MLMap = Map.Make(ML)
 
 let primitive_map = ref MLMap.empty
 
+module MLTbl = Hashtbl.Make(struct
+  type t = ml_tactic_name
+  let equal n1 n2 =
+    n1 == n2 ||
+    (String.equal n1.mltac_tactic n2.mltac_tactic &&
+     String.equal n1.mltac_plugin n2.mltac_plugin)
+  let hash n = Hashtbl.hash n.mltac_tactic
+end)
+
+let primitive_tbl : valexpr MLTbl.t = MLTbl.create 2048
+
 let define_primitive name f =
   let f = match f with
     | ValCls f -> ValCls (annotate_closure (FrPrim name) f)
     | _ -> f
   in
-  primitive_map := MLMap.add name f !primitive_map
-let interp_primitive name = MLMap.find name !primitive_map
+  primitive_map := MLMap.add name f !primitive_map;
+  MLTbl.replace primitive_tbl name f
+let interp_primitive name = MLTbl.find primitive_tbl name
 
 (** Name management *)
 
