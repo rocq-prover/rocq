@@ -36,6 +36,9 @@ type compile_info = {
 val set_compiled_global : ltac_constant -> compile_info -> valexpr -> unit
 val get_compiled_global : ltac_constant -> (compile_info * valexpr) option
 
+val cached_global : ltac_constant -> valexpr option
+val cache_global : ltac_constant -> valexpr -> unit
+
 val globals : unit -> global_data KerName.Map.t
 
 (** {5 Toplevel definition of types} *)

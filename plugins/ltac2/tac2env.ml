@@ -85,6 +85,33 @@ let set_compiled_global kn info v =
 let get_compiled_global kn =
   KerName.Map.find_opt kn !compiled_tacs
 
+(* Cache of the values of global definitions. It is valid as long as the
+   table of definitions and the table of compiled definitions are physically
+   the ones it was filled from. *)
+module KNTbl = Hashtbl.Make(struct
+  type t = KerName.t
+  let equal k1 k2 = k1 == k2 || KerName.equal k1 k2
+  let hash = KerName.hash
+end)
+
+let global_cache : valexpr KNTbl.t = KNTbl.create 4096
+let global_cache_tactics = ref KerName.Map.empty
+let global_cache_compiled = ref KerName.Map.empty
+
+let cached_global kn =
+  let tactics = Summary.Ref.(!ltac_state).ltac_tactics in
+  let compiled = !compiled_tacs in
+  if tactics == !global_cache_tactics && compiled == !global_cache_compiled then
+    KNTbl.find_opt global_cache kn
+  else begin
+    KNTbl.reset global_cache;
+    global_cache_tactics := tactics;
+    global_cache_compiled := compiled;
+    None
+  end
+
+let cache_global kn v = KNTbl.replace global_cache kn v
+
 let globals () =
   let open Summary.Ref in
   (!ltac_state).ltac_tactics

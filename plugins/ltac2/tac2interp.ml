@@ -213,11 +213,18 @@ and interp_set ist e p r =
   return (Valexpr.make_int 0)
 
 and eval_global kn =
-  match Tac2env.get_compiled_global kn with
-  | Some (_info,v) -> v
-  | None -> match Tac2env.interp_global kn with
-    | exception Not_found -> anomaly (str "Unbound reference" ++ KerName.print kn)
-    | { gdata_expr = e } -> eval_pure Id.Map.empty (Some kn) e
+  match Tac2env.cached_global kn with
+  | Some v -> v
+  | None ->
+    let v = match Tac2env.get_compiled_global kn with
+    | Some (_info,v) -> v
+    | None -> match Tac2env.interp_global kn with
+      | exception Not_found -> anomaly (str "Unbound reference" ++ KerName.print kn)
+      | { gdata_expr = e } -> eval_pure Id.Map.empty (Some kn) e
+    in
+    (* Only closures are shared: a constructor value can have mutable fields. *)
+    let () = match v with ValCls _ -> Tac2env.cache_global kn v | _ -> () in
+    v
 
 and eval_pure bnd kn = function
 | GTacVar id -> Id.Map.get id bnd
