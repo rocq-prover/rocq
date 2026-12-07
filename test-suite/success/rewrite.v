@@ -80,6 +80,40 @@ Undo.
 intros; inversion H; dependent rewrite <- H4 in H0.
 Abort.
 
+(* Dependent rewrite on nested pairs whose inner type depends on the first
+   component *)
+
+Goal forall n m a b (e : a = n) (f : b = m)
+  (H : existT (fun n => {k : nat & k = n}) n (existT _ a e) =
+       existT (fun n => {k : nat & k = n}) m (existT _ b f))
+  (R : forall n k, k = n -> Prop), R m b f -> R n a e.
+Proof.
+intros n m a b e f H R r.
+dependent rewrite H.
+exact r.
+Qed.
+
+(* Dependent rewrite fails on an ill-typed generalization *)
+
+Goal forall (P : nat -> Prop) (Q : forall n, P n -> Prop) n m
+  (p r : P n) (s : P m) (H : existT P n p = existT P m s), Q n r.
+Proof.
+intros.
+Fail dependent rewrite H.
+Abort.
+
+(* Dependent rewrite must not generate projections that are ill-typed because
+   of universe constraints *)
+
+Goal forall (X Y : Type@{Corelib.Init.Specif.Projections.u0})
+  (H : existT (fun _ : Type@{Corelib.Init.Specif.Projections.u0} => nat) X 0 =
+       existT (fun _ : Type@{Corelib.Init.Specif.Projections.u0} => nat) Y 0)
+  (R : Type@{Corelib.Init.Specif.Projections.u0} -> Prop), R X -> R Y.
+Proof.
+intros X Y H R r.
+Fail dependent rewrite <- H.
+Abort.
+
 (* Test conversion between terms with evars that both occur in K-redexes and
    are elsewhere solvable.
 
