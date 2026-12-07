@@ -1373,42 +1373,6 @@ let general_elim_clause0 with_evars flags (submetas, c, ty) elim =
   Clenv.res_pf elimclause ~with_evars ~with_classes:true ~flags
   end
 
-let general_elim_clause_in0 with_evars flags id (submetas, c, ty) elimc indarg =
-  Proofview.Goal.enter begin fun gl ->
-  let env = Proofview.Goal.env gl in
-  let sigma = Proofview.Goal.sigma gl in
-  let elimt = Retyping.get_type_of env sigma elimc in
-  let elimt = Reductionops.whd_all env sigma elimt in
-  let i = match indarg with
-      | AtPosition i -> i
-      | UnknownPosition -> index_of_ind_arg sigma elimt
-  in
-  let elimclause = mk_clenv_from env sigma (elimc, elimt) in
-  let indmv =
-    try nth_arg (Some i) (clenv_arguments elimclause)
-    with Failure _ | Invalid_argument _ -> TacticErrors.ill_formed_elimination_type ()
-  in
-  (* Assumes that the metas of [c] are part of [sigma] already *)
-  let hypmv =
-    match List.remove Int.equal indmv (clenv_independent elimclause) with
-    | [a] -> a
-    | _ -> TacticErrors.ill_formed_elimination_type ()
-  in
-  let elimclause = clenv_instantiate ~flags ~submetas indmv elimclause (c, ty) in
-  let hyp = mkVar id in
-  let hyp_typ = Retyping.get_type_of env sigma hyp in
-  let elimclause =
-    try clenv_instantiate ~flags hypmv elimclause (hyp, hyp_typ)
-    with PretypeError (env,evd,NoOccurrenceFound (op,_)) ->
-      (* Set the hypothesis name in the message *)
-      raise (PretypeError (env,evd,NoOccurrenceFound (op,Some id)))
-  in
-  let new_hyp_typ  = clenv_type elimclause in
-  if EConstr.eq_constr sigma hyp_typ new_hyp_typ then
-    TacticErrors.nothing_to_rewrite id;
-  clenv_refine_in with_evars id true env sigma elimclause
-  end
-
 let general_elim with_evars clear_flag (c, lbindc) elim =
   Proofview.Goal.enter begin fun gl ->
   let env = Proofview.Goal.env gl in
@@ -1425,11 +1389,6 @@ let general_elim with_evars clear_flag (c, lbindc) elim =
     (general_elim_clause0 with_evars flags (submetas, c, clenv_type indclause) elim)
     (apply_clear_request clear_flag (use_clear_hyp_by_default ()) id)
   end
-
-let general_elim_clause with_evars flags where arg elim indarg =
-  match where with
-  | None -> general_elim_clause0 with_evars flags arg (ElimConstant (elim, indarg))
-  | Some id -> general_elim_clause_in0 with_evars flags id arg elim indarg
 
 (* Case analysis tactics *)
 
@@ -3358,7 +3317,7 @@ let check_name_unicity = check_name_unicity
 let clear_gen = clear_gen
 let clear_wildcards = clear_wildcards
 let dest_intro_patterns = dest_intro_patterns
-
+let clenv_refine_in = clenv_refine_in
 end
 
 (**********************************************************)

@@ -246,11 +246,51 @@ let elim_wrapper cls rwtac =
       Proofview.tclZERO ~info e
     end
 
+let index_of_ind_arg sigma t =
+  let rec aux i j t = match EConstr.kind sigma t with
+  | LetIn (_, _, _, t) -> aux i j t
+  | Prod (_,t,u) ->
+      (* heuristic *)
+      if isInd sigma (fst (decompose_app sigma t)) then aux (Some j) (j+1) u
+      else aux i (j+1) u
+  | _ -> match i with
+      | Some i -> i
+      | None -> TacticErrors.cannot_find_inductive_argument ()
+  in aux None 0 t
+
+let get_clause env sigma elimc i =
+  let elimt = Retyping.get_type_of env sigma elimc in
+  let elimt = Reductionops.whd_all env sigma elimt in
+  let index = match i with
+  | AtPosition i -> i
+  | UnknownPosition -> index_of_ind_arg sigma elimt
+  in
+  let clause = Clenv.make_clenv_binding env sigma (elimc, elimt) NoBindings in
+  let indmv =
+    try List.nth (Clenv.clenv_arguments clause) index
+    with Failure _ | Invalid_argument _ -> TacticErrors.ill_formed_elimination_type ()
+  in
+  clause, indmv
+
+let general_elim_clause_in0 env sigma with_evars flags id elimclause hypmv =
+  let hyp = mkVar id in
+  let hyp_typ = Retyping.get_type_of env sigma hyp in
+  let elimclause =
+    try Clenv.clenv_instantiate ~flags hypmv elimclause (hyp, hyp_typ)
+    with Pretype_errors.PretypeError (env, evd, NoOccurrenceFound (op, _)) ->
+      (* Set the hypothesis name in the message *)
+      raise (Pretype_errors.PretypeError (env, evd, NoOccurrenceFound (op, Some id)))
+  in
+  let new_hyp_typ = Clenv.clenv_type elimclause in
+  let () = if EConstr.eq_constr sigma hyp_typ new_hyp_typ then TacticErrors.nothing_to_rewrite id in
+  Tactics.Internal.clenv_refine_in with_evars id true env sigma elimclause
+
 let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, u, args) l l2r elim indargs =
   (* Ad hoc asymmetric general_elim_clause *)
   let general_elim_clause0 rew =
     let rewrite_elim =
       Proofview.Goal.enter begin fun gl ->
+      let env = Proofview.Goal.env gl in
       let sigma = Proofview.Goal.sigma gl in
       let flags = if Unification.is_keyed_unification ()
                   then rewrite_keyed_unif_flags else rewrite_conv_closed_unif_flags in
@@ -261,7 +301,18 @@ let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, u, args) l l2r 
       let flags = make_flags frzevars sigma flags newevars in
       let metas = Clenv.clenv_meta_list rew in
       let submetas = (Clenv.clenv_arguments rew, metas) in
-      general_elim_clause with_evars flags cls (submetas, c, Clenv.clenv_type rew) elim indargs
+      let elimclause, indmv = get_clause env sigma elim indargs in
+      let indep = lazy (Clenv.clenv_independent elimclause) in
+      let elimclause = Clenv.clenv_instantiate ~flags ~submetas indmv elimclause (c, Clenv.clenv_type rew) in
+      match cls with
+      | None ->
+        Clenv.res_pf elimclause ~with_evars ~with_classes:true ~flags
+      | Some id ->
+        let hypmv = match List.remove Int.equal indmv (Lazy.force indep) with
+        | [a] -> a
+        | _ -> TacticErrors.ill_formed_elimination_type ()
+        in
+        general_elim_clause_in0 env sigma with_evars flags id elimclause hypmv
       end
     in
     Proofview.Unsafe.tclEVARS (Clenv.clenv_evd rew) <*>
