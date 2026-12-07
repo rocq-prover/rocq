@@ -312,7 +312,7 @@ let is_inductive_equality env ind =
 let match_with_equality_type env sigma t =
   let (hdapp,args) = decompose_app_list sigma t in
   match EConstr.kind sigma hdapp with
-  | Ind (ind,_) when is_inductive_equality env ind -> Some (hdapp,args)
+  | Ind (ind, u) when is_inductive_equality env ind -> Some (ind, u, args)
   | _ -> None
 
 (* Arrows/Implication/Negation *)

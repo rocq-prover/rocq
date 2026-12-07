@@ -2262,7 +2262,7 @@ let rewrite_hyp_then with_evars thin l2r id tac =
     let {uj_type=t} = Typing.judge_of_variable env id in
     let t = whd_all env sigma t in
     let eqtac, thin = match match_with_equality_type env sigma t with
-    | Some (hdcncl,[_;lhs;rhs]) ->
+    | Some (hdcncl, _, [_; lhs; rhs]) ->
         if l2r && isVar sigma lhs && not (occur_var env sigma (destVar sigma lhs) rhs) then
           let id' = destVar sigma lhs in
           subst_on l2r id' rhs, early_clear id' thin
@@ -2272,7 +2272,7 @@ let rewrite_hyp_then with_evars thin l2r id tac =
         else
           Tacticals.tclTHEN (rew_on l2r onConcl) (clear [id]),
           thin
-    | Some (hdcncl,[c]) ->
+    | Some (hdcncl, _, [c]) ->
         let l2r = not l2r in (* equality of the form eq_true *)
         if isVar sigma c then
           let id' = destVar sigma c in

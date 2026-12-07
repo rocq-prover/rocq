@@ -246,7 +246,7 @@ let elim_wrapper cls rwtac =
       Proofview.tclZERO ~info e
     end
 
-let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, args) l l2r elim indargs =
+let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, u, args) l l2r elim indargs =
   (* Ad hoc asymmetric general_elim_clause *)
   let general_elim_clause0 rew =
     let rewrite_elim =
@@ -282,7 +282,7 @@ let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, args) l l2r eli
     | None -> concl
     | Some id -> Tacmach.pf_get_hyp_typ id gl
     in
-    let ty = it_mkProd_or_LetIn (applist (eqn, args)) ctx in
+    let ty = it_mkProd_or_LetIn (applist (mkIndU (eqn, u), args)) ctx in
     let eqclause = Clenv.make_clenv_binding env sigma (c, ty) l in
     let try_clause (metas, evd') =
       let clenv = Clenv.update_clenv_evd eqclause evd' metas in
@@ -491,18 +491,15 @@ let find_scheme kind scheme_name ind =
   | Some s -> Proofview.tclUNIT s
   | None -> Proofview.tclZERO (MissingScheme (kind,Ind_tables.scheme_kind_name scheme_name,ind))
 
-let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
+let find_elim lft2rgt dep inccl type_of_cls (ctx, ind, u, args) =
   Proofview.Goal.enter_one begin fun gl ->
   let env = Proofview.Goal.env gl in
   let sigma = Proofview.Goal.sigma gl in
   let gen_elim () =
-     match EConstr.kind sigma hdcncl with
-    | Ind (ind,u) ->
-      find_scheme Rewriting (scheme_name dep lft2rgt inccl) ind >>= fun elim ->
-      Proofview.tclEVARMAP >>= fun sigma ->
-      let (sigma, gref) = Evd.fresh_global env sigma elim in
-      Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, UnknownPosition)
-    | _ -> assert false
+    find_scheme Rewriting (scheme_name dep lft2rgt inccl) ind >>= fun elim ->
+    Proofview.tclEVARMAP >>= fun sigma ->
+    let (sigma, gref) = Evd.fresh_global env sigma elim in
+    Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, UnknownPosition)
   in
   let nb_args = List.length args in
   let maybe_eq = nb_args == 3 in
@@ -511,6 +508,7 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
   then
     let env' = EConstr.push_rel_context ctx env in
     let args = Array.of_list args in
+    let hdcncl = mkIndU (ind, u) in
     let e_sort = Retyping.get_sort_of env' sigma (mkApp (hdcncl, args)) in
     let c_sort = Retyping.get_sort_of env' sigma args.(0) in
     let p_sort = Retyping.get_sort_of env sigma type_of_cls in
@@ -522,7 +520,7 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
     gen_elim ()
   end
 
-let leibniz_rewrite_ebindings_clause cls lft2rgt tac c ((_, hdcncl, _) as t) l with_evars frzevars dep_proof_ok =
+let leibniz_rewrite_ebindings_clause cls lft2rgt tac c ((_, _, _, _) as t) l with_evars frzevars dep_proof_ok =
   Proofview.Goal.enter begin fun gl ->
   let evd = Proofview.Goal.sigma gl in
   let type_of_cls = match cls with
@@ -562,9 +560,9 @@ let general_rewrite ~where:cls ~l2r:lft2rgt occs ~freeze:frzevars ~dep:dep_proof
     let ctype = get_type_of env sigma c in
     let rels, t = decompose_prod_decls sigma (whd_betaiotazeta env sigma ctype) in
       match match_with_equality_type env sigma t with
-      | Some (hdcncl,args) -> (* Fast path: direct leibniz-like rewrite *)
+      | Some (hdcncl, u, args) -> (* Fast path: direct leibniz-like rewrite *)
           let lft2rgt = adjust_rewriting_direction args lft2rgt in
-          leibniz_rewrite_ebindings_clause cls lft2rgt tac c (rels, hdcncl, args)
+          leibniz_rewrite_ebindings_clause cls lft2rgt tac c (rels, hdcncl, u, args)
             l with_evars frzevars dep_proof_ok
       | None ->
           Proofview.tclORELSE
@@ -572,18 +570,17 @@ let general_rewrite ~where:cls ~l2r:lft2rgt occs ~freeze:frzevars ~dep:dep_proof
               rewrite_side_tac (Hook.get forward_general_setoid_rewrite_clause cls
                                    lft2rgt occs (c,l) ~new_goals:[]) tac
             end
-            begin function
-              | (e, info) ->
-                  Proofview.tclEVARMAP >>= fun sigma ->
-                  let env' = push_rel_context rels env in
-                  let rels',t' = whd_decompose_prod_decls env' sigma t in (* Search for underlying eq *)
-                  match match_with_equality_type env' sigma t' with
-                    | Some (hdcncl,args) ->
-                  let lft2rgt = adjust_rewriting_direction args lft2rgt in
-                  leibniz_rewrite_ebindings_clause cls lft2rgt tac c
-                    (rels' @ rels, hdcncl, args) l with_evars frzevars dep_proof_ok
-                    | None -> Proofview.tclZERO ~info e
-            (* error "The provided term does not end with an equality or a declared rewrite relation." *)
+            begin fun (e, info) ->
+              Proofview.tclEVARMAP >>= fun sigma ->
+              let env' = push_rel_context rels env in
+              let rels',t' = whd_decompose_prod_decls env' sigma t in (* Search for underlying eq *)
+              match match_with_equality_type env' sigma t' with
+              | Some (hdcncl, u, args) ->
+                let lft2rgt = adjust_rewriting_direction args lft2rgt in
+                leibniz_rewrite_ebindings_clause cls lft2rgt tac c
+                  (rels' @ rels, hdcncl, u, args) l with_evars frzevars dep_proof_ok
+              | None -> Proofview.tclZERO ~info e
+              (* error "The provided term does not end with an equality or a declared rewrite relation." *)
             end
     end
 
