@@ -139,8 +139,17 @@ type 'a or_glb_tacexpr =
 
 type ('a, 'b, 'r) intern_fun = Genintern.glob_sign -> 'a -> 'b * 'r glb_typexpr
 
+module Ist : sig
+  type 'a t
+  val empty : 'a t
+  val add : Id.t -> 'a -> 'a t -> 'a t
+  val find : Id.t -> 'a t -> 'a
+  val find_opt : Id.t -> 'a t -> 'a option
+  val domain : 'a t -> Id.Set.t
+end
+
 type environment = {
-  env_ist : valexpr Id.Map.t;
+  env_ist : valexpr Ist.t;
 }
 
 type ('a, 'b) ml_object = {

@@ -294,8 +294,27 @@ type 'a or_glb_tacexpr =
 | GlbVal of 'a
 | GlbTacexpr of glb_tacexpr
 
+module Ist = struct
+  (* Bindings are searched from the most recent one. Identifiers are compared
+     physically first: the occurrences of a variable in one definition are
+     shared. *)
+  type 'a t = Nil | Cons of Id.t * 'a * 'a t
+  let empty = Nil
+  let add id v m = Cons (id, v, m)
+  let rec find id = function
+    | Nil -> raise Not_found
+    | Cons (k, v, m) -> if k == id || Id.equal k id then v else find id m
+  let rec find_opt id = function
+    | Nil -> None
+    | Cons (k, v, m) -> if k == id || Id.equal k id then Some v else find_opt id m
+  let rec domain accu = function
+    | Nil -> accu
+    | Cons (k, _, m) -> domain (Id.Set.add k accu) m
+  let domain m = domain Id.Set.empty m
+end
+
 type environment = {
-  env_ist : valexpr Id.Map.t;
+  env_ist : valexpr Ist.t;
 }
 
 type ('a, 'b, 'r) intern_fun = Genintern.glob_sign -> 'a -> 'b * 'r glb_typexpr
