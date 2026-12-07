@@ -935,7 +935,7 @@ module Make (Point:Point) = struct
        through a strict one only gives implied constraints. Exploring every
        path is exponential in some graphs. *)
     let rec add_from u csts seen todo = match todo with
-      | [] -> csts
+      | [] -> seen, csts
       | (v,strict)::todo ->
         let v = repr g v in
         (match PMap.find v.canon rmap with
@@ -958,17 +958,17 @@ module Make (Point:Point) = struct
     PSet.fold (fun u csts ->
       match repr_or_root g u with
       | None ->
-        let fold v r todo = match r with
-        | Root | Equiv _ -> todo
+        let fold v r (seen,csts as acc) = match r with
+        | Root | Equiv _ -> acc
         | Canonical arcv ->
           let strict = PSet.mem arcv.canon g.rootlt in
-          (v, strict) :: todo
+          add_from u csts seen [v, strict]
         in
-        add_from u csts PMap.empty (PMap.fold fold g.entries [])
+        snd @@ PMap.fold fold g.entries (PMap.empty, csts)
       | Some arc ->
-        let todo = PMap.fold (fun v strict todo -> (v,strict) :: todo)
-            arc.ltle [] in
-        add_from u csts PMap.empty todo)
+        snd @@ PMap.fold (fun v strict (seen,csts) ->
+            add_from u csts seen [v,strict])
+          arc.ltle (PMap.empty,csts))
       kept csts
 
   let mem q g = Index.mem q g.table
