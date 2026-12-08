@@ -945,6 +945,7 @@ module Make (Point:Point) = struct
            add_from u csts seen todo
          | exception Not_found ->
            (* v is not equal to any kept point *)
+           if PMap.is_empty v.ltle then add_from u csts seen todo else
            match PMap.find_opt v.canon seen with
            | Some strict' when strict' || not strict -> add_from u csts seen todo
            | _ ->
