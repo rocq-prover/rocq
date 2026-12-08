@@ -187,7 +187,6 @@ let adjust_level custom {notation_entry = custom'; notation_level = fromlev} p =
 (* Compute production name elsewhere *)
   | (NumLevel n,InternalProd) ->
     if fromlev = n + 1 then NextLevel else NumLevel n
-  | (_,BorderProd (_,Some BothA)) -> assert false
 
 type _ target =
 | ForConstr : constr_expr target

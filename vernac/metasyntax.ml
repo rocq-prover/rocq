@@ -401,8 +401,7 @@ let precedence_of_position_and_level from_level = function
      | RightA, Right -> LevelLe n
      | LeftA, Left -> LevelLe n
      | LeftA, Right -> LevelLt n
-     | NonA, _ -> LevelLt n
-     | BothA, _ -> assert false in
+     | NonA, _ -> LevelLt n in
     {notation_subentry = InConstrEntry; notation_relative_level = prec; notation_position = Some b}
   | NumLevel n, b -> {notation_subentry = InConstrEntry; notation_relative_level = LevelLe n; notation_position = side b}
   | NextLevel, b -> {notation_subentry = InConstrEntry; notation_relative_level = LevelLt from_level; notation_position = side b}
@@ -1057,7 +1056,7 @@ let cache_one_syntax_extension (ntn,synext) =
       match synext.synext_notgram with None -> None | Some [] -> None
       | Some (ng :: _) -> ng.notgram_assoc in
     match oldassoc, assoc with
-    | _, (None | Some (NonA | BothA)) -> ()
+    | _, (None | Some NonA) -> ()
     | None, Some ((LeftA | RightA) as a) -> Notation.declare_level_assoc (fst prec) a
     | Some LeftA, Some LeftA | Some RightA, Some RightA -> ()
     | Some a, Some a' -> warn_incompatible_assoc_same_level ((fst prec), a, a')

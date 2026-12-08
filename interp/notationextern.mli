@@ -59,7 +59,7 @@ val level_eq : level -> level -> bool
 val entry_relative_level_eq : entry_relative_level -> entry_relative_level -> bool
 (** Equality on [entry_relative_level]. *)
 
-type g_assoc = NonA | RightA | LeftA | BothA
+type g_assoc = NonA | RightA | LeftA
 
 val g_assoc_eq : g_assoc -> g_assoc -> bool
 (** Equality on [g_assoc]. *)

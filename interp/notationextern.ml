@@ -140,18 +140,16 @@ type level = notation_entry_level * entry_relative_level list
 let level_eq ({ notation_entry = s1; notation_level = l1}, t1) ({ notation_entry = s2; notation_level = l2}, t2) =
   notation_entry_eq s1 s2 && Int.equal l1 l2 && List.equal entry_relative_level_eq t1 t2
 
-type g_assoc = NonA | RightA | LeftA | BothA
+type g_assoc = NonA | RightA | LeftA
 
 let g_assoc_eq a1 a2 =
   match a1, a2 with
-  | BothA, BothA -> true
   | LeftA, LeftA -> true
   | RightA, RightA -> true
   | NonA, NonA -> true
-  | (BothA | LeftA | RightA | NonA), _ -> false
+  | (LeftA | RightA | NonA), _ -> false
 
 let pr_assoc = function
-  | BothA -> Pp.str "multi associativity"
   | LeftA -> Pp.str "left associativity"
   | RightA -> Pp.str "right associativity"
   | NonA -> Pp.str "no associativity"
