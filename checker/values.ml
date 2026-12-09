@@ -302,24 +302,8 @@ let v_univ_abstracted v = v_tuple "univ_abstracted" [|v;v_abs_context|]
 
 let v_mp_hint = v_sum "mp_hint" 1 [|[|v_mp|]|]
 
-let v_modbody_inlining =
-  v_fail "inline"
-
-let v_modtype_inlining =
-  v_fail "inline in modtype"
-
 let v_modsubs_inlining =
   v_sum "inlining" 0 [|[|v_univ_abstracted v_constr|]|]
-
-let v_modbody_resolver =
-  v_tuple "delta_resolver"
-    [|v_mp; v_map v_mp v_mp_hint;
-      v_hmap v_kn v_kn; v_hmap v_kn v_modbody_inlining|]
-
-let v_modtype_resolver =
-  v_tuple "delta_resolver"
-    [|v_mp; v_map v_mp v_mp_hint;
-      v_hmap v_kn v_kn; v_hmap v_kn v_modtype_inlining|]
 
 let v_modsubs_resolver =
   v_tuple "delta_resolver"
@@ -613,13 +597,13 @@ let [_v_sfb;_v_struc;_v_sign;_v_mexpr;_v_impl;v_module;_v_modtype] : _ Vector.t 
   and v_impl =
     v_sum_c ("module_impl",2, (* Abstract, FullStruct *)
          [|[|v_mexpr|];  (* Algebraic *)
-           [|v_modbody_resolver; v_struc|]|])  (* Struct *)
+           [|v_struc|]|])  (* Struct *)
   and v_module =
     v_tuple_c ("module_body",
-           [|v_sum_c ("when_mod_body", 0, [|[|v_impl|]|]);v_sign;v_opt v_mexpr;v_modbody_resolver|])
+           [|v_sum_c ("when_mod_body", 0, [|[|v_impl|]|]);v_sign;v_opt v_mexpr|])
   and v_modtype =
     v_tuple_c ("module_type_body",
-           [|v_noimpl;v_sign;v_opt v_mexpr;v_modtype_resolver|])
+           [|v_noimpl;v_sign;v_opt v_mexpr|])
   in
   [v_sfb;v_struc;v_sign;v_mexpr;v_impl;v_module;v_modtype])
 
@@ -644,7 +628,7 @@ let v_libsum =
   v_tuple_c ("summary", [|v_dp;v_deps;v_string;v_any|])
 
 let v_lib =
-  v_tuple_c ("library",[|v_compiled_lib;v_any;v_any|])
+  v_tuple_c ("library",[|v_compiled_lib;v_annot "synterp_libobjects" v_any;v_annot "interp_libobjects" v_any|])
 
 let v_delayed_universes =
   v_sum_c ("delayed_universes", 0, [| [| v_unit |]; [| v_univ_context_set |] |])

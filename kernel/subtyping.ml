@@ -155,7 +155,7 @@ let squash_info_equal s1 s2 = match s1, s2 with
 
 (* for now we do not allow reorderings *)
 
-let check_inductive (cst, ustate) trace env mp1 l info1 mp2 mib2 subst1 subst2 reso1 reso2=
+let check_inductive (cst, ustate) trace env mp1 l info1 mp2 mib2 subst1 subst2 =
   let kn1 = KerName.make mp1 l in
   let kn2 = KerName.make mp2 l in
   let error why = error_signature_mismatch trace l why in
@@ -280,14 +280,13 @@ let check_inductive (cst, ustate) trace env mp1 l info1 mp2 mib2 subst1 subst2 r
       error (InductiveUniformParams { got = mib1.mind_nparams_rec; expected = mib2.mind_nparams_rec })
   in
 
-  let () =
-    let kn1' = kn_of_delta reso1 kn1 in
-    let kn2' = kn_of_delta reso2 kn2 in
-    let mind1 = MutInd.make kn1 kn1' in
-    let mind2 = subst_mind subst2 (MutInd.make kn2 kn2') in
-    if KerName.equal kn2 kn2' || KerName.equal kn1' (MutInd.canonical mind2)
-    then ()
-    else error (NotEqualInductiveAliases (mind1, mind2))
+  let () = match mib2.mind_aliasing with
+    | None -> ()
+    | Some kn2' ->
+      let kn1' = Option.default kn1 mib1.mind_aliasing in
+      if not (KerName.equal kn1' kn2') then
+        error (NotEqualInductiveAliases
+                 (MutInd.make kn1 kn1', MutInd.make (subst_kn subst2 kn2) kn2'))
   in
   (* we first check simple things *)
   let cst =
@@ -343,11 +342,10 @@ let check_constant (cst, ustate) trace env l info1 cb2 subst1 subst2 =
                Anyway [check_conv] will handle that afterwards. *)
             check_conv (NotConvertibleBodyField (Some (env, c1, c2))) cst poly CONV env c1 c2))
 
-let check_constant_alias env cst cb =
-  let user = Constant.user cst in
-  let canonical = Constant.canonical cst in
-  if KerName.equal user canonical then ()
-  else
+let check_constant_alias env kn cb =
+  match cb.const_aliasing with
+  | None -> ()
+  | Some canonical ->
     let target = Constant.make1 canonical in
     let target_body = Environ.lookup_constant target env in
     let target_body =
@@ -361,29 +359,25 @@ let check_constant_alias env cst cb =
     in
     let state = Environ.universes env, Conversion.checked_universes in
     let _ =
-      check_constant state [] env (KerName.label user) (Constant target_body) cb
+      check_constant state [] env (KerName.label kn) (Constant target_body) cb
         empty_subst empty_subst
     in
     ()
 
-let check_inductive_alias env mind mib =
-  let user = MutInd.user mind in
-  let canonical = MutInd.canonical mind in
-  if KerName.equal user canonical then ()
-  else
+let check_inductive_alias env kn mib =
+  match mib.mind_aliasing with
+  | None -> ()
+  | Some canonical ->
     let target = MutInd.make1 canonical in
     let target_body = Environ.lookup_mind target env in
     let target_mp, target_label = KerName.repr canonical in
-    let user_mp = KerName.modpath user in
-    let target_resolver = empty_delta_resolver target_mp in
-    let user_resolver =
-      add_kn_delta_resolver user canonical (empty_delta_resolver user_mp)
-    in
+    let user_mp = KerName.modpath kn in
     let state = Environ.universes env, Conversion.checked_universes in
     let _ =
       check_inductive state [] env target_mp target_label
-        (IndType ((target, 0), target_body)) user_mp mib empty_subst empty_subst
-        target_resolver user_resolver
+        (IndType ((target, 0), target_body))
+        user_mp { mib with mind_aliasing = None }
+        empty_subst empty_subst
     in
     ()
 
@@ -405,7 +399,7 @@ let rec check_modules state trace env mp1 msb1 mp2 msb2 subst1 subst2 =
   let mty2 = module_type_of_module msb2 in
   check_modtypes state trace env mp1 mty1 mp2 mty2 subst1 subst2
 
-and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 reso1 reso2 =
+and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 =
   let map1 = make_labmap mp1 sig1 in
   let check_one_body cst (l,spec2) =
     match spec2 with
@@ -414,7 +408,7 @@ and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 res
               cb2 subst1 subst2
         | SFBmind mib2 ->
             check_inductive (cst, ustate) trace env mp1 l (get_obj mp1 map1 l)
-              mp2 mib2 subst1 subst2 reso1 reso2
+              mp2 mib2 subst1 subst2
         | SFBrules rrb ->
             check_rewrite_rules (cst, ustate) trace env l rrb subst2
         | SFBmodule msb2 ->
@@ -468,18 +462,16 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
             (* We only add the subcomponents, the functor per se is already
                part of the environment but the subtyping check will never access
                it directly *)
-            Modops.add_structure mp1 (subst_structure subst1 mp1 list1) delta1 env
+            Modops.add_structure mp1 (subst_structure subst1 mp1 list1) env
         in
-        let delta_mtb2 = mod_delta mtb2 in
         check_signatures (cst, ustate) trace env
           mp1 list1 mp2 list2 subst1 subst2
-          delta1 delta_mtb2
       | MoreFunctor (arg_id1,arg_t1,body_t1),
         MoreFunctor (arg_id2,arg_t2,body_t2) ->
         let mparg1 = MPbound arg_id1 in
         let mparg2 = MPbound arg_id2 in
         let nsubst =
-          map_mbid arg_id1 mparg2 (forget_inline_delta_resolver (mod_delta arg_t2))
+          map_mbid arg_id1 mparg2 (infer_functor_delta mparg2 arg_t2)
         in
         let subst1 = join nsubst subst1 in
         let delta1 = subst_codom_delta_resolver nsubst delta1 in
@@ -491,7 +483,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
       | _ , _ -> error_incompatible_modtypes mtb1 mtb2
     in
     check_structure cst ~nargs:0 env (mod_type mtb1) (mod_type mtb2) subst1 subst2
-      (subst_codom_delta_resolver subst1 (mod_delta mtb1))
+      (subst_codom_delta_resolver subst1 (infer_functor_delta mp1 mtb1))
 
 let check_subtypes state env mp_sup mp_super super =
   let sup = match Environ.lookup_module mp_sup env with
@@ -500,4 +492,4 @@ let check_subtypes state env mp_sup mp_super super =
   in
   check_modtypes state [] env
     mp_sup (strengthen sup mp_sup) mp_super super empty_subst
-    (map_mp mp_super mp_sup (forget_inline_delta_resolver (mod_delta sup)))
+    (map_mp mp_super mp_sup (infer_functor_delta mp_sup sup))

@@ -24,10 +24,10 @@ let rec translate_mod mp cenv env mod_expr acc =
   | MoreFunctor _ -> acc
 
 (* XXX I believe it makes no sense to extract module types *)
-and translate_modtype mp cenv env mod_expr reso acc =
+and translate_modtype mp cenv env mod_expr acc =
   match mod_expr with
   | NoFunctor struc ->
-    let env' = add_structure mp struc reso env in
+    let env' = add_structure mp struc env in
     List.fold_left (translate_field mp cenv env') acc struc
   | MoreFunctor _ -> acc
 
@@ -65,7 +65,7 @@ and translate_field mp cenv env acc (l,x) =
           Printf.sprintf "Compiling module type %s..." (ModPath.to_string mp)
         in
         Pp.str msg));
-     translate_modtype mp cenv env (mod_type mdtyp) (mod_delta mdtyp) acc
+     translate_modtype mp cenv env (mod_type mdtyp) acc
 
 (* This function expects the contents of the module to be part of [env] already *)
 let dump_library mp env mod_expr =
