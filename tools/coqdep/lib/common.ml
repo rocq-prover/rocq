@@ -299,7 +299,7 @@ let rec treat_file ~separator_hack vAccu old_dirname old_name =
   in
   match stat_res.Unix.st_kind with
   | Unix.S_DIR ->
-    (if name.[0] = '.' then vAccu else
+    (if name.[0] = '.' && name <> "." then vAccu else
        let newdirname =
          match dirname with
          | None -> name
