@@ -478,7 +478,7 @@ let () = CErrors.register_handler @@ function
       | Rewriting -> fmt "Scheme Rewriting for %t" (const ind)
       | Equality -> fmt "Scheme Equality for %t" (const ind)
     in
-    let msg = hv 0 @@ fmt "Missing \"%s\" scheme for %t.@ Use \"%t\" to explicitly generate it.@ This will become an error in the future."
+    let msg = hv 0 @@ fmt "Missing \"%s\" scheme for %t.@ Use \"%t\" to explicitly generate it."
         name (const ind) cmd
     in
     Some msg
