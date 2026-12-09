@@ -163,7 +163,7 @@ val ssrevaltac :
   Tacinterp.interp_sign -> Tacarg.tacvalue -> unit Proofview.tactic
 
 val convert_concl_no_check : EConstr.t -> unit Proofview.tactic
-val convert_concl : check:bool -> EConstr.t -> unit Proofview.tactic
+val convert_concl_check : EConstr.t -> unit Proofview.tactic
 
 val red_safe :
   Reductionops.reduction_function ->

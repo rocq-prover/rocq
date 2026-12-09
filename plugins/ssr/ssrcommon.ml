@@ -333,7 +333,13 @@ let mk_anon_id t gl_ids =
   Id.of_string_soft (Bytes.to_string (loop (n - 1)))
 
 let convert_concl_no_check t = Tactics.convert_concl ~cast:false ~check:false t DEFAULTcast
-let convert_concl ~check t = Tactics.convert_concl ~cast:false ~check t DEFAULTcast
+let convert_concl_check t = Proofview.Goal.enter begin fun gl ->
+  let env = Proofview.Goal.env gl in
+  let sigma = Proofview.Goal.sigma gl in
+  let sigma, _ = Typing.type_of env sigma t in
+  Proofview.Unsafe.tclEVARS sigma <*>
+  Tactics.convert_concl ~cast:false ~check:true t DEFAULTcast
+end
 
 (* Reduction that preserves the Prod/Let spine of the "in" tactical. *)
 
@@ -668,7 +674,7 @@ let discharge_hyp (id', (id, mode)) =
                                (mkProd (id', NamedDecl.get_type decl, cl')) [mkVar id]
   | NamedDecl.LocalDef (_, v, t), _ ->
     let id' = {(NamedDecl.get_annot decl) with binder_name = Name id'} in
-    convert_concl ~check:true (mkLetIn (id', v, t, cl'))
+    convert_concl_check (mkLetIn (id', v, t, cl'))
   end
 
 let view_error s gv =
@@ -1108,7 +1114,7 @@ let gentac gen =
   debug_ssr (fun () -> str"c@gentac=" ++ pr_econstr_env env sigma c);
   Proofview.Unsafe.tclEVARS sigma <*>
   if conv
-  then Tacticals.tclTHEN (convert_concl ~check:true cl) (cleartac clr)
+  then Tacticals.tclTHEN (convert_concl_check cl) (cleartac clr)
   else genclrtac cl [c] clr
   end
 

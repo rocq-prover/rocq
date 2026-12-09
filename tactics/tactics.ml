@@ -114,12 +114,10 @@ let convert_concl ~cast ~check ty k =
     let conclty = Proofview.Goal.concl gl in
     Refine.refine_with_principal ~typecheck:false begin fun sigma ->
       let sigma =
-        if check then begin
-          let sigma, _ = Typing.type_of env sigma ty in
-          match Reductionops.infer_conv env sigma ty conclty with
-          | None -> TacticErrors.not_convertible_terms env sigma ty conclty
-          | Some sigma -> sigma
-        end else sigma
+        if check then match Reductionops.infer_conv env sigma ty conclty with
+        | None -> TacticErrors.not_convertible_terms env sigma ty conclty
+        | Some sigma -> sigma
+        else sigma
       in
       let (sigma, x) = Evarutil.new_evar env sigma ty in
       let ans = if not cast then x else mkCast(x,k,conclty) in
