@@ -1,0 +1,2 @@
+./foo.vo ./foo.glob ./foo.v.beautified ./foo.required_vo: ./foo.v @ROCQWORKER@
+./sub/bar.vo ./sub/bar.glob ./sub/bar.v.beautified ./sub/bar.required_vo: ./sub/bar.v @ROCQWORKER@
