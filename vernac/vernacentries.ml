@@ -3047,6 +3047,11 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
         unsupported_attributes atts;
         Feedback.msg_notice @@ vernac_locate ~pstate l)
 
+  | VernacPwd ->
+    vtdefault(fun () ->
+        unsupported_attributes atts;
+        Feedback.msg_notice (str (Sys.getcwd())))
+
   | VernacRegister (qid, r) ->
     vtnoproof(fun () ->
         vernac_register ~atts qid r)

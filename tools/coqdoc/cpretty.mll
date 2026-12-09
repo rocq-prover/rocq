@@ -419,7 +419,6 @@ let notation_kw =
 
 let commands =
   "Pwd"
-  | "Cd"
   | "Drop"
   | "ProtectedLoop"
   | "Quit"

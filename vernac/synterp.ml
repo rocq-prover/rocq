@@ -325,31 +325,9 @@ let synterp_require ~intern from export qidl =
 (*****************************)
 (* Auxiliary file management *)
 
-let expand filename =
-  Envars.expand_path_macros ~warn:(fun x -> Feedback.msg_warning (str x)) filename
-
 let synterp_declare_ml_module ~local l =
   let local = Option.default false local in
   Mltop.declare_ml_modules local l
-
-let warn_chdir = CWarnings.create ~name:"change-dir-deprecated" ~category:Deprecation.Version.v8_20
-    (fun () -> strbrk "Command \"Cd\" is deprecated." ++ spc () ++
-               strbrk "Use command-line \"-output-directory dir\" instead, or, alternatively, " ++
-               strbrk "for extraction, \"Set Extraction Output Directory\".")
-
-let synterp_chdir = function
-  | None -> Feedback.msg_notice (str (Sys.getcwd()))
-  | Some path ->
-      warn_chdir ();
-      begin
-        try Sys.chdir (expand path)
-        with Sys_error err ->
-          (* Cd is typically used to control the output directory of
-          extraction. A failed Cd could lead to overwriting .ml files
-          so we make it an error. *)
-          user_err Pp.(str ("Cd failed: " ^ err))
-      end;
-      Flags.if_verbose Feedback.msg_info (str (Sys.getcwd()))
 
 (* External dependencies *)
 
@@ -419,10 +397,6 @@ let rec synterp ~intern ?loc ~atts v =
     | VernacDeclareMLModule l ->
       let f = with_locality ~atts synterp_declare_ml_module l in
       EVernacDeclareMLModule f
-    | VernacChdir s ->
-      unsupported_attributes atts;
-      synterp_chdir s;
-      EVernacNoop
     | VernacExtraDependency(from,file,id) ->
       unsupported_attributes atts;
       synterp_extra_dep ?loc from file id;

@@ -1255,9 +1255,6 @@ command: [
 | WITH "Function" function_fix_definition LIST0 ( "with" function_fix_definition )      (* funind plugin *)
 | REPLACE "Functional" "Scheme" LIST1 fun_scheme_arg SEP "with"      (* funind plugin *)
 | WITH "Functional" "Scheme" fun_scheme_arg LIST0 ( "with" fun_scheme_arg )      (* funind plugin *)
-| DELETE "Cd"
-| REPLACE "Cd" ne_string
-| WITH "Cd" OPT ne_string
 | DELETE "Back"
 | REPLACE "Back" natural
 | WITH "Back" OPT natural

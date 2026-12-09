@@ -60,7 +60,7 @@ let classify_vernac e =
         options_affecting_stm_scheduling ->
        VtSideff ([], VtNow)
     | VernacBeginSection {v=id} -> VtSideff ([id], VtLater)
-    | VernacChdir _ | VernacExtraDependency _
+    | VernacExtraDependency _
     | VernacSetOption _ -> VtSideff ([], VtLater)
     (* (Local) Notations have to disappear *)
     | VernacEndSegment _ -> VtSideff ([], VtNow)
@@ -94,6 +94,7 @@ let classify_vernac e =
     | VernacExactProof _ -> VtQed (VtKeep VtKeepOpaque)
     (* Query *)
     | VernacShow _ | VernacPrint _ | VernacSearch _ | VernacLocate _
+    | VernacPwd
     | VernacCheckGuard | VernacValidateProof
     | VernacGlobalCheck _ | VernacCheckMayEval _ -> VtQuery
     (* ProofStep *)

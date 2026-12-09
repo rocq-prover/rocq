@@ -394,7 +394,6 @@ type synterp_vernac_expr =
 
   (* Auxiliary file and library management *)
   | VernacDeclareMLModule of string list
-  | VernacChdir of string option
   | VernacExtraDependency of qualid * string * Id.t option
 
   | VernacSetOption of bool (* Export modifier? *) * Goptions.option_name * option_setting
@@ -493,6 +492,7 @@ type nonrec synpure_vernac_expr =
   | VernacPrint of printable
   | VernacSearch of searchable * Goal_select.t option * qualid list search_restriction
   | VernacLocate of locatable
+  | VernacPwd
   | VernacRegister of qualid * register_kind
   | VernacPrimitive of ident_decl * CPrimitives.op_or_type * constr_expr option
   | VernacComments of comment list

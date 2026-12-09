@@ -767,7 +767,6 @@ debug_univ_name: [
 command: [
 | "Goal" type
 | "Pwd"
-| "Cd" OPT string
 | "Load" OPT "Verbose" [ string | ident ]
 | "Declare" "ML" "Module" LIST1 string
 | "Locate" reference

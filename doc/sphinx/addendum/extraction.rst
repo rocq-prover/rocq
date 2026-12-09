@@ -50,8 +50,9 @@ Generating ML Code
 
 The following commands also generate file(s). The generated file(s) are
 produced in the current working directory. It is possible to inspect what
-is the current directory with the command :cmd:`Pwd` and to change it with
-the command :cmd:`Cd`.
+is the current directory with the command :cmd:`Pwd`. The current directory
+is set by the command line option :n:`-output-directory` (see
+:ref:`command-line-options`).
   
 .. cmd:: Extraction Library @ident
 
@@ -102,26 +103,6 @@ in the Rocq sources.
 
    This command displays the current working directory (where the extracted
    files are produced).
-
-.. cmd:: Cd {? @string }
-
-   .. warn:: Command Cd is deprecated
-      :name: change-dir-deprecated
-
-      .. deprecated:: 8.20
-
-         Use the command line option :n:`-output-directory` instead
-         (see :ref:`command-line-options`), or the :opt:`Extraction
-         Output Directory` option.
-
-   .. warn:: Command Cd as a synonym of Pwd is deprecated.
-      :name: change-dir-pwd-deprecated
-
-      Use :cmd:`Pwd` instead.
-
-   If :n:`@string` is specified, changes the current directory according to
-   :token:`string` which can be any valid path.  Otherwise, it displays the
-   current directory as :cmd:`Pwd` does.
 
 Extraction Options
 -------------------
