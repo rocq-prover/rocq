@@ -64,8 +64,8 @@ let kind_searcher env = Decls.(function
     in
     Inr (fun x -> GlobRef.Set.mem x (Lazy.force schemes))
   | IsDefinition Instance ->
-    let instances = Typeclasses.all_instances () in
-    Inr (fun gr -> List.exists (fun c -> Environ.QGlobRef.equal env c.Typeclasses.is_impl gr) instances))
+    let instances = lazy (Class_tactics.typeclass_instances ()) in
+    Inr (fun gr -> GlobRef.Set.mem gr (Lazy.force instances)))
 
 let interp_constr_pattern env sigma ?(expected_type=Pretyping.WithoutTypeConstraint) c =
   let c = Constrintern.intern_gen expected_type ~pattern_mode:true env sigma c in

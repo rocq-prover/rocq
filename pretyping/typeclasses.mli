@@ -59,25 +59,9 @@ type typeclass = {
       no backtracking and sharing of resolution. *)
 }
 
-type instance = {
-  is_class: GlobRef.t;
-  is_info: hint_info;
-  is_impl: GlobRef.t;
-}
-
-val instances : env -> GlobRef.t -> instance list option
-(** [None] if not a class *)
-
-val instances_exn : env -> evar_map -> GlobRef.t -> instance list
-(** raise [TypeClassError] if not a class *)
-
 val typeclasses : unit -> typeclass list
-val all_instances : unit -> instance list
 
 val load_class : env -> typeclass -> unit
-
-val load_instance : env -> instance -> unit
-val remove_instance : env -> instance -> unit
 
 val class_info : env -> GlobRef.t -> typeclass option
 (** [None] if not a class *)
@@ -93,10 +77,6 @@ val dest_class_app : env -> evar_map -> EConstr.constr -> (typeclass * EConstr.E
 (** Just return None if not a class *)
 val class_of_constr : env -> evar_map -> EConstr.constr ->
   (EConstr.rel_context * ((typeclass * EConstr.EInstance.t) * constr list)) option
-
-val instance_impl : instance -> GlobRef.t
-
-val hint_priority : instance -> int option
 
 val is_class : env -> GlobRef.t -> bool
 
