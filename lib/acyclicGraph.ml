@@ -929,36 +929,47 @@ module Make (Point:Point) = struct
         | exception Not_found -> PMap.add canon u rmap, csts
       ) kept (PMap.empty, accu)
     in
-    let rec add_from u csts todo = match todo with
-      | [] -> csts
+    (* [seen] maps the points that are not kept already explored from [u]
+       to whether a path with a strict constraint reached them: a point is
+       explored at most twice, as a large path reaching a point explored
+       through a strict one only gives implied constraints. Exploring every
+       path is exponential in some graphs. *)
+    let rec add_from u csts seen todo = match todo with
+      | [] -> seen, csts
       | (v,strict)::todo ->
         let v = repr g v in
         (match PMap.find v.canon rmap with
          | v ->
            let d = if strict then Lt else Le in
            let csts = add_cst u d v csts in
-           add_from u csts todo
+           add_from u csts seen todo
          | exception Not_found ->
            (* v is not equal to any kept point *)
-           let todo = PMap.fold (fun v' strict' todo ->
-               (v',strict || strict') :: todo)
-               v.ltle todo
-           in
-           add_from u csts todo)
+           if PMap.is_empty v.ltle then add_from u csts seen todo else
+           match PMap.find_opt v.canon seen with
+           | Some strict' when strict' || not strict -> add_from u csts seen todo
+           | _ ->
+             let seen = PMap.add v.canon strict seen in
+             let todo = PMap.fold (fun v' strict' todo ->
+                 (v',strict || strict') :: todo)
+                 v.ltle todo
+             in
+             add_from u csts seen todo)
     in
     PSet.fold (fun u csts ->
       match repr_or_root g u with
       | None ->
-        let fold v r csts = match r with
-        | Root | Equiv _ -> csts
+        let fold v r (seen,csts as acc) = match r with
+        | Root | Equiv _ -> acc
         | Canonical arcv ->
           let strict = PSet.mem arcv.canon g.rootlt in
-          add_from u csts [v, strict]
+          add_from u csts seen [v, strict]
         in
-        PMap.fold fold g.entries csts
+        snd @@ PMap.fold fold g.entries (PMap.empty, csts)
       | Some arc ->
-        PMap.fold (fun v strict csts -> add_from u csts [v,strict])
-          arc.ltle csts)
+        snd @@ PMap.fold (fun v strict (seen,csts) ->
+            add_from u csts seen [v,strict])
+          arc.ltle (PMap.empty,csts))
       kept csts
 
   let mem q g = Index.mem q g.table
