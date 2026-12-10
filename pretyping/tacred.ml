@@ -1351,7 +1351,8 @@ let fold_commands cl env sigma c =
 
 (* call by value reduction functions *)
 let cbv_norm_flags flags ~strong env sigma t =
-  Cbv.(cbv_norm (create_cbv_infos flags ~strong env sigma) t)
+  if Reductionops.is_inert flags t then t
+  else Cbv.(cbv_norm (create_cbv_infos flags ~strong env sigma) t)
 
 let cbv_beta = cbv_norm_flags RedFlags.beta ~strong:true
 let cbv_betaiota = cbv_norm_flags RedFlags.betaiota ~strong:true

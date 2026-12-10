@@ -2537,7 +2537,19 @@ let rec kl info tab m =
     let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
     zip_term info tab (norm_head info tab nm) s
 
-and klt info tab e t = match kind t with
+and klt info tab e t =
+  (* A subterm without redex which the substitution does not touch is its
+     own normal form when nothing can be unfolded. *)
+  if info.i_cache.i_mode == Reduction
+     && (Constr.is_closed_normal t
+         || (Constr.no_redex t
+             && (Constr.definitely_closedn 0 t || is_subs_id (fst e))
+             && not (RedFlags.red_set info.i_flags RedFlags.fDELTA)
+             && TransparentState.is_empty (RedFlags.red_transparent info.i_flags)))
+  then subst_instance_constr (snd e) t
+  else klt_kind info tab e t
+
+and klt_kind info tab e t = match kind t with
 | Rel i ->
   begin match expand_rel i (fst e) with
   | Inl (n, Regular mt) -> kl info tab @@ lift_fconstr n mt

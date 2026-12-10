@@ -1078,7 +1078,11 @@ let case_pf ?(with_evars=false) ~dep (indarg, typ) =
   in
   let sigma = Typeclasses.make_unresolvables (fun x -> true) sigma in
   (* Note that the environment rel context does not matter for betaiota *)
-  let rec nf_betaiota c = EConstr.map sigma nf_betaiota (whd_betaiota ~metas:(meta_handler metas) env sigma c) in
+  let rec nf_betaiota c =
+    let raw = EConstr.Unsafe.to_constr c in
+    if Constr.no_redex raw && not (Constr.may_have_meta raw) then c
+    else EConstr.map sigma nf_betaiota (whd_betaiota ~metas:(meta_handler metas) env sigma c)
+  in
   (* Call the legacy refiner on the result *)
   let arg = match body with
   | RealCase (ci, u, pms, (p,r), iv, c) ->
