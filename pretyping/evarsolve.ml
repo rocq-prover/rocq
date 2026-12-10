@@ -521,7 +521,13 @@ let expansion_of_var sigma aliases x =
   | Some (VarAliasChain (l, x)) -> (true, Some x, l)
   | Some (NonVarAliasChain (l, a)) -> (true, Alias.repr sigma a, l)
 
-let rec expand_vars_in_term_using env sigma aliases t = match EConstr.kind sigma t with
+let rec expand_vars_in_term_using env sigma aliases t =
+  (* No variable to expand, and no let-in which could introduce an alias *)
+  let raw = EConstr.Unsafe.to_constr t in
+  if Constr.no_redex raw && not (Constr.may_have_var raw)
+     && Constr.definitely_closedn 0 raw
+  then t else
+  match EConstr.kind sigma t with
   | Rel n -> of_alias (normalize_alias aliases (RelAlias n))
   | Var id -> of_alias (normalize_alias aliases (VarAlias id))
   | _ ->
@@ -1721,7 +1727,16 @@ let rec invert_definition unify flags choose imitate_defs
 
   let sigma0 = evd in
 
-  let rec imitate (env', k as envk) (progress, sigma) t = match EConstr.kind sigma t with
+  let no_cstr_subst = Constrmap.is_empty cstr_subst in
+
+  let rec imitate (env', k as envk) (progress, sigma) t =
+  (* A subterm without evar, variable, free de Bruijn index, let-in or
+     beta-redex is imitated by itself *)
+  let raw = EConstr.Unsafe.to_constr t in
+  if no_cstr_subst && Constr.no_redex raw && not (Constr.may_have_var raw)
+     && Constr.definitely_closedn k raw
+  then (true, sigma), t
+  else match EConstr.kind sigma t with
   | Rel i when i > k ->
     let open Context.Rel.Declaration in
     begin match Environ.lookup_rel i env' with
