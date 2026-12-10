@@ -91,6 +91,7 @@ let has_undefined_evars evd t =
   if not (Constr.may_have_evar (EConstr.Unsafe.to_constr t)) then false
   else
     let rec f h t =
+      if EConstr.Expand.no_evar h t then () else
       let (h, knd) = EConstr.Expand.kind evd h t in
       match knd with
       | Evar _ -> raise NotInstantiatedEvar
@@ -105,6 +106,8 @@ let has_undefined_evars_or_metas evd t =
   if not (Constr.may_have_evar t' || Constr.may_have_meta t') then false
   else
     let rec has_ev t =
+      let t' = EConstr.Unsafe.to_constr t in
+      if not (Constr.may_have_evar t' || Constr.may_have_meta t') then () else
       match EConstr.kind evd t with
       | Evar _ | Meta _ -> raise NotInstantiatedEvar
       | _ -> EConstr.iter evd has_ev t in
@@ -688,6 +691,7 @@ let undefined_evars_of_term evd t =
   if not (Constr.may_have_evar (EConstr.Unsafe.to_constr t)) then Evar.Set.empty
   else
     let rec evrec acc c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then acc else
       match EConstr.kind evd c with
         | Evar (n, l) ->
           let acc = Evar.Set.add n acc in
@@ -753,7 +757,9 @@ let filtered_undefined_evars_of_evar_info (type a) ?cache sigma (evi : a evar_in
 let occur_evar_upto sigma n c =
   if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then false
   else
-    let rec occur_rec c = match EConstr.kind sigma c with
+    let rec occur_rec c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then () else
+      match EConstr.kind sigma c with
       | Evar (evk, _) -> if Evar.equal evk n then raise Occur
       | _ -> EConstr.iter sigma occur_rec c
     in
