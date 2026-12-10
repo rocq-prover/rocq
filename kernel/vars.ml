@@ -27,7 +27,9 @@ let closedn n c =
   | Constr.Unknown ->
     let rec closed_rec n c = match Constr.kind c with
       | Constr.Rel m -> if m > n then raise_notrace LocalOccur
-      | _ -> Constr.iter_with_binders succ closed_rec n c
+      | _ ->
+        if not (Constr.definitely_closedn n c) then
+          Constr.iter_with_binders succ closed_rec n c
     in
     try closed_rec n c; true with LocalOccur -> false
 
@@ -43,7 +45,9 @@ let noccurn n term =
   | Constr.Open | Constr.Unknown ->
     let rec occur_rec n c = match Constr.kind c with
       | Constr.Rel m -> if Int.equal m n then raise_notrace LocalOccur
-      | _ -> Constr.iter_with_binders succ occur_rec n c
+      | _ ->
+        if not (Constr.definitely_closedn (pred n) c) then
+          Constr.iter_with_binders succ occur_rec n c
     in
     try occur_rec n term; true with LocalOccur -> false
 
@@ -56,7 +60,9 @@ let noccur_between n m term =
   | Constr.Open | Constr.Unknown ->
     let rec occur_rec n c = match Constr.kind c with
       | Constr.Rel p -> if n <= p && p < n + m then raise_notrace LocalOccur
-      | _ -> Constr.iter_with_binders succ occur_rec n c
+      | _ ->
+        if not (Constr.definitely_closedn (pred n) c) then
+          Constr.iter_with_binders succ occur_rec n c
     in
     try occur_rec n term; true with LocalOccur -> false
 
@@ -151,7 +157,10 @@ let substn_many lamv n c =
           if k<=depth then c
           else if k-depth <= lv then lift_substituend depth (Array.unsafe_get lamv (k-depth-1))
           else Constr.mkRel (k-lv)
-      | _ -> Constr.map_with_binders succ substrec depth c in
+      | _ ->
+        (* nothing to substitute in a subterm closed at this depth *)
+        if Constr.definitely_closedn depth c then c
+        else Constr.map_with_binders succ substrec depth c in
     substrec n c
 
 let make_subst = function
