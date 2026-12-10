@@ -224,8 +224,9 @@ and eval_global kn =
       | exception Not_found -> anomaly (str "Unbound reference" ++ KerName.print kn)
       | { gdata_expr = e } -> eval_pure Ist.empty (Some kn) e
     in
-    (* Only closures are shared: a constructor value can have mutable fields. *)
-    let () = match v with ValCls _ -> Tac2env.cache_global kn v | _ -> () in
+    (* Sharing the value is sound: a definition is a syntactical value, which
+       excludes strings and constructors of types with mutable fields. *)
+    let () = Tac2env.cache_global kn v in
     v
 
 and eval_pure bnd kn = function
