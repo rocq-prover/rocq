@@ -51,7 +51,7 @@ let ppmp mp = pp(str (ModPath.debug_to_string mp))
 let ppcon con = pp(Constant.debug_print con)
 let ppprojrepr con = pp(Projection.Repr.print con)
 let ppproj p = pp(Projection.debug_print p)
-let ppkn kn = pp(str (KerName.to_string kn))
+let ppkn kn = pp(str (KerName.debug_to_string kn))
 let ppmind kn = pp(MutInd.debug_print kn)
 let ppind (kn,i) = pp(MutInd.debug_print kn ++ str"," ++int i)
 let ppsp sp = pp(pr_path sp)
@@ -385,7 +385,7 @@ let constr_display csr =
     let map = function None -> "?" | Some t -> term_display t in
     let l = List.map map l in
     "Evar("^(Pp.string_of_ppcmds (Evar.print e))^", [|"^(String.concat "; " l)^"|])"
-  | Const (c,u) -> "Const("^(Constant.to_string c)^","^(universes_display u)^")"
+  | Const (c,u) -> "Const("^(Constant.debug_to_string c)^","^(universes_display u)^")"
   | Ind ((sp,i),u) ->
       "MutInd("^(MutInd.to_string sp)^","^(string_of_int i)^","^(universes_display u)^")"
   | Construct (((sp,i),j),u) ->

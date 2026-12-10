@@ -1008,13 +1008,13 @@ let explain_undeclared_used_variables env sigma ~declared_vars ~type_vars ~infer
 
 let explain_ill_formed_constant env sigma cst kn =
   strbrk "Ill-formed constant" ++ spc () ++ pr_constant env cst ++ str ":" ++ spc () ++
-  strbrk "expected canonical name" ++ spc () ++ KerName.print kn ++ spc () ++
-  strbrk "but found" ++ spc () ++ KerName.print (Constant.canonical cst)
+  strbrk "expected canonical name" ++ spc () ++ KerName.debug_print kn ++ spc () ++
+  strbrk "but found" ++ spc () ++ KerName.debug_print (Constant.canonical cst)
 
 let explain_ill_formed_inductive env sigma mind kn =
   strbrk "Ill-formed inductive" ++ spc () ++ pr_inductive env (mind, 0) ++ str ":" ++ spc () ++
-  strbrk "expected canonical name" ++ spc () ++ KerName.print kn ++ spc () ++
-  strbrk "but found" ++ spc () ++ KerName.print (MutInd.canonical mind)
+  strbrk "expected canonical name" ++ spc () ++ KerName.debug_print kn ++ spc () ++
+  strbrk "but found" ++ spc () ++ KerName.debug_print (MutInd.canonical mind)
 
 let explain_too_large_array_literal sz =
   fmt "Array literal has size %d but array max size is %s." sz (Uint63.to_string Parray.max_length)
