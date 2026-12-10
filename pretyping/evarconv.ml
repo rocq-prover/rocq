@@ -1917,7 +1917,9 @@ let occur_evars sigma evs c =
      not (Constr.may_have_evar (EConstr.Unsafe.to_constr c))
   then false
   else
-    let rec occur_rec c = match EConstr.kind sigma c with
+    let rec occur_rec c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then () else
+      match EConstr.kind sigma c with
       | Evar (sp, args) ->
         if Evar.Set.mem sp evs then raise Occur
         else SList.Skip.iter occur_rec args
