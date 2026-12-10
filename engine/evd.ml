@@ -1891,8 +1891,10 @@ module MiniEConstr = struct
     | _ ->
       UnivSubst.map_universes_opt_subst_with_binders next self relevance_value qvar_value univ_value clos c
     and map_no_evars () c =
-      UnivSubst.map_universes_opt_subst_with_binders
-        no_evar_next map_no_evars relevance_value qvar_value univ_value () c
+      if not (Constr.may_have_univ c) then c
+      else
+        UnivSubst.map_universes_opt_subst_with_binders
+          no_evar_next map_no_evars relevance_value qvar_value univ_value () c
     in
     let clos = {
       evc_lift = 0;

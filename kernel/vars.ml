@@ -258,7 +258,10 @@ let replace_vars var_alist x =
       end
     | Constr.Evar _ ->
       CErrors.anomaly (Pp.str "Substituting an evar in the kernel")
-    | _ -> Constr.map_with_binders succ substrec n c
+    | _ ->
+      (* The evar check must still reach every evar *)
+      if not (Constr.may_have_var c || Constr.may_have_evar c) then c
+      else Constr.map_with_binders succ substrec n c
     in
     substrec 0 x
 
@@ -376,6 +379,7 @@ let subst_univs_level_constr subst c =
     (* XXX shouldn't Constr.map return the pointer equal term when unchanged instead? *)
     let changed = ref false in
     let rec aux t =
+      if not (Constr.may_have_univ t) then t else
       let t' = map_constr_relevance (UVars.subst_sort_level_relevance subst) t in
       let t = if t' == t then t else (changed := true; t') in
       match kind t with
@@ -434,6 +438,7 @@ let subst_instance_constr subst c =
   else
     let f u = UVars.subst_instance_instance subst u in
     let rec aux t =
+      if not (Constr.may_have_univ t) then t else
       let t = if CArray.is_empty (fst (UVars.Instance.to_array subst)) then t
         else map_constr_relevance (UVars.subst_instance_relevance subst) t
       in
@@ -544,8 +549,10 @@ let visit_kind_univs visit acc c =
 
 let sort_and_universes_of_constr ?(init=Sorts.Quality.Set.empty,Univ.Level.Set.empty) c =
   let rec aux s c =
-    let s = visit_kind_univs univs_and_qvars_visitor s (kind c) in
-    Constr.fold aux s c
+    if not (Constr.may_have_univ c) then s
+    else
+      let s = visit_kind_univs univs_and_qvars_visitor s (kind c) in
+      Constr.fold aux s c
   in
   aux init c
 

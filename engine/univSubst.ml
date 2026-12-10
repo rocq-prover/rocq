@@ -199,7 +199,9 @@ let map_universes_opt_subst_with_binders next aux frel fqual funiv k c =
   | _ -> Constr.map_with_binders next aux k c
 
 let nf_evars_and_universes_opt_subst fevar frel fqual funiv c =
-  let rec self () c = match Constr.kind c with
+  let rec self () c =
+    if not (Constr.may_have_evar c || Constr.may_have_univ c) then c else
+    match Constr.kind c with
   | Evar (evk, args) ->
     let args' = SList.Smart.map (self ()) args in
     begin match try fevar (evk, args') with Not_found -> None with
