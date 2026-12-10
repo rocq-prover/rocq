@@ -150,8 +150,9 @@ module type ConvCache = sig
 
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
+  type cache_mode = CChecked | CUnif
 
-  val make : ?size:int -> ?max_size:int -> unit -> t
+  val make : ?size:int -> ?max_size:int -> cache_mode -> t
   val find : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res
   val insert : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res -> unit
 end
@@ -163,13 +164,18 @@ module ConvCache32 : ConvCache = struct
 
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
+  type cache_mode = CChecked | CUnif
 
-  let make ?size:_ ?max_size:_ () = ()
+  let make ?size:_ ?max_size:_ _ = ()
   let find _ _ _ _ _ _ = CAbsent
   let insert _ _ _ _ _ _ _ = ()
 end
 
 module ConvCache64 : ConvCache = struct
+  type cache_res = CSuccess | CFailure | CAbsent
+  type conv_pb = Conv | Cumul
+  type cache_mode = CChecked | CUnif
+  exception OutOfPackingRange
 
   type t = {
     (* [gen] identifies the cache instance. It is included in
@@ -177,6 +183,8 @@ module ConvCache64 : ConvCache = struct
        that persist across conversion problems, so that a new cache
        instance can assign a fresh id to avoid unsound cache hits. *)
     gen : int;
+    (* In unification mode, only negative cache entries are stored by [insert]. *)
+    mode : cache_mode;
     (* Cell id counter. Holds the last assigned [fid]. *)
     mutable nfid : fid;
     (* Maximum [fid] stored in the cache. *)
@@ -191,10 +199,6 @@ module ConvCache64 : ConvCache = struct
     mutable nlifts : int;
   }
 
-  type cache_res = CSuccess | CFailure | CAbsent
-  type conv_pb = Conv | Cumul
-  exception OutOfPackingRange
-
   let id_bits = 31
   let id_mask = (1 lsl id_bits) - 1
   let max_gen = max_int lsr id_bits
@@ -207,9 +211,10 @@ module ConvCache64 : ConvCache = struct
       !generation
     else -1
 
-  let make ?(size = 256) ?(max_size = max_int) () =
+  let make ?(size = 256) ?(max_size = max_int) cmode =
     {
       gen = get_gen ();
+      mode = cmode;
       nfid = default_fid;
       max_fid = default_fid;
       key = Array.make size 0;
@@ -337,13 +342,15 @@ module ConvCache64 : ConvCache = struct
     cache.meta <- meta
 
   let insert cache f1 l1 f2 l2 pb res =
+    let raw_res = match res with
+      | CSuccess -> 1
+      | CFailure -> 0
+      | CAbsent -> anomaly (Pp.str "Trying to store an absence in the conversion cache.")
+    in
+    (* In unification mode, only negative entries are stored. *)
+    if cache.mode = CUnif && raw_res = 1 then () else
     try
       let (pk, meta0) = pack_entries cache f1 l1 f2 l2 pb in
-      let raw_res = match res with
-        | CSuccess -> 1
-        | CFailure -> 0
-        | CAbsent -> anomaly (Pp.str "Trying to store an absence in the conversion cache.")
-      in
       if cache.cnt < cache.max_size then begin
         if 2 * (cache.cnt + 1) > Array.length cache.key then
           resize cache;

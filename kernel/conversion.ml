@@ -126,8 +126,8 @@ type 'a kernel_conversion_function = env -> 'a -> 'a -> (unit, unit) result
 
 (* functions of this type can be called from outside the kernel *)
 type 'a extended_conversion_function =
-  ?l2r:bool -> ?use_cache:bool -> ?reds:TransparentState.t -> env ->
-  ?evars:evar_handler ->
+  ?l2r:bool -> ?use_cache:bool -> ?cache_mode:CClosure.ConvCache.cache_mode ->
+  ?reds:TransparentState.t -> env -> ?evars:CClosure.evar_handler ->
   'a -> 'a -> (unit, unit) result
 
 type payload = ..
@@ -1014,13 +1014,13 @@ and convert_list l2r infos lft1 lft2 v1 v2 cuniv = match v1, v2 with
   convert_list l2r infos lft1 lft2 v1 v2 cuniv
 | _, _ -> raise NotConvertible
 
-let clos_gen_conv (type err) ~typed ~use_cache trans cv_pb l2r evars env graph univs t1 t2 =
+let clos_gen_conv (type err) ~typed ~use_cache ~cache_mode trans cv_pb l2r evars env graph univs t1 t2 =
   NewProfile.profile "Conversion" begin fun () ->
       let reds = RedFlags.red_add_transparent RedFlags.betaiotazeta trans in
       let infos = create_conv_infos ~univs:graph ~evars reds env in
       let module Error = struct type payload += Error of err end in
       let box e = Error.Error e in
-      let cache = if use_cache then Some (ConvCache.make ()) else None
+      let cache = if use_cache then Some (ConvCache.make cache_mode) else None
       in
       let infos = {
         cnv_inf = infos;
@@ -1087,7 +1087,7 @@ let () =
   in
   CClosure.set_conv conv
 
-let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(reds=TransparentState.full) env ?(evars=default_evar_handler env) t1 t2 =
+let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(cache_mode=ConvCache.CUnif) ?(reds=TransparentState.full) env ?(evars=default_evar_handler env) t1 t2 =
   let univs = Environ.universes env in
   let state = univs in
   let b =
@@ -1095,7 +1095,7 @@ let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(reds=TransparentStat
     else eq_constr_univs univs t1 t2
   in
     if b then Result.Ok ()
-    else match clos_gen_conv ~typed ~use_cache reds cv_pb l2r evars env univs (state, checked_universes) t1 t2 with
+    else match clos_gen_conv ~typed ~use_cache ~cache_mode reds cv_pb l2r evars env univs (state, checked_universes) t1 t2 with
     | Result.Ok (_ : 'a * ('a, Empty.t) universe_compare)-> Result.Ok ()
     | Result.Error None -> Result.Error ()
     | Result.Error (Some e) -> Empty.abort e
@@ -1103,15 +1103,15 @@ let gen_conv ~typed cv_pb ?(l2r=false) ?(use_cache=false) ?(reds=TransparentStat
 let conv = gen_conv ~typed:false CONV
 let conv_leq = gen_conv ~typed:false CUMUL
 
-let generic_conv cv_pb ~l2r ?(use_cache=false) reds env ?(evars=default_evar_handler env) state t1 t2 =
+let generic_conv cv_pb ~l2r ?(use_cache=false) ?(cache_mode=ConvCache.CUnif) reds env ?(evars=default_evar_handler env) state t1 t2 =
   let graph = Environ.universes env in
-  match clos_gen_conv ~typed:false ~use_cache reds cv_pb l2r evars env graph state t1 t2 with
+  match clos_gen_conv ~typed:false ~use_cache ~cache_mode reds cv_pb l2r evars env graph state t1 t2 with
   | Result.Ok (s, _) -> Result.Ok s
   | Result.Error e -> Result.Error e
 
 let default_conv cv_pb env t1 t2 =
   let use_cache = Environ.cache_conversion env in
-    gen_conv ~typed:true cv_pb ~use_cache env t1 t2
+    gen_conv ~typed:true cv_pb ~use_cache ~cache_mode:ConvCache.CChecked env t1 t2
 
 let default_conv_leq = default_conv CUMUL
 

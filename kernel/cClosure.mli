@@ -65,8 +65,11 @@ module ConvCache : sig
 
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
+  type cache_mode = CChecked | CUnif
+  (* In unification mode (i.e. [CUnif]), only negative cache entries are stored by
+     [insert].*)
 
-  val make : ?size:int -> ?max_size:int -> unit -> t
+  val make : ?size:int -> ?max_size:int -> cache_mode -> t
   val find : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res
   val insert : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res -> unit
 end

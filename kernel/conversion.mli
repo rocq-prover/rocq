@@ -16,8 +16,8 @@ open Environ
 
 type 'a kernel_conversion_function = env -> 'a -> 'a -> (unit, unit) result
 type 'a extended_conversion_function =
-  ?l2r:bool -> ?use_cache:bool -> ?reds:TransparentState.t -> env ->
-  ?evars:CClosure.evar_handler ->
+  ?l2r:bool -> ?use_cache:bool -> ?cache_mode:CClosure.ConvCache.cache_mode ->
+  ?reds:TransparentState.t -> env -> ?evars:CClosure.evar_handler ->
   'a -> 'a -> (unit, unit) result
 
 type conv_pb = CONV | CUMUL
@@ -61,7 +61,7 @@ val conv_leq : types extended_conversion_function
 
 (** The failure values depend on the universe state functions
     (for better error messages). *)
-val generic_conv : conv_pb -> l2r:bool -> ?use_cache:bool
+val generic_conv : conv_pb -> l2r:bool -> ?use_cache:bool -> ?cache_mode:CClosure.ConvCache.cache_mode
   -> TransparentState.t -> env -> ?evars:CClosure.evar_handler
   -> ('a, 'err) generic_conversion_function
 
