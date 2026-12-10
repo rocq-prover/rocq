@@ -840,7 +840,10 @@ let add_poly_constraints ?src d c =
   { d with universes = UState.add_poly_constraints ?src d.universes c }
 
 let add_constraints d c =
-  { d with universes = UState.add_constraints d.universes c }
+  (* Syntactic equality tests report their universe constraints this way and
+     most often have none. *)
+  if UnivProblem.Set.is_empty c then d
+  else { d with universes = UState.add_constraints d.universes c }
 
 (*** /Lifting... ***)
 
