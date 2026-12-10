@@ -246,9 +246,9 @@ let check_with ustate vmstate env mp (sign,cst,vm) = function
     let struc', _subreso, cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
     NoFunctor struc', cst, vm
 
-let check_with_alg ustate vmstate env mp (sign, alg, cst, vm) wd =
+let check_with_alg ustate vmstate env mp (sign, cst, vm) wd =
   let struc, cst, vm = check_with ustate vmstate env mp (sign, cst, vm) wd in
-  struc, MEwith (alg, wd), cst, vm
+  struc, cst, vm
 
 let rec translate_apply ustate env inl mp subst (sign, cst) args = match args with
 | [] ->
@@ -290,14 +290,13 @@ let rec translate_mse (cst, ustate) (vm, vmstate) env mpo inl me = match me with
         let mt = lookup_modtype mp1 env in
         mod_type mt
     in
-    sign, me, cst, vm
+    sign, cst, vm
   | MEapply _ ->
     let fe, args = decompose_apply [] me in
-    let (sign, alg, cst, vm) = translate_mse (cst, ustate) (vm, vmstate) env mpo inl fe in
+    let (sign, cst, vm) = translate_mse (cst, ustate) (vm, vmstate) env mpo inl fe in
     let mp = match mpo with Some mp -> mp | None -> mp_from_mexpr fe in
     let (sign, cst) = translate_apply ustate env inl mp empty_subst (sign, cst) args in
-    let alg = List.fold_left (fun accu arg -> MEapply (accu, arg)) alg args in
-    (sign, alg, cst, vm)
+    (sign, cst, vm)
   | MEwith(me, with_decl) ->
     assert (Option.is_empty mpo); (* No 'with' syntax for modules *)
     let mp = mp_from_mexpr me in
@@ -307,11 +306,11 @@ let mk_modtype = Mod_declarations.make_module_type
 
 let rec translate_mse_funct (cst, ustate) (vm, vmstate) env ~is_mod mp inl mse = function
   | [] ->
-    let sign,alg,cst,vm = translate_mse (cst, ustate) (vm, vmstate) env (if is_mod then Some mp else None) inl mse in
+    let sign,cst,vm = translate_mse (cst, ustate) (vm, vmstate) env (if is_mod then Some mp else None) inl mse in
     let sign =
       if is_mod then sign
       else subst_modtype_signature (mp_from_mexpr mse) mp sign in
-    sign, MENoFunctor alg, cst, vm
+    sign, MENoFunctor mse, cst, vm
   | (mbid, ty, ty_inl) :: params ->
     let mp_id = MPbound mbid in
     let mtb, cst, vm = translate_modtype (cst, ustate) (vm, vmstate) env mp_id ty_inl ([],ty) in
