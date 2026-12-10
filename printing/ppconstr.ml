@@ -269,12 +269,22 @@ let pr_id = Id.print
 let pr_qualid = pr_qualid
 let pr_patvar = pr_id
 
-let pr_inside_universe_instance i =
+let pr_inside_universe_instance (i: instance_expr) =
   let ql = i.univannot_qualities in
   let ul = i.univannot_levels in
-  (if List.is_empty ql then mt()
-   else prlist_with_sep spc pr_quality_expr ql ++ strbrk " ; ")
-  ++ prlist_with_sep spc pr_univ_level_expr ul
+  let ext_ql = i.univannot_extensible_qualities in
+  let ext_ul = i.univannot_extensible_levels in
+  let pr_ext ext l =
+    if ext then
+      (if List.is_empty l then str "+" else strbrk " +")
+    else mt()
+  in
+  if (not ext_ql) && (List.is_empty ql) then
+    prlist_with_sep spc pr_univ_level_expr ul ++ pr_ext ext_ul ul
+  else
+    prlist_with_sep spc pr_quality_expr ql ++ pr_ext ext_ql ql ++
+    strbrk " ; " ++
+    prlist_with_sep spc pr_univ_level_expr ul ++ pr_ext ext_ul ul
 
 let pr_universe_instance l =
   pr_opt_no_spc (pr_univ_annot pr_inside_universe_instance) l
