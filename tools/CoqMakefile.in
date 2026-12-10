@@ -48,7 +48,8 @@ CAMLFLAGS         := $(COQMF_CAMLFLAGS)
 HASNATDYNLINK     := $(COQMF_HASNATDYNLINK)
 OCAMLWARN         := $(COQMF_WARN)
 
-PACKAGE_FLAGS     := $(foreach pkg,$(COQMF_PACKAGES),-package $(pkg))
+PACKAGE_FLAGS        := $(foreach pkg,$(COQMF_PACKAGES),-package $(pkg))
+OCAMLPACKAGE_FLAGS := $(foreach pkg,$(COQMF_OCAML_PACKAGES),-package $(pkg))
 COQLIBS           += $(PACKAGE_FLAGS)
 COQLIBS_NOML      += $(PACKAGE_FLAGS)
 CMDLINE_COQLIBS   += $(PACKAGE_FLAGS)
@@ -143,7 +144,7 @@ CAMLDEBUG ?=
 COQDEBUG ?=
 
 # Extra packages to be linked in (as in findlib -package)
-CAMLPKGS ?=
+CAMLPKGS ?= $(OCAMLPACKAGE_FLAGS)
 FINDLIBPKGS = -package rocq-runtime.plugins.ltac $(PACKAGE_FLAGS) $(CAMLPKGS)
 
 # Option for making timing files
@@ -925,15 +926,15 @@ $(addsuffix .d,$(ALLSRCFILES)): $(GENMLFILES)
 
 $(addsuffix .d,$(MLIFILES)): %.mli.d: %.mli
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLGFILES)): %.mlg.d: %.ml
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLFILES)): %.ml.d: %.ml
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLLIBFILES)): %.mllib.d: %.mllib
 	$(SHOW)'OCAMLLIBDEP $<'

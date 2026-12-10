@@ -457,9 +457,9 @@ separated by whitespace:
   are ``-Q``, ``-I``, ``-R`` and ``-native-compiler``.
 * ``-arg`` options for other options of `rocq compile` that don’t fall in the above set.
 * Options specific to ``rocq makefile``. Currently these include ``-docroot``,
-  ``-generate-meta-for-package`` (see below for details), ``--rocq-package``,
-  ``--package-version``, ``--description``, ``--legacy-support``, and
-  ``--no-rocq-package-warning``.
+  ``-generate-meta-for-package`` (see below for details), ``-ocaml-package`` (also accepted as ``-ocaml-package``),
+  ``--rocq-package``, ``--package-version``, ``--description``,
+  ``--legacy-support``, and ``--no-rocq-package-warning``.
 * Directory names, which include all appropriate files in the directory and
   its subdirectories.
 * Comments, started with an unquoted ``#`` and continuing to the end of the
@@ -491,10 +491,15 @@ Projects that include plugins (i.e. `.ml` or `.mlg` OCaml source files) must hav
 If the project has only a single plugin, the ``META`` file can be
 generated automatically when the option ``-generate-meta-for-package my-package``
 is given. The generated file makes the plugin available
-to the :cmd:`Declare ML Module` as ``my-package.plugin``. If the generated file
-doesn't suit your needs (for instance because it depends on some OCaml
-packages) or your project has multiple plugins, then create a file named
-``META.my-package`` and list it in the ``_RocqProject`` file.
+to the :cmd:`Declare ML Module` as ``my-package.plugin``. If the plugin
+depends on OCaml/findlib packages, declare them with one or more
+``-ocaml-package`` options: they are added to the ``requires`` field of the
+generated ``META`` file and to the initial value of the :n:`CAMLPKGS` make
+variable. This is distinct from ``-package``, which declares Rocq package
+dependencies (for ``.v`` files), not OCaml plugin dependencies. If the
+generated file still doesn't suit your needs or your project has multiple
+plugins, then create a file named ``META.my-package`` and list it in the
+``_RocqProject`` file.
 You can use ``ocamlfind lint META.my-package`` to lint the hand written file.
 Typically ``my-package`` is the name of the ``OPAM`` package for your
 project (which conventionally starts with ``rocq-``). If the project
@@ -704,7 +709,8 @@ section of the generated makefile. These include:
 - :n:`CAMLPKGS`
    can be used to specify third party findlib packages, and is
    passed to the OCaml compiler on building or linking of modules. Eg:
-   ``-package yojson``.
+   ``-package yojson``. The ``-ocaml-package`` option of the
+   ``_RocqProject`` file also adds to this variable.
 - :n:`CAMLFLAGS`
    can be used to specify additional flags to the OCaml
    compiler, like ``-bin-annot`` or ``-w``....

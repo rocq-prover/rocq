@@ -22,6 +22,7 @@ let usage_coq_makefile ~ok =
 \nrocq makefile .... [file.v] ... [file.ml[ig]?] ... [file.ml{lib,pack}]\
 \n  ... [-I dir] ... [-R physicalpath logicalpath]\
 \n  ... [-Q physicalpath logicalpath] ... [-package package]\
+\n  ... [-ocaml-package package]\
 \n  ... [VARIABLE = value] ... [-arg opt] ... [-docroot path]\
 \n  ... [-f file] [-o file] [--rocq-package package]\
 \n  ... [--package-version version] [--description text]\
@@ -45,6 +46,9 @@ let usage_coq_makefile ~ok =
 \n  is \"logicalpath\".\
 \n[-package package]: add the given Rocq (findlib) package and its\
 \n  dependencies to the load path.\
+\n[-ocaml-package package]: add the given OCaml (findlib) package as a\
+\n  dependency of the project's plugins. This option can be repeated.\
+\n[-ocaml-package package]: alias for -ocaml-package.\
 \n[-coqlib dir]: set the Rocq Corelib directory\
 \n[VARIABLE = value]: Add the variable definition \"VARIABLE=value\"\
 \n[-arg opt]: send option \"opt\" to rocq compile\
@@ -230,11 +234,13 @@ let generate_legacy_meta_file p proj =
         meta_field "version" p.package_version ^
         meta_field "description" p.package_description
       in
+      let requires =
+        meta_requires_field ((if p.ocaml_packages = [] then "rocq-runtime.plugins.ltac" else "rocq-runtime.vernac") :: p.ocaml_packages)
+      in
       let meta : _ format = {|
 %spackage "plugin" (
   directory = "."
-  requires = "rocq-runtime.plugins.ltac"
-  archive(byte) = "%s.cma"
+  %s  archive(byte) = "%s.cma"
   archive(native) = "%s.cmxa"
   plugin(byte) = "%s.cma"
   plugin(native) = "%s.cmxs"
@@ -242,7 +248,7 @@ let generate_legacy_meta_file p proj =
 directory = "."
 |}
       in
-      let meta = Printf.sprintf meta metadata cmname cmname cmname cmname in
+      let meta = Printf.sprintf meta metadata requires cmname cmname cmname cmname in
       output_string oc meta;
       close_out oc;
       { p with meta_file = Present f }
@@ -268,7 +274,10 @@ let generate_rocq_package_meta_file p pkg =
   let plugin_meta = match plugin with
     | None -> ""
     | Some (_, cmname) ->
-        let requires = meta_requires_field ("rocq-runtime.plugins.ltac" :: p.packages) in
+        let requires =
+          meta_requires_field
+            ((if p.ocaml_packages = [] then "rocq-runtime.plugins.ltac" else "rocq-runtime.vernac") :: (p.packages @ p.ocaml_packages))
+        in
         sprintf {|
 package "plugin" (
   directory = "."
@@ -340,7 +349,9 @@ let section oc s =
   fprintf oc "%s\n\n" sharps
 ;;
 
-let generate_conf_includes oc { ml_includes; r_includes; q_includes; packages; rocq_package; _ } =
+let generate_conf_includes oc
+    { ml_includes; r_includes; q_includes; packages; ocaml_packages;
+      rocq_package; _ } =
   section oc "Path directives (-I, -R, -Q).";
   let module S = String in
   let map = map_sourced_list in
@@ -362,6 +373,7 @@ let generate_conf_includes oc { ml_includes; r_includes; q_includes; packages; r
     (S.concat " " (map_cmdline (fun ({ path },l) -> dash2 "Q" path l) q_includes))
     (S.concat " " (map_cmdline (fun ({ path },l) -> dash2 "R" path l) r_includes));
   fprintf oc "COQMF_PACKAGES = %s\n" (S.concat " " packages);
+  fprintf oc "COQMF_OCAML_PACKAGES = %s\n" (S.concat " " ocaml_packages);
 ;;
 
 let windrive s =

@@ -1,0 +1,12 @@
+-R src test
+-R theories test
+-I src
+-ocaml-package foo
+
+src/test_plugin.mlpack
+src/test.mlg
+src/test.mli
+src/test_aux.ml
+src/test_aux.mli
+theories/test.v
+-generate-meta-for-package coq-test-suite

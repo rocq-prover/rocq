@@ -1,0 +1,12 @@
+{
+open Ltac_plugin
+}
+DECLARE PLUGIN "coq-test-suite.plugin"
+
+VERNAC COMMAND EXTEND Test CLASSIFIED AS SIDEFF
+  | [ "TestCommand" ] -> { () }
+END
+
+TACTIC EXTEND test
+| [ "test_tactic" ] -> { Test_aux.tac }
+END
