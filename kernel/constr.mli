@@ -81,6 +81,35 @@ val may_have_univ : constr -> bool
 val may_have_var : constr -> bool
 (** [may_have_var t] is true exactly when [t] contains a syntactic Var. *)
 
+val hash : constr -> int
+(** Constant-time hash, stored in the term. It ignores binder names,
+    relevance marks, casts, universe instances, the contents of sorts, the
+    types of let-ins and the inversion data of matches; global references
+    are hashed through their canonical names. It is thus compatible with
+    [equal] and with every coarser syntactic equality which ignores at most
+    those components, such as [Termops.ConstrData.equal]. *)
+
+val fine_hash : constr -> int
+(** Constant-time hash, stored in the term. Unlike [hash] it also depends on
+    binder names, universe instances and the contents of sorts: a function
+    of the term up to the canonical names of global references, relevance
+    marks and casts. Used as a key for hash-consing. *)
+
+val hash_differs : constr -> constr -> bool
+(** If [hash_differs t1 t2] then [t1] and [t2] are different for [equal] and
+    for every syntactic equality coarser than it: up to binder names,
+    relevance marks, universes and sorts.  Constant time. *)
+
+val hash_differs_noevar : constr -> constr -> bool
+(** Same as [hash_differs] but only holds when neither term contains an
+    evar, so that the conclusion extends to the equalities which see through
+    defined evars. *)
+
+val hash_differs_noevar_noproj : constr -> constr -> bool
+(** Same as [hash_differs_noevar] but only holds when neither term contains
+    a primitive projection node either, so that the conclusion extends to the
+    equalities which identify a primitive projection with its constant. *)
+
 val may_have_proj : constr -> bool
 (** [may_have_proj t] is true exactly when [t] contains a [Proj] node. *)
 

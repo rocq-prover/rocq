@@ -1441,67 +1441,12 @@ let rec compare m n =
 
 let equal m n = Int.equal (compare m n) 0
 
-(* Exported hashing fonction on constr, used mainly in plugins. *)
+(* Exported hashing function on constr, used mainly in plugins.  The hash
+   stored in terms is coarser than [compare]: it ignores at least what
+   [compare] ignores (names, relevance, universes) and it is invariant under
+   the two ways [compare] sees through casts. *)
 
-open UVars
-open Hashset.Combine
-
-let rec hash t =
-  match kind t with
-    | Var i -> combinesmall 1 (Id.hash i)
-    | Sort s -> combinesmall 2 (Sorts.hash s)
-    | Cast (c, k, t) ->
-      let hc = hash c in
-      let ht = hash t in
-      combinesmall 3 (combine3 hc (hash_cast_kind k) ht)
-    | Prod (_, t, c) -> combinesmall 4 (combine (hash t) (hash c))
-    | Lambda (_, t, c) -> combinesmall 5 (combine (hash t) (hash c))
-    | LetIn (_, b, t, c) ->
-      combinesmall 6 (combine3 (hash b) (hash t) (hash c))
-    | App (c,l) -> begin match kind c with
-        | Cast (c, _, _) -> hash (mkApp (c,l)) (* WTF *)
-        | _ -> combinesmall 7 (combine (hash_term_array l) (hash c))
-      end
-    | Evar (e,l) ->
-      combinesmall 8 (combine (Evar.hash e) (hash_term_list l))
-    | Const (c,u) ->
-      combinesmall 9 (combine (Constant.UserOrd.hash c) (Instance.hash u))
-    | Ind (ind,u) ->
-      combinesmall 10 (combine (Ind.UserOrd.hash ind) (Instance.hash u))
-    | Construct (c,u) ->
-      combinesmall 11 (combine (Construct.UserOrd.hash c) (Instance.hash u))
-    | Case (_ , u, pms, (p,r), iv, c, bl) ->
-      combinesmall 12 (combine5 (hash c) (hash_invert iv) (hash_term_array pms) (Instance.hash u)
-                         (combine3 (hash_under_context p) (Sorts.relevance_hash r) (hash_branches bl)))
-    | Fix (_ln ,(_, tl, bl)) ->
-      combinesmall 13 (combine (hash_term_array bl) (hash_term_array tl))
-    | CoFix(_ln, (_, tl, bl)) ->
-       combinesmall 14 (combine (hash_term_array bl) (hash_term_array tl))
-    | Meta n -> combinesmall 15 n
-    | Rel n -> combinesmall 16 n
-    | Proj (p,r, c) ->
-      combinesmall 17 (combine3 (Projection.UserOrd.hash p) (Sorts.relevance_hash r) (hash c))
-    | Int i -> combinesmall 18 (Uint63.hash i)
-    | Float f -> combinesmall 19 (Float64.hash f)
-    | String s -> combinesmall 20 (Pstring.hash s)
-    | Array(u,t,def,ty) ->
-      combinesmall 21 (combine4 (Instance.hash u) (hash_term_array t) (hash def) (hash ty))
-
-and hash_invert = function
-  | NoInvert -> 0
-  | CaseInvert {indices;} ->
-    combinesmall 1 (hash_term_array indices)
-
-and hash_term_array t =
-  Array.fold_left (fun acc t -> combine acc (hash t)) 0 t
-
-and hash_term_list t =
-  SList.Skip.fold (fun acc t -> combine (hash t) acc) 0 t
-
-and hash_under_context (_, t) = hash t
-
-and hash_branches bl =
-  Array.fold_left (fun acc t -> combine acc (hash_under_context t)) 0 bl
+let hash = Constr.hash
 
 end
 

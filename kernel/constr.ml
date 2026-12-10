@@ -169,7 +169,6 @@ module View :
 sig
   external unwrap : ('constr, 'types, 'sort, 'univs, 'r) Wrap.t -> ('constr, 'types, 'sort, 'univs, 'r) kind_of_term = "%identity"
   val wrap : (t, t, Sorts.t, Instance.t, Sorts.relevance) kind_of_term -> (t, t, Sorts.t, Instance.t, Sorts.relevance) Wrap.t
-  val hash : t -> int [@@ocaml.warning "-32"]
   val may_have_evar : t -> bool
   val may_have_meta : t -> bool
   val may_have_univ : t -> bool
@@ -178,9 +177,14 @@ sig
   val may_have_const : t -> bool
   val is_closed_normal : t -> bool
   val no_redex : t -> bool
+  val fine_hash : t -> int
   val closedn_status : int -> t -> closedn_status
   val definitely_closedn : int -> t -> bool
   val max_rel : t -> int
+  val hash : t -> int
+  val hash_differs : t -> t -> bool
+  val hash_differs_noevar : t -> t -> bool
+  val hash_differs_noevar_noproj : t -> t -> bool
 end =
 struct
 
@@ -197,9 +201,10 @@ let[@inline always] stored_hash (T k) =
   let fields : int array = Obj.magic k in
   Array.unsafe_get fields (Array.length fields - 1)
 
-(* The upper fourteen non-sign bits cache a conservative syntactic summary.  The
-   low seven encode the relative binder bound: the low six bits are a lower
-   bound and the high bit means that the actual bound may be greater.  The
+(* Bits 16 to 29 of the stored word, above the hash, cache a conservative
+   syntactic summary.  The low seven encode the relative binder bound: the
+   low six bits are a lower bound and the high bit means that the actual
+   bound may be greater.  The
    remaining seven bits record the occurrence of, respectively: an Evar; a
    Meta; anything a universe, sort or relevance substitution could act on (a
    non-empty instance, a sort other than SProp, Prop and Set, a relevance
@@ -226,9 +231,8 @@ let syntactic_flag_mask =
   lor may_have_var_bit lor may_have_proj_bit lor may_reduce_bit
   lor may_have_const_bit
 let summary_mask = rel_bound_mask lor syntactic_flag_mask
-let summary_shift = Sys.int_size - 1 - (rel_bound_bits + 8)
-let summary_field_mask = summary_mask lsl summary_shift
-let semantic_hash_mask = lnot summary_field_mask
+let summary_shift = 16
+let semantic_hash_mask = (1 lsl 16) - 1
 
 let[@inline] pack h summary =
   assert (0 <= summary && summary <= summary_mask);
@@ -240,8 +244,15 @@ let[@inline] summary_of_stored_hash h =
 let[@inline] rel_bound_of_stored_hash h =
   summary_of_stored_hash h land rel_bound_mask
 
-(* Designed so that [Constr.equal t1 t2 = true] implies [hash t1 = hash t2]. *)
-let[@inline] hash c = hash_of_stored_hash (stored_hash c)
+(* The hash is designed to be coarser than every syntactic equality on terms:
+   it ignores binder names, relevance marks, casts, universe instances and
+   the contents of sorts, and it uses the canonical names of global
+   references.  Hence [Constr.equal t1 t2 = true] implies [hash t1 = hash t2],
+   and so does equality up to universes (whatever the universe graph or the
+   cumulativity direction).  The same holds for the equalities of [EConstr],
+   which see through defined evars, as soon as neither term contains an evar.
+   It also ignores the type of let-ins and the inversion data of matches, so
+   as to be coarser than the syntactic test of the kernel conversion. *)
 let[@inline] rel_bound c = rel_bound_of_stored_hash (stored_hash c)
 let[@inline] may_have_evar c =
   stored_hash c land (may_have_evar_bit lsl summary_shift) <> 0
@@ -287,6 +298,34 @@ let univ_of_sort (s : Sorts.t) = match s with
 | Sorts.SProp | Sorts.Prop | Sorts.Set -> 0
 | Sorts.Type _ | Sorts.GSort _ | Sorts.VSort _ -> may_have_univ_bit
 
+(* Only the bits below the summary: on those, [combine] is a ring morphism,
+   which makes the hash of an application independent of the way its
+   arguments are split between nested application nodes. *)
+let low_hash_mask = (1 lsl 12) - 1
+let[@inline] fine x = x lsl 12
+let[@inline] fine_instance u =
+  if UVars.Instance.is_empty u then 0 else UVars.Instance.hash u lsl 12
+let[@inline] fine_name na = match na.Context.binder_name with
+| Anonymous -> 0
+| Name id -> Id.hash id lsl 12
+
+let[@inline] hash c = stored_hash c land low_hash_mask
+
+let[@inline] fine_hash c = stored_hash c land semantic_hash_mask
+let[@inline] hash_differs c1 c2 =
+  (stored_hash c1 lxor stored_hash c2) land low_hash_mask <> 0
+
+let[@inline] hash_differs_noevar c1 c2 =
+  let h1 = stored_hash c1 and h2 = stored_hash c2 in
+  (h1 lxor h2) land low_hash_mask <> 0
+  && (h1 lor h2) land (may_have_evar_bit lsl summary_shift) = 0
+
+let[@inline] hash_differs_noevar_noproj c1 c2 =
+  let h1 = stored_hash c1 and h2 = stored_hash c2 in
+  (h1 lxor h2) land low_hash_mask <> 0
+  && (h1 lor h2)
+     land ((may_have_evar_bit lor may_have_proj_bit) lsl summary_shift) = 0
+
 (* An index which is not positive is not that of a bound variable, but it is
    not inert either: [lift] shifts it, see [liftn].  Plugins produce such
    indices transiently, by lifting with a negative amount.  The bound of a
@@ -306,6 +345,19 @@ let[@inline] rel_bound_under n b =
   let lo = (b land rel_bound_value_mask) - n in
   (if lo > 0 then lo else 0)
   lor (b land (rel_bound_unknown_bit lor syntactic_flag_mask))
+
+(* The hash of a child is scrambled before it is combined into its parent.
+   Without this the hash is linear in the hashes of the leaves, so that
+   [f (g x)] and [g (f x)], or [A -> B -> C] and [B -> A -> C], collide.
+   For every [k], the low [k] bits of the result only depend on the low [k]
+   bits of the argument, and the head of an application is used unscrambled
+   as the seed, which keeps the invariants stated at [low_hash_mask] and
+   [App]. *)
+let[@inline] mix h = h lxor (h lsl 9)
+let[@inline] combine x y = Hashset.Combine.combine x (mix y)
+(* Constructor tags are spread over the whole word: with small tags the hash
+   of a sort is that of some de Bruijn index. *)
+let[@inline] combinesmall x y = x * 0x632BE5AB + y
 
 (* Compute both summaries in one traversal.  In particular, do not compute a
    hash and relative bound in separate traversals of an Evar instance or a
@@ -330,6 +382,16 @@ let rec hash_and_rel_bound_array_loop v n i h b =
 
 let hash_and_rel_bound_array v =
   hash_and_rel_bound_array_loop v (Array.length v) 0 0 0
+
+(* Same loop, but returning the packed word: applications are by far the
+   most frequently built nodes and this spares them a tuple. *)
+let rec packed_hash_and_rel_bound_array_loop v n i h b =
+  if Int.equal i n then pack h b
+  else
+    let info = stored_hash (Array.unsafe_get v i) in
+    packed_hash_and_rel_bound_array_loop v n (succ i)
+      (combine h (hash_of_stored_hash info))
+      (rel_bound_max b (summary_of_stored_hash info))
 
 let hash_and_rel_bound_invert = function
 | NoInvert -> 0, 0
@@ -381,8 +443,7 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
   let h = combine (Evar.hash evk) hl in
   Wrap.Evar (ev, pack (combinesmall 4 h) (bl lor may_have_evar_bit))
 | Sort s ->
-  let h = Sorts.hash s in
-  Wrap.Sort (s, pack (combinesmall 5 h) (univ_of_sort s))
+  Wrap.Sort (s, pack (combinesmall 5 0 + fine (Sorts.hash s)) (univ_of_sort s))
 | Cast (c, k, t) ->
   (* Ignore the Cast node to preserve Constr.equal compat. *)
   let hc = stored_hash c in
@@ -398,7 +459,8 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
   let b = rel_bound_max (summary_of_stored_hash ht)
     (rel_bound_under 1 (summary_of_stored_hash hu))
   in
-  Wrap.Prod (na, t, u, pack (combinesmall 7 h) (b lor univ_of_annot na))
+  Wrap.Prod (na, t, u,
+    pack (combinesmall 7 h + fine_name na) (b lor univ_of_annot na))
 | Lambda (na, t, c) ->
   let ht = stored_hash t in
   let hc = stored_hash c in
@@ -406,25 +468,27 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
   let b = rel_bound_max (summary_of_stored_hash ht)
     (rel_bound_under 1 (summary_of_stored_hash hc))
   in
-  Wrap.Lambda (na, t, c, pack (combinesmall 8 h) (b lor univ_of_annot na))
+  Wrap.Lambda (na, t, c,
+    pack (combinesmall 8 h + fine_name na) (b lor univ_of_annot na))
 | LetIn (na, b, t, c) ->
   let hb = stored_hash b in
   let ht = stored_hash t in
   let hc = stored_hash c in
-  let h = combine3 (hash_of_stored_hash hb) (hash_of_stored_hash ht)
-    (hash_of_stored_hash hc)
-  in
+  (* The type is deliberately left out: the fast conversion test does not
+     compare it when the bodies are equal. *)
+  let h = combine (hash_of_stored_hash hb) (hash_of_stored_hash hc) in
   let r = rel_bound_max (summary_of_stored_hash hb)
     (rel_bound_max (summary_of_stored_hash ht)
        (rel_bound_under 1 (summary_of_stored_hash hc)))
   in
   Wrap.LetIn (na, b, t, c,
-    pack (combinesmall 9 h) (r lor univ_of_annot na lor may_reduce_bit))
+    pack (combinesmall 9 h + fine_name na)
+      (r lor univ_of_annot na lor may_reduce_bit))
 | App (c, args) ->
+  (* No tag, and the head is the seed: together with the transparency of
+     casts, [App (Cast (App (f, l1)), l2)] and [App (f, l1 @ l2)] agree on
+     [hash], as required by [Termops.ConstrData]. *)
   let info = stored_hash c in
-  let ha, ba = hash_and_rel_bound_array args in
-  let h = combine (hash_of_stored_hash info) ha in
-  let b = rel_bound_max (summary_of_stored_hash info) ba in
   let redex = match c with
   | T (Wrap.Lambda _) -> may_reduce_bit
   | T (Wrap.Fix (((ln, i), _), _)) ->
@@ -433,26 +497,28 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
     then may_reduce_bit else 0
   | _ -> 0
   in
-  Wrap.App (c, args, pack (combinesmall 10 h) (b lor redex))
+  Wrap.App (c, args,
+    packed_hash_and_rel_bound_array_loop args (Array.length args) 0
+      (hash_of_stored_hash info) (summary_of_stored_hash info lor redex))
 | Const ((cst, u) as pcst) ->
-  let h = combine (Constant.CanOrd.hash cst) (UVars.Instance.hash u) in (* XXX *)
-  Wrap.Const (pcst, pack (combinesmall 11 h)
+  let h = Constant.CanOrd.hash cst in
+  Wrap.Const (pcst, pack (combinesmall 11 h + fine_instance u)
     (univ_of_instance u lor may_have_const_bit))
 | Ind ((ind, u) as pind) ->
-  let h = combine (Ind.CanOrd.hash ind) (UVars.Instance.hash u) in (* XXX *)
-  Wrap.Ind (pind, pack (combinesmall 12 h) (univ_of_instance u))
+  let h = Ind.CanOrd.hash ind in
+  Wrap.Ind (pind, pack (combinesmall 12 h + fine_instance u) (univ_of_instance u))
 | Construct ((cstr, u) as pcstr) ->
-  let h = combine (Construct.CanOrd.hash cstr) (UVars.Instance.hash u) in (* XXX *)
-  Wrap.Construct (pcstr, pack (combinesmall 13 h) (univ_of_instance u))
+  let h = Construct.CanOrd.hash cstr in
+  Wrap.Construct (pcstr, pack (combinesmall 13 h + fine_instance u) (univ_of_instance u))
 | Case (ci, u, pms, p, iv, c, br) ->
   let hpms, bpms = hash_and_rel_bound_array pms in
   let hp, bp = hash_and_rel_bound_return p in
-  let hiv, biv = hash_and_rel_bound_invert iv in
+  let _hiv, biv = hash_and_rel_bound_invert iv in
   let hc = stored_hash c in
   let hbr, bbr = hash_and_rel_bound_branches br in
   let h =
     combine (Ind.CanOrd.hash ci.ci_ind)
-      (combine5 (UVars.Instance.hash u) hpms hp hiv hbr)
+      (combine4 (hash_of_stored_hash hc) hpms hp hbr)
   in
   let b =
     rel_bound_max bpms
@@ -465,7 +531,8 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
   | CaseInvert _ -> may_reduce_bit
   in
   Wrap.Case (ci, u, pms, p, iv, c, br,
-    pack (combinesmall 14 h) (b lor univ_of_instance u lor redex))
+    pack (combinesmall 14 h + fine_instance u)
+      (b lor univ_of_instance u lor redex))
 | Fix ((ln, i), (nas, ft, fb) as rdef) ->
   let lnh = Array.fold_left combine 0 ln in
   let hft, bft = hash_and_rel_bound_array ft in
@@ -502,9 +569,7 @@ let wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
   let hv, bv = hash_and_rel_bound_array v in
   let hdef = stored_hash def in
   let ht = stored_hash t in
-  let h = combine4 (UVars.Instance.hash u) hv
-    (hash_of_stored_hash hdef) (hash_of_stored_hash ht)
-  in
+  let h = combine3 hv (hash_of_stored_hash hdef) (hash_of_stored_hash ht) in
   let b = rel_bound_max bv
     (rel_bound_max (summary_of_stored_hash hdef) (summary_of_stored_hash ht))
   in
@@ -542,8 +607,13 @@ let may_have_proj = View.may_have_proj
 let may_have_const = View.may_have_const
 let no_redex = View.no_redex
 let is_closed_normal = View.is_closed_normal
+let fine_hash = View.fine_hash
 let definitely_closedn = View.definitely_closedn
 let max_rel = View.max_rel
+let hash = View.hash
+let hash_differs = View.hash_differs
+let hash_differs_noevar = View.hash_differs_noevar
+let hash_differs_noevar_noproj = View.hash_differs_noevar_noproj
 
 (* User view of [constr]. For [App], it is ensured there is at
    least one argument and the function is not itself an applicative
