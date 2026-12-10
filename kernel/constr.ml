@@ -1479,10 +1479,12 @@ let eq_existential eq (evk1, args1) (evk2, args2) =
 let rec eq_constr nargs m n =
   (m == n) || compare_head_gen (fun _ -> Instance.equal) Sorts.equal (eq_existential (eq_constr 0)) eq_constr nargs m n
 
-let equal n m = eq_constr 0 m n (* to avoid tracing a recursive fun *)
+let equal n m =
+  n == m || (not (hash_differs n m) && eq_constr 0 m n)
 
 let eq_constr_univs univs m n =
   if m == n then true
+  else if hash_differs m n then false
   else
     let eq_universes _ = UGraph.check_eq_instances Sorts.Quality.equal univs in
     let eq_sorts s1 s2 = s1 == s2 || UGraph.check_eq_sort Sorts.Quality.equal univs s1 s2 in
@@ -1492,6 +1494,7 @@ let eq_constr_univs univs m n =
 
 let leq_constr_univs univs m n =
   if m == n then true
+  else if hash_differs m n then false
   else
     let eq_universes _ = UGraph.check_eq_instances Sorts.Quality.equal univs in
     let eq_sorts s1 s2 = s1 == s2 ||

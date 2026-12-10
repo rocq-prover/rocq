@@ -822,6 +822,11 @@ let eq_constr_univs_test ~evd ~extended_evd t u =
   (* spiwack: mild code duplication with {!Evd.eq_constr_univs}. *)
   let t = EConstr.Unsafe.to_constr t
   and u = EConstr.Unsafe.to_constr u in
+  (* The two sides are read under different evar maps, so even [t == u] says
+     nothing when an evar occurs. *)
+  if t == u && not (Constr.may_have_evar t) then true
+  else if Constr.hash_differs_noevar t u then false
+  else
   let eq_universes _ u1 u2 =
     EConstr.EInstance.(equal extended_evd (make u1) (make u2))
   in
