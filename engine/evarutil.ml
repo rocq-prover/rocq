@@ -133,19 +133,39 @@ let is_ground_env evd env =
 
 let whd_head_evar_stack sigma c =
   let rec whrec (c, l) =
+    let c = EConstr.whd_evar sigma c in
     match EConstr.kind sigma c with
       | Cast (c,_,_) -> whrec (c, l)
       | App (f,args) -> whrec (f, args :: l)
-      | c -> (EConstr.of_kind c, l)
+      | _ -> (c, l)
   in
   whrec (c, [])
 
-let whd_head_evar sigma c =
+let whd_head_evar_slow sigma c =
   let open EConstr in
   let (f, args) = whd_head_evar_stack sigma c in
   match args with
-  | [arg] -> mkApp (f, arg)
+  | [] -> f
+  | [arg] ->
+    (* The common case: the head was already normal, return [c] itself
+       rather than an equal copy. *)
+    begin match kind sigma c with
+    | App (f0, arg0) when f0 == f && arg0 == arg -> c
+    | _ -> mkApp (f, arg)
+    end
   | _ -> mkApp (f, Array.concat args)
+
+(* This runs on both sides of every unification step. A term without evar
+   can only lose casts at its head, and most often has none: nothing is
+   allocated then. *)
+let whd_head_evar sigma c =
+  let c = EConstr.whd_evar sigma c in
+  let raw = EConstr.Unsafe.to_constr c in
+  if Constr.may_have_evar raw then whd_head_evar_slow sigma c
+  else match Constr.kind raw with
+  | Cast _ -> whd_head_evar_slow sigma c
+  | App (f, _) -> if Constr.isCast f then whd_head_evar_slow sigma c else c
+  | _ -> c
 
 (**********************)
 (* Creating new metas *)
