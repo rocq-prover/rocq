@@ -370,15 +370,15 @@ let (forward_general_setoid_rewrite_clause, general_setoid_rewrite_clause) = Hoo
 let scheme_name dep lft2rgt inccl =
   match dep, lft2rgt, inccl with
     (* Non dependent case *)
-    | false, true, true -> rew_l2r_scheme_kind
-    | false, true, false -> rew_r2l_scheme_kind
-    | false, false, false -> rew_l2r_scheme_kind
-    | false, false, true -> rew_r2l_scheme_kind
+    | false, true, true -> rew_l2r_scheme_kind, UnknownPosition
+    | false, true, false -> rew_r2l_scheme_kind, UnknownPosition
+    | false, false, false -> rew_l2r_scheme_kind, UnknownPosition
+    | false, false, true -> rew_r2l_scheme_kind, UnknownPosition
     (* Dependent case *)
-    | true, true, true -> rew_l2r_dep_scheme_kind
-    | true, true, false -> rew_l2r_forward_dep_scheme_kind
-    | true, false, true -> rew_r2l_dep_scheme_kind
-    | true, false, false -> rew_r2l_forward_dep_scheme_kind
+    | true, true, true -> rew_l2r_dep_scheme_kind, UnknownPosition
+    | true, true, false -> rew_l2r_forward_dep_scheme_kind, UnknownPosition
+    | true, false, true -> rew_r2l_dep_scheme_kind, UnknownPosition
+    | true, false, false -> rew_r2l_forward_dep_scheme_kind, UnknownPosition
 
 let lib_ref_opt_pos name pos =
   match Rocqlib.lib_ref_opt name with
@@ -554,10 +554,11 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, ind, u, args) =
   let env = Proofview.Goal.env gl in
   let sigma = Proofview.Goal.sigma gl in
   let gen_elim () =
-    find_scheme Rewriting (scheme_name dep lft2rgt inccl) ind >>= fun elim ->
+    let scheme_name, position = scheme_name dep lft2rgt inccl in
+    find_scheme Rewriting scheme_name ind >>= fun elim ->
     Proofview.tclEVARMAP >>= fun sigma ->
     let (sigma, gref) = Evd.fresh_global env sigma elim in
-    Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, UnknownPosition)
+    Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, position)
   in
   let nb_args = List.length args in
   let maybe_eq = nb_args == 3 in
