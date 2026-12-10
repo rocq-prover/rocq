@@ -742,10 +742,13 @@ let decompose_app c =
 (*********************)
 
 (* Constructs a de Bruijn index with number n *)
-let rels = Array.init 17 (fun i -> T (View.wrap (Rel i)))
+(* One shared node for every index whose value the stored rel bound tracks
+   exactly (0 .. 2^rel_bound_bits - 1). *)
+let nrels = 64
+let rels = Array.init nrels (fun i -> T (View.wrap (Rel i)))
 
 let mkRel n =
-  if 0 <= n && n <= 16 then rels.(n)
+  if 0 <= n && n < nrels then Array.unsafe_get rels n
   else T ((View.wrap [@inlined always]) (Rel n))
 
 let mkSProp = T (View.wrap (Sort (Sorts.sprop)))
