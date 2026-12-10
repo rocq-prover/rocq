@@ -474,7 +474,11 @@ let read_buffer = Buffer.create maxread
     I/O Exceptions are propagated. *)
 
 let read_file name buf =
-  let ic = Util.open_utf8_file_in name in
+  (* Text mode on purpose: the content goes to a GTK buffer that is later saved
+     back to disk, so we keep the native line-ending translation here, unlike
+     the compiler which reads in binary mode so that e.g. ^Z is not taken as
+     end-of-file on Windows. *)
+  let ic = Util.open_utf8_file_in ~binary:false name in
   let len = ref 0 in
   try
     while len := input ic read_string 0 maxread; !len > 0 do
