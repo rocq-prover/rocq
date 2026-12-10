@@ -659,16 +659,6 @@ type table = t Table.t
 
 let empty_table () = Table.create 17
 
-let hash_kind proj (k : kind) =
-  let base = match k with
-  | Rel _ | Meta _ | Var _ | Sort _ | Const _ | Ind _ | Construct _
-  | Int _ | Float _ | String _ -> Termops.ConstrData.hash proj
-  | Evar (e, _) -> Hashset.Combine.combine 3 (Evar.hash e)
-  | Cast _ -> 5 | Prod _ -> 6 | Lambda _ -> 7 | LetIn _ -> 8 | App _ -> 9
-  | Case _ -> 13 | Fix _ -> 14 | CoFix _ -> 15 | Proj _ -> 16 | Array _ -> 20
-  in
-  fold_kind (fun accu c -> Hashset.Combine.combine accu c.hash) base k
-
 let max (i : int) (j : int) = if i < j then j else i
 let liftn k (i : int) = if i <= k then 0 else i - k
 let max_data accu c = max accu c.max_rel
@@ -689,7 +679,9 @@ let data_kind (k : kind) = match k with
   fold_kind max_data 0 k
 
 let node table proj self =
-  let ans = { proj; self; max_rel = data_kind self; hash = hash_kind proj self; memo = None } in
+  (* The hash stored in the term: syntactic, names and universes included, so
+     consistent with [eq_kind], and free. *)
+  let ans = { proj; self; max_rel = data_kind self; hash = Constr.fine_hash proj; memo = None } in
   match Table.find_opt table ans with
   | Some ans -> ans
   | None ->
