@@ -580,11 +580,27 @@ let is_open_canonical_projection ?metas env sigma c =
   let open EConstr in
   try
     let arg = decompose_projection ?metas env sigma c [] in
-    try
-      let arg = whd_all ?metas env sigma arg in
-      let hd = match EConstr.kind sigma arg with App (hd, _) -> hd | _ -> arg in
-      not (isConstruct sigma hd)
-    with Failure _ -> false
+    let slow () =
+      try
+        let arg = whd_all ?metas env sigma arg in
+        let hd = match EConstr.kind sigma arg with App (hd, _) -> hd | _ -> arg in
+        not (isConstruct sigma hd)
+      with Failure _ -> false
+    in
+    let raw = EConstr.Unsafe.to_constr arg in
+    if Constr.may_have_meta raw then slow ()
+    else
+      (* Only the head of the weak-head normal form is looked at: run the lazy
+         machine and do not read the normal form back. Without metas in the
+         term the meta handler is irrelevant. *)
+      match
+        let infos = Evarutil.create_clos_infos env sigma RedFlags.all in
+        let hd, _ = CClosure.whd_stack infos (CClosure.create_tab ()) (CClosure.inject raw) [] in
+        CClosure.fterm_of hd
+      with
+      | CClosure.FConstruct _ -> false
+      | _ -> true
+      | exception e when CErrors.noncritical e -> slow ()
   with Not_found -> false
 
 let print env sigma s =
