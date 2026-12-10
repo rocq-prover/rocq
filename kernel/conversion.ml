@@ -308,12 +308,26 @@ let eq_usubs_fast (s1, u1) (s2, u2) =
   (s1 == s2 || (Esubst.is_subs_id s1 && Esubst.is_subs_id s2)) &&
   (u1 == u2 || UVars.Instance.equal u1 u2)
 
-let rec compare_under e1 c1 e2 c2 =
-  (c1 == c2 && eq_usubs_fast e1 e2)
+(* A closed term is not affected by the term substitution, and neither by the
+   universe substitution if it mentions no universe. *)
+let eq_usubs_closed (_, u1) (_, u2) c =
+  Constr.definitely_closedn 0 c
+  && (not (Constr.may_have_univ c) || u1 == u2 || UVars.Instance.equal u1 u2)
+
+(* [inj] holds when both substitutions are known to rename variables in the
+   same way.  The stored hash is invariant under everything that the test
+   below ignores (names, casts, universes, let-in types), so when the hashes
+   differ the test can only succeed by identifying distinct de Bruijn indices,
+   which requires different substitutions and a free variable. *)
+let rec compare_under inj e1 c1 e2 c2 =
+  (c1 == c2 && (eq_usubs_fast e1 e2 || eq_usubs_closed e1 e2 c1))
   ||
+  not (Constr.hash_differs c1 c2
+       && (inj || (Constr.definitely_closedn 0 c1 && Constr.definitely_closedn 0 c2)))
+  &&
   match Constr.kind c1, Constr.kind c2 with
-  | Cast (c1, _, _), _ -> compare_under e1 c1 e2 c2
-  | _, Cast (c2, _, _) -> compare_under e1 c1 e2 c2
+  | Cast (c1, _, _), _ -> compare_under inj e1 c1 e2 c2
+  | _, Cast (c2, _, _) -> compare_under inj e1 c1 e2 c2
   | Rel i, Rel j -> begin match Esubst.expand_rel i (fst e1) with
       | Inl _ -> false
       | Inr (k, _) -> begin match Esubst.expand_rel j (fst e2) with
@@ -334,22 +348,22 @@ let rec compare_under e1 c1 e2 c2 =
     and s2 = subst_instance_sort (snd e2) s2 in
     Sorts.equal s1 s2
   | Prod (_,t1,c1), Prod (_,t2,c2) ->
-    compare_under e1 t1 e2 t2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
+    compare_under inj e1 t1 e2 t2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
   | Lambda (_,t1,c1), Lambda (_,t2,c2) ->
-    compare_under e1 t1 e2 t2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
+    compare_under inj e1 t1 e2 t2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
   | LetIn (_,b1,_,c1), LetIn (_,b2,_,c2) ->
     (* don't care about types when bodies are equal *)
-    compare_under e1 b1 e2 b2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
+    compare_under inj e1 b1 e2 b2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
   | App (c1, l1), App (c2, l2) ->
     let len = Array.length l1 in
     Int.equal len (Array.length l2)
-    && compare_under e1 c1 e2 c2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) l1 l2
+    && compare_under inj e1 c1 e2 c2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) l1 l2
   | Proj (p1,_,c1), Proj (p2,_,c2) ->
-    Projection.UserOrd.equal p1 p2 && compare_under e1 c1 e2 c2
+    Projection.UserOrd.equal p1 p2 && compare_under inj e1 c1 e2 c2
   | Evar _, Evar _ -> false
   | Const (c1,u1), Const (c2,u2) ->
     (* The args length currently isn't used but may as well pass it. *)
@@ -361,31 +375,31 @@ let rec compare_under e1 c1 e2 c2 =
     Case (ci2, u2, pms2, ((nas2, p2), _), _, s2, br2) ->
     Ind.UserOrd.equal ci1.ci_ind ci2.ci_ind
     && eq_universes e1 e2 u1 u2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) pms1 pms2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) pms1 pms2
     && Int.equal (Array.length nas1) (Array.length nas2)
-    && compare_under (usubs_liftn (Array.length nas1) e1) p1
+    && compare_under inj (usubs_liftn (Array.length nas1) e1) p1
          (usubs_liftn (Array.length nas2) e2) p2
-    && compare_under e1 s1 e2 s2
+    && compare_under inj e1 s1 e2 s2
     && Array.equal_norefl (fun (nas1, b1) (nas2, b2) ->
          Int.equal (Array.length nas1) (Array.length nas2)
-         && compare_under (usubs_liftn (Array.length nas1) e1) b1
+         && compare_under inj (usubs_liftn (Array.length nas1) e1) b1
               (usubs_liftn (Array.length nas2) e2) b2) br1 br2
   | Fix ((ln1, i1), (_, tl1, bl1)), Fix ((ln2, i2), (_, tl2, bl2)) ->
     Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) tl1 tl2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
-          compare_under (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
+          compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
   | CoFix (i1, (_, tl1, bl1)), CoFix (i2, (_, tl2, bl2)) ->
     Int.equal i1 i2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) tl1 tl2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
-          compare_under (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
+          compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
   | Array(_,t1,def1,ty1), Array(_,t2,def2,ty2) ->
-    Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) t1 t2
-    && compare_under e1 def1 e2 def2
-    && compare_under e1 ty1 e2 ty2
+    Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) t1 t2
+    && compare_under inj e1 def1 e2 def2
+    && compare_under inj e1 ty1 e2 ty2
   | (Rel _ | Meta _ | Var _ | Sort _ | Prod _ | Lambda _ | LetIn _ | App _
     | Proj _ | Evar _ | Const _ | Ind _ | Construct _ | Case _ | Fix _
     | CoFix _ | Int _ | Float _ | String _ | Array _), _ -> false
@@ -396,7 +410,8 @@ let rec fast_test lft1 term1 lft2 term2 = match fterm_of term1, fterm_of term2 w
   | FCLOS _, FLIFT (j, term2) -> fast_test lft1 term1 (el_shft j lft2) term2
   | FCLOS (c1, (e1,u1)), FCLOS (c2, (e2,u2)) ->
     eq_lift lft1 lft2 &&
-    compare_under (e1, u1) c1 (e2, u2) c2
+    let inj = e1 == e2 || (Esubst.is_subs_id e1 && Esubst.is_subs_id e2) in
+    compare_under inj (e1, u1) c1 (e2, u2) c2
   | _ -> false
 
 let assert_reduced_constructor s =
