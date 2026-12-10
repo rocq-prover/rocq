@@ -304,6 +304,9 @@ module Ist = struct
   let rec find id = function
     | Nil -> raise Not_found
     | Cons (k, v, m) -> if k == id || Id.equal k id then v else find id m
+  let rec nth n = function
+    | Nil -> raise Not_found
+    | Cons (_, v, m) -> if Int.equal n 0 then v else nth (n - 1) m
   let rec find_opt id = function
     | Nil -> None
     | Cons (k, v, m) -> if k == id || Id.equal k id then Some v else find_opt id m

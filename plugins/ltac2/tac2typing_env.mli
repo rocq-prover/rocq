@@ -91,9 +91,42 @@ val monomorphic : TVar.t glb_typexpr -> mix_type_scheme
 
 val polymorphic : type_scheme -> mix_type_scheme
 
+(** {5 Bound variables}
+
+    The interpreter keeps the values of the bound variables in a stack. The
+    typing environment tracks how many values are pushed on that stack and,
+    where it is known, at which position each variable is, so that a variable
+    can be compiled to its position ([GTacRel]) rather than looked up by name
+    ([GTacVar]). A position is only meaningful relatively to the bindings made
+    by the expression being internalized: anything that this module is not told
+    about must be lower in the stack than all of them. *)
+
+(** Bind a variable whose position in the runtime environment is unknown, and
+    which is thus looked up by name. Only sound for variables that are bound
+    at runtime before all those bound with [push_local], [push_ids] and
+    [push_slot], i.e. for the free variables of the expression being
+    internalized. *)
 val push_name : Name.t -> mix_type_scheme -> t -> t
 
+(** Bind a variable for which the interpreter pushes exactly one value, unless
+    it is anonymous in which case it pushes none. *)
+val push_local : Name.t -> mix_type_scheme -> t -> t
+
+(** Bind variables for which the interpreter pushes one value each, in an
+    order that is not known statically. They are looked up by name. *)
 val push_ids : mix_type_scheme Id.Map.t -> t -> t
+
+(** Account for a value that the interpreter pushes for a variable which is
+    not in the typing environment. *)
+val push_slot : t -> t
+
+(** Forget the positions of all variables, which are then looked up by name.
+    Needed when the expression to internalize is not evaluated in the very
+    runtime environment that this typing environment describes. *)
+val forget_positions : t -> t
+
+(** Position of a variable from the top of the runtime environment, if known. *)
+val find_rel : Id.t -> t -> int option
 
 val subst_type : ('a -> 'b glb_typexpr) -> 'a glb_typexpr -> 'b glb_typexpr
 

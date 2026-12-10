@@ -50,6 +50,10 @@ let get_var ist id =
   try Ist.find id ist.env_ist with Not_found ->
     anomaly (str "Unbound variable " ++ Id.print id)
 
+let get_rel ist n id =
+  try Ist.nth n ist.env_ist with Not_found ->
+    anomaly (str "Unbound variable " ++ Id.print id)
+
 let return = Proofview.tclUNIT
 
 exception NoMatch
@@ -102,6 +106,7 @@ let rec interp (ist : environment) = function
 | GTacAtm (AtmInt n) -> return (Tac2ffi.of_int n)
 | GTacAtm (AtmStr s) -> return (Tac2ffi.of_string s)
 | GTacVar id -> return (get_var ist id)
+| GTacRel (n, id) -> return (get_rel ist n id)
 | GTacRef kn -> return (eval_global kn)
 | GTacFun (ids, e) ->
   let cls = { clos_ref = None; clos_env = ist.env_ist; clos_var = ids; clos_exp = e } in
@@ -231,6 +236,7 @@ and eval_global kn =
 
 and eval_pure bnd kn = function
 | GTacVar id -> (try Ist.find id bnd with Not_found -> assert false)
+| GTacRel (n, _) -> (try Ist.nth n bnd with Not_found -> assert false)
 | GTacAtm (AtmInt n) -> Valexpr.make_int n
 | GTacRef kn -> eval_global kn
 | GTacFun (na, e) ->
