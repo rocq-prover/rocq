@@ -1361,7 +1361,19 @@ let rec exliftn el c =
   | Rel i ->
     let j = reloc_rel i el in
     if Int.equal i j then c else mkRel j
-  | _ -> map_with_binders el_lift exliftn el c
+  | _ ->
+    (* a term without free de Bruijn indices is not affected *)
+    if definitely_closedn 0 c then c
+    else map_with_binders el_lift exliftn el c
+
+(* [liftrec n k c] lifts by [n] the indices of [c] greater than [k], for
+   [k >= 0].  As with [exliftn], when [k] is [0] at the root, an index found
+   there is shifted even if it is not positive. *)
+let rec liftrec n k c =
+  if definitely_closedn k c then c
+  else match kind c with
+  | Rel i -> if i > k || Int.equal k 0 then mkRel (i + n) else c
+  | _ -> map_with_binders succ (liftrec n) k c
 
 (* Lifting the binding depth across k bindings *)
 
@@ -1369,10 +1381,7 @@ let liftn n k c =
   let open Esubst in
   match el_liftn (pred k) (el_shft n el_id) with
   | ELID -> c
-  | el ->
-    match closedn_status (pred k) c with
-    | Closed -> c
-    | Open | Unknown -> exliftn el c
+  | el -> if k >= 1 then liftrec n (pred k) c else exliftn el c
 
 let lift n = liftn n 1
 

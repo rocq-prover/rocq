@@ -788,6 +788,9 @@ let mk_clos_vect env v = match v with
 | v -> Array.Fun1.map mk_clos env v
 
 let rec subst_constr (subst,usubst as e) c =
+  if Constr.definitely_closedn 0 c
+     && (not (Constr.may_have_univ c) || UVars.Instance.is_empty usubst)
+  then c else
   let c = Vars.map_constr_relevance (usubst_relevance e) c in
   match [@ocaml.warning "-4"] Constr.kind c with
 | App (f, args) ->
@@ -926,7 +929,7 @@ let rec to_constr lfts v =
       mkArray(u, t, def,ty)
 
     | FCLOS (t,env) ->
-      if is_subs_id (fst env) && is_lift_id lfts then
+      if Constr.definitely_closedn 0 t || (is_subs_id (fst env) && is_lift_id lfts) then
         subst_instance_constr (snd env) t
       else
         let subs = comp_subs lfts env in
