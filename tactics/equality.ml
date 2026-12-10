@@ -246,35 +246,24 @@ let elim_wrapper cls rwtac =
       Proofview.tclZERO ~info e
     end
 
-let index_of_ind_arg sigma t =
-  let rec aux i j t = match EConstr.kind sigma t with
-  | LetIn (_, _, _, t) -> aux i j t
-  | Prod (_,t,u) ->
-      (* heuristic *)
-      if isInd sigma (fst (decompose_app sigma t)) then aux (Some j) (j+1) u
-      else aux i (j+1) u
-  | _ -> match i with
-      | Some i -> i
-      | None -> TacticErrors.cannot_find_inductive_argument ()
-  in aux None 0 t
-
 type equality_position_on_elim =
-| UnknownPosition
 | AtPosition of int
+| AtEndPosition of int (* n-th from the end *)
+| LastPosition
 
 let get_clause env sigma elimc i =
   let elimt = Retyping.get_type_of env sigma elimc in
   let elimt = Reductionops.whd_all env sigma elimt in
-  let index = match i with
-  | AtPosition i -> i
-  | UnknownPosition -> index_of_ind_arg sigma elimt
-  in
   let clause = Clenv.make_clenv_binding env sigma (elimc, elimt) NoBindings in
-  let indmv =
-    try List.nth (Clenv.clenv_arguments clause) index
-    with Failure _ | Invalid_argument _ -> TacticErrors.ill_formed_elimination_type ()
-  in
-  clause, indmv
+  try
+    let args = Clenv.clenv_arguments clause in
+    let indmv = match i with
+    | AtPosition i -> List.nth args i
+    | LastPosition -> List.last args
+    | AtEndPosition i -> List.nth args (List.length args - 1 - i)
+    in
+    clause, indmv
+  with Failure _ | Invalid_argument _ -> TacticErrors.ill_formed_elimination_type ()
 
 let general_elim_clause_in0 env sigma with_evars flags id elimclause hypmv =
   let hyp = mkVar id in
@@ -370,15 +359,15 @@ let (forward_general_setoid_rewrite_clause, general_setoid_rewrite_clause) = Hoo
 let scheme_name dep lft2rgt inccl =
   match dep, lft2rgt, inccl with
     (* Non dependent case *)
-    | false, true, true -> rew_l2r_scheme_kind, UnknownPosition
-    | false, true, false -> rew_r2l_scheme_kind, UnknownPosition
-    | false, false, false -> rew_l2r_scheme_kind, UnknownPosition
-    | false, false, true -> rew_r2l_scheme_kind, UnknownPosition
+    | false, true, true -> rew_l2r_scheme_kind, LastPosition
+    | false, true, false -> rew_r2l_scheme_kind, LastPosition
+    | false, false, false -> rew_l2r_scheme_kind, LastPosition
+    | false, false, true -> rew_r2l_scheme_kind, LastPosition
     (* Dependent case *)
-    | true, true, true -> rew_l2r_dep_scheme_kind, UnknownPosition
-    | true, true, false -> rew_l2r_forward_dep_scheme_kind, UnknownPosition
-    | true, false, true -> rew_r2l_dep_scheme_kind, UnknownPosition
-    | true, false, false -> rew_r2l_forward_dep_scheme_kind, UnknownPosition
+    | true, true, true -> rew_l2r_dep_scheme_kind, LastPosition
+    | true, true, false -> rew_l2r_forward_dep_scheme_kind, (AtEndPosition 2)
+    | true, false, true -> rew_r2l_dep_scheme_kind, LastPosition
+    | true, false, false -> rew_r2l_forward_dep_scheme_kind, (AtEndPosition 2)
 
 let lib_ref_opt_pos name pos =
   match Rocqlib.lib_ref_opt name with
