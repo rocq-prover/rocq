@@ -761,6 +761,7 @@ let compare_gen k eq_inst eq_sort eq_evars eq_constr nargs c1 c2 =
   let k c = Constr.kind_nocast_gen k c in
   (c1 == c2) || Constr.compare_head_gen_leq_with k k eq_inst eq_sort eq_evars eq_constr eq_constr nargs c1 c2
 
+
 let eq_existential sigma eq (evk1, args1) (evk2, args2) =
   if Evar.equal evk1 evk2 then
     let args1 = Evd.expand_existential sigma (evk1, args1) in
@@ -776,7 +777,7 @@ let eq_constr sigma c1 c2 =
   let rec eq_constr nargs c1 c2 =
     compare_gen kind eq_inst eq_sorts (eq_existential eq_constr) eq_constr nargs c1 c2
   in
-  eq_constr 0 c1 c2
+  c1 == c2 || (not (Constr.hash_differs_noevar (unsafe_to_constr c1) (unsafe_to_constr c2)) && eq_constr 0 c1 c2)
 
 let eq_constr_nounivs sigma c1 c2 =
   let kind c = kind sigma c in
@@ -784,7 +785,7 @@ let eq_constr_nounivs sigma c1 c2 =
   let rec eq_constr nargs c1 c2 =
     compare_gen kind (fun _ _ _ -> true) (fun _ _ -> true) (eq_existential eq_constr) eq_constr nargs c1 c2
   in
-  eq_constr 0 c1 c2
+  c1 == c2 || (not (Constr.hash_differs_noevar (unsafe_to_constr c1) (unsafe_to_constr c2)) && eq_constr 0 c1 c2)
 
 let compare_constr sigma cmp c1 c2 =
   let kind c = kind sigma c in
@@ -845,6 +846,7 @@ let test_constr_universes env sigma leq ?(nargs=0) m n =
   let open UnivProblem in
   let kind c = kind sigma c in
   if m == n then Some Set.empty
+  else if Constr.hash_differs_noevar (unsafe_to_constr m) (unsafe_to_constr n) then None
   else
     let cstrs = ref Set.empty in
     let cv_pb = if leq then Conversion.CUMUL else Conversion.CONV in
@@ -906,6 +908,9 @@ let compare_head_gen_proj env sigma equ eqs eqev eqc' nargs m n =
 let eq_constr_universes_proj env sigma m n =
   let open UnivProblem in
   if m == n then Some Set.empty
+  (* Tested first: this is called on every subterm of a term when looking for
+     occurrences, and nearly always fails here, before anything is allocated. *)
+  else if Constr.hash_differs_noevar_noproj (unsafe_to_constr m) (unsafe_to_constr n) then None
   else
     let cstrs = ref Set.empty in
     let eq_universes ref l l' = eq_universes env sigma cstrs Conversion.CONV ref l l' in
@@ -922,8 +927,7 @@ let eq_constr_universes_proj env sigma m n =
     let rec eq_constr' nargs m n =
       m == n || compare_head_gen_proj env sigma eq_universes eq_sorts (eq_existential eq_constr') eq_constr' nargs m n
     in
-    let res = eq_constr' 0 m n in
-    if res then Some !cstrs else None
+    if eq_constr' 0 m n then Some !cstrs else None
 
 let add_universes_of_instance sigma (qs,us) u =
   let u = EInstance.kind sigma u in
