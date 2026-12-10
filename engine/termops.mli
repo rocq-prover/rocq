@@ -84,6 +84,15 @@ val local_occur_var_in_decl : Evd.evar_map -> Id.t -> named_declaration -> bool
 val free_rels : Evd.evar_map -> constr -> Int.Set.t
 
 (** [dependent m t] tests whether [m] is a subterm of [t] *)
+val cannot_occur : int -> constr -> constr -> bool
+(** [cannot_occur k m t] implies that no subterm of [t] is equal, up to names,
+    universes and defined evars, to [m] lifted by [k] plus the number of
+    binders of [t] above that subterm. Constant time, conservative. *)
+
+val cannot_occur_upto_proj : int -> constr -> constr -> bool
+(** Same for the equality which moreover identifies a primitive projection
+    with the application of the corresponding constant. *)
+
 val dependent : Evd.evar_map -> constr -> constr -> bool
 val dependent_no_evar : Evd.evar_map -> constr -> constr -> bool
 val dependent_in_decl : Evd.evar_map -> constr -> named_declaration -> bool
