@@ -134,7 +134,3 @@ module Internal :
 sig
 val add_instance : typeclass -> hint_info -> Hints.hint_locality -> GlobRef.t -> unit
 end
-
-
-(** A configurable warning to output if a default mode is used for a class declaration. *)
-val warn_default_mode : ?loc:Loc.t -> (GlobRef.t * Hints.hint_mode list) -> unit

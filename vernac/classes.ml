@@ -24,11 +24,6 @@ open Libobject
 
 module RelDecl = Context.Rel.Declaration
 
-let warn_default_mode = CWarnings.create ~name:"class-declaration-default-mode" ~category:CWarnings.CoreCategories.automation
-  ~default:CWarnings.Disabled
-  Pp.(fun (gr, m) -> hov 2 (str "Using an inferred default mode: " ++ prlist_with_sep spc Hints.pp_hint_mode m ++
-    spc () ++ str "for" ++ spc () ++ Printer.pr_global gr))
-
 let set_typeclass_transparency ?typeclasses_db ~locality c b =
   let db_name = match typeclasses_db with
   | None -> Class_tactics.typeclasses_db
