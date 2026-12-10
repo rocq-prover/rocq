@@ -831,4 +831,10 @@ module Expand : sig
   val kind : evar_map -> handle -> econstr -> handle * (econstr, econstr, ESorts.t, EInstance.t, ERelevance.t) Constr.kind_of_term
   val expand : evar_map -> handle -> econstr -> econstr
   val expand_instance : skip:bool -> undefined evar_info -> handle -> econstr SList.t -> econstr SList.t
+  val no_evar : handle -> econstr -> bool
+  (** [no_evar h c] implies that the expansion of [c] contains no evar, and
+      that it has the same metas as [c]. Constant time. *)
+
+  val no_evar_no_meta : handle -> econstr -> bool
+  (** Same, and the expansion contains no meta either. *)
 end

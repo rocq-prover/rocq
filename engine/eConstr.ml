@@ -79,6 +79,9 @@ val repr : Evd.evar_map -> handle -> t -> Evd.econstr
 val liftn_handle : int -> handle -> handle
 val kind : Evd.evar_map -> handle -> t -> handle * kind
 val expand_instance : skip:bool -> Evd.undefined Evd.evar_info -> handle -> t SList.t -> t SList.t
+val no_evar : handle -> t -> bool
+val no_evar_no_meta : handle -> t -> bool
+val inert_closed : handle -> t -> bool
 val iter : Evd.evar_map -> (handle -> t -> unit) -> handle -> kind -> unit
 val iter_with_binders : Evd.evar_map -> ('a -> 'a) -> ('a -> handle -> t -> unit) -> 'a -> handle -> kind -> unit
 
@@ -88,6 +91,9 @@ struct
   include Evd.Expand
   type t = Evd.econstr
   type kind = (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.kind_of_term
+
+  let inert_closed h c =
+    Constr.definitely_closedn 0 (Evd.MiniEConstr.unsafe_to_constr c) && no_evar h c
 
   let make c = (empty_handle, c)
   let repr = expand
@@ -1064,8 +1070,16 @@ let subst_instance_relevance subst r =
   ERelevance.make r
 
 (** Operations that dot NOT commute with evar-normalization *)
+(* Without evars these are the kernel functions, which answer from the bound
+   stored in the term whenever it is precise.  With evars, a subterm which is
+   closed and whose expansion is itself has nothing to report. *)
+let inert_closed = Expand.inert_closed
+
 let noccurn sigma n term =
+  let raw = unsafe_to_constr term in
+  if not (Constr.may_have_evar raw) then Vars.noccurn n raw else
   let rec occur_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel m -> if Int.equal m n then raise LocalOccur
@@ -1079,7 +1093,10 @@ let noccurn sigma n term =
   try occur_rec n h term; true with LocalOccur -> false
 
 let noccur_between sigma n m term =
+  let raw = unsafe_to_constr term in
+  if not (Constr.may_have_evar raw) then Vars.noccur_between n m raw else
   let rec occur_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel p -> if n<=p && p<n+m then raise LocalOccur
@@ -1093,7 +1110,10 @@ let noccur_between sigma n m term =
   try occur_rec n h term; true with LocalOccur -> false
 
 let closedn sigma n c =
+  let raw = unsafe_to_constr c in
+  if not (Constr.may_have_evar raw) then Vars.closedn n raw else
   let rec closed_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel m -> if m>n then raise LocalOccur

@@ -577,6 +577,17 @@ val repr : Evd.evar_map -> handle -> t -> Evd.econstr
 val liftn_handle : int -> handle -> handle
 val kind : Evd.evar_map -> handle -> t -> handle * kind
 val expand_instance : skip:bool -> Evd.undefined Evd.evar_info -> handle -> t SList.t -> t SList.t
+
+val no_evar : handle -> t -> bool
+(** [no_evar h c] implies that the expansion of [c] contains no evar, and that
+    it has the same metas as [c]. Constant time. *)
+
+val no_evar_no_meta : handle -> t -> bool
+(** Same, and the expansion contains no meta either. *)
+
+val inert_closed : handle -> t -> bool
+(** [no_evar], and the term has no free de Bruijn index. *)
+
 val iter : Evd.evar_map -> (handle -> t -> unit) -> handle -> kind -> unit
 val iter_with_binders : Evd.evar_map ->
   ('a -> 'a) -> ('a -> handle -> t -> unit) -> 'a -> handle -> kind -> unit

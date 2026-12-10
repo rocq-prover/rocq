@@ -1555,6 +1555,8 @@ sig
     handle * (constr, constr, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term
   val expand : evar_map -> handle -> constr -> constr
   val expand_instance : skip: bool -> undefined evar_info -> handle -> econstr SList.t -> econstr SList.t
+  val no_evar : handle -> constr -> bool
+  val no_evar_no_meta : handle -> constr -> bool
 end =
 struct
 
@@ -1648,9 +1650,21 @@ let rec kind sigma h c = match Constr.kind c with
 | Int _ | Float _ | String _ | Array _ as c0 ->
   (h, c0)
 
+(* If the term has no evar, and no variable when the handle carries a
+   substitution, its expansion only differs from it by the lifting. *)
+let[@inline] no_evar h c =
+  not (Constr.may_have_evar c)
+  && (Id.Map.is_empty h.h_clos.evc_map || not (Constr.may_have_var c))
+
+let[@inline] no_evar_no_meta h c =
+  not (Constr.may_have_evar c || Constr.may_have_meta c)
+  && (Id.Map.is_empty h.h_clos.evc_map || not (Constr.may_have_var c))
+
 let expand0 sigma h c =
   let lift h = liftn_handle 1 h in
-  let rec aux h c = match Constr.kind c with
+  let rec aux h c =
+    if Constr.definitely_closedn 0 c && no_evar h c then c else
+    match Constr.kind c with
   | Rel n ->
     let n' = Esubst.reloc_rel n h.h_lift in
     if Int.equal n n' then c else mkRel n'
@@ -1744,7 +1758,7 @@ module MiniEConstr = struct
 
   type t = econstr
 
-  let rec whd_evar sigma c =
+  let rec whd_evar_slow sigma c =
     match Constr.kind c with
     | Evar ev ->
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
@@ -1763,11 +1777,15 @@ module MiniEConstr = struct
     | _ -> c
   and whd_kind sigma h knd =
     (* we need to force the head as Expand.expand does not expand evar subterms *)
-    whd_evar sigma (Expand.expand sigma h (Constr.of_kind knd))
+    whd_evar_slow sigma (Expand.expand sigma h (Constr.of_kind knd))
+
+  (* A node without evar is its own evar-head-normal form: skip the call. *)
+  let[@inline] whd_evar sigma c =
+    if Constr.may_have_evar c then whd_evar_slow sigma c else c
 
   let mkLEvar = mkLEvar
   let replace_vars = replace_vars
-  let kind sigma c = Constr.kind (whd_evar sigma c)
+  let[@inline] kind sigma c = Constr.kind (whd_evar sigma c)
   let kind_upto = kind
   let of_kind = Constr.of_kind
   (* The specialized constructors build the node directly, without the
@@ -1839,7 +1857,13 @@ module MiniEConstr = struct
       Some (lift_substituend k v)
     in
     let no_evar_next () = () in
-    let rec self clos c = match Constr.kind c with
+    let rec self clos c =
+      (* Without evars, only the variables bound by an enclosing evar instance
+         and the universes are left to substitute. *)
+      if not (Constr.may_have_evar c)
+         && (Id.Map.is_empty clos.evc_map || not (Constr.may_have_var c))
+      then map_no_evars () c
+      else match Constr.kind c with
     | Var id ->
       begin match find clos id with
       | None -> c
@@ -1951,6 +1975,7 @@ let evars_of_term evd c =
   if not (Constr.may_have_evar c) then Evar.Set.empty
   else
     let rec evrec acc c =
+      if not (Constr.may_have_evar c) then acc else
       let c = MiniEConstr.whd_evar evd c in
       match kind c with
       | Evar (n, l) -> Evar.Set.add n (SList.Skip.fold evrec acc l)
