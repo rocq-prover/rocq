@@ -534,6 +534,10 @@ let rec check_and_clear_in_constr cache env evdref err ids ~global c =
      (ie the hypotheses ids have been removed from the contexts of
      evars). [global] should be true iff there is some variable of [ids] which
      is a section variable *)
+    (* Without section variable among [ids], only variables and evars matter:
+       a subterm with neither is left alone. *)
+    let raw = EConstr.Unsafe.to_constr c in
+    if not global && not (Constr.may_have_var raw || Constr.may_have_evar raw) then c else
     match EConstr.kind !evdref c with
       | Var id' ->
       if Id.Set.mem id' ids then raise (ClearDependencyError (id', err, None)) else c
