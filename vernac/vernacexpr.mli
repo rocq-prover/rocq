@@ -328,12 +328,13 @@ type vernac_one_argument_status = {
 }
 
 type vernac_argument_status =
-  | VolatileArg | BidiArg
+  | VolatileArg | BidiArg | TCTriggerArg
   | RealArg of vernac_one_argument_status
 
 type arguments_modifier =
   [  `Assert
   | `ClearBidiHint
+  | `ClearTCTrigger
   | `ClearImplicits
   | `ClearReduction
   | `ClearScopes

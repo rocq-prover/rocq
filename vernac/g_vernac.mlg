@@ -946,6 +946,7 @@ GRAMMAR EXTEND Gram
       | IDENT "clear"; IDENT "implicits" -> { [`ClearImplicits] }
       | IDENT "clear"; IDENT "scopes" -> { [`ClearScopes] }
       | IDENT "clear"; IDENT "bidirectionality"; IDENT "hint" -> { [`ClearBidiHint] }
+      | IDENT "clear"; IDENT "typeclass"; IDENT "trigger" -> { [`ClearTCTrigger] }
       | IDENT "rename" -> { [`Rename] }
       | IDENT "assert" -> { [`Assert] }
       | IDENT "extra"; IDENT "scopes" -> { [`ExtraScopes] }
@@ -969,6 +970,8 @@ GRAMMAR EXTEND Gram
              implicit_status = Explicit}] }
     | "/" -> { [VolatileArg] }
     | "&" -> { [BidiArg] }
+    | "?" -> { [TCTriggerArg] }
+    | LEFTQMARK -> { [TCTriggerArg] } (* Arguments f _ ?_ *)
     | "("; items = LIST1 argument_spec; ")"; scl = LIST0 scope_delimiter ->
        { let scl = List.map (CAst.make ~loc) scl in
        List.map (fun (name,recarg_like,notation_scope) ->
