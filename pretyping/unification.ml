@@ -49,6 +49,7 @@ let metavars_of c =
   if not (Constr.may_have_meta raw) then Int.Set.empty
   else
     let rec collrec acc c =
+      if not (Constr.may_have_meta c) then acc else
       match Constr.kind c with
         | Meta mv -> Int.Set.add mv acc
         | _       -> Constr.fold collrec acc c
@@ -360,7 +361,9 @@ let occur_meta_or_undefined_evar evd c =
   let c = EConstr.Unsafe.to_constr c in
   if not (Constr.may_have_evar c || Constr.may_have_meta c) then false
   else
-    let rec occrec c = match Constr.kind c with
+    let rec occrec c =
+      if not (Constr.may_have_evar c || Constr.may_have_meta c) then () else
+      match Constr.kind c with
       | Meta _ -> raise Occur
       | Evar (ev,args) ->
         let EvarInfo evi = Evd.find evd ev in
@@ -383,6 +386,8 @@ let occur_meta_evd ~metas sigma mv c =
   if not (Constr.may_have_evar c' || Constr.may_have_meta c') then false
   else
     let rec occrec c =
+      let raw = EConstr.Unsafe.to_constr c in
+      if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then () else
       (* Note: evars are not instantiated by terms with metas *)
       let c = whd_meta ~metas sigma c in
       match EConstr.kind sigma c with
@@ -499,7 +504,10 @@ let pose_all_metas_as_evars ~metas env evd t =
   else
     let evdref = ref evd in
     let metas = ref metas in
-    let rec aux t = match EConstr.kind !evdref t with
+    let rec aux t =
+      let raw = EConstr.Unsafe.to_constr t in
+      if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then t else
+      match EConstr.kind !evdref t with
     | Meta mv ->
         (match Meta.meta_opt_fvalue !metas mv with
          | Some {rebus=c;freemetas=mvs} ->
@@ -2812,7 +2820,10 @@ let get_max_rel sigma c =
   | Rel i -> if i <= n then accu else max accu (i - n)
   | _ -> EConstr.fold_with_binders sigma succ aux n accu c
   in
-  aux 0 0 c
+  (* Without evars the bound stored in the term is the answer, when precise *)
+  let raw = EConstr.Unsafe.to_constr c in
+  let r = if Constr.may_have_evar raw then -1 else Constr.max_rel raw in
+  if r >= 0 then r else aux 0 0 c
 
 let get_max_rel_array sigma v = Array.fold_left (fun accu c -> max accu (get_max_rel sigma c)) 0 v
 

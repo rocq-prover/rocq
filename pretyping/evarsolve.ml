@@ -282,6 +282,9 @@ open Context.Rel.Declaration
 let noccur_evar env evd evk c =
   let cache = ref Int.Set.empty (* cache for let-ins *) in
   let rec occur_rec check_types (k, env as acc) c =
+  (* Neither an evar nor a variable of [env] to look through *)
+  let raw = EConstr.Unsafe.to_constr c in
+  if not (Constr.may_have_evar raw) && Constr.definitely_closedn k raw then () else
   match EConstr.kind evd c with
   | Evar (evk',args' as ev') ->
     if Evar.equal evk evk' then raise Occur
@@ -1593,7 +1596,9 @@ let occur_evar_upto_types sigma n c =
   if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then false
   else
     let seen = ref Evar.Set.empty in
-    let rec occur_rec c = match EConstr.kind sigma c with
+    let rec occur_rec c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then () else
+      match EConstr.kind sigma c with
       | Evar (sp,_) when Evar.equal sp n -> raise Occur
       | Evar (sp,args as e) ->
          if Evar.Set.mem sp !seen then
