@@ -823,6 +823,17 @@ let evar_handler sigma =
   let qual_equal q1 q2 = UState.check_eq_quality sigma.universes q1 q2 in
   { CClosure.evar_expand; evar_irrelevant; evar_repack; qvar_irrelevant; qual_equal; abstr_const }
 
+(* The handler is requested for every conversion and reduction, most of the
+   time for the evar map of the previous request. *)
+let evar_handler_cache = ref None
+
+let evar_handler sigma = match !evar_handler_cache with
+| Some (sigma', h) when sigma' == sigma -> h
+| _ ->
+  let h = evar_handler sigma in
+  evar_handler_cache := Some (sigma, h);
+  h
+
 let existential_type_opt d (n, args) =
   match find_undefined d n with
   | exception Not_found -> None
