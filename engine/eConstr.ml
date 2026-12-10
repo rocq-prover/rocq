@@ -964,6 +964,8 @@ let univs_and_qvars_visitor sigma =
 let universes_of_constr ?(init=Sorts.Quality.Set.empty,Univ.Level.Set.empty) sigma c =
   let visit = univs_and_qvars_visitor sigma in
   let rec aux s c =
+    let raw = unsafe_to_constr c in
+    if not (Constr.may_have_univ raw || Constr.may_have_evar raw) then s else
     let kc = kind sigma c in
     let s = Vars.visit_kind_univs visit s kc in
     match kc with
