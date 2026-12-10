@@ -258,6 +258,10 @@ let index_of_ind_arg sigma t =
       | None -> TacticErrors.cannot_find_inductive_argument ()
   in aux None 0 t
 
+type equality_position_on_elim =
+| UnknownPosition
+| AtPosition of int
+
 let get_clause env sigma elimc i =
   let elimt = Retyping.get_type_of env sigma elimc in
   let elimt = Reductionops.whd_all env sigma elimt in
@@ -514,6 +518,9 @@ let lookup_eq_eliminator_with_error ?(het_eq=false) env sigma eq ~dep ~inccl ~l2
 let lookup_eq_eliminator_opt env sigma eq ~dep het_eq ~inccl l2r ~c_sort ~e_sort ~p_sort =
   try Some (lookup_eq_eliminator_with_error ~het_eq env sigma eq ~dep ~inccl ~l2r ~e_sort ~c_sort ~p_sort)
   with _ -> None
+
+let lookup_eq_eliminator_with_error ?het_eq env sigma eq ~dep ~inccl ~l2r ~c_sort ~e_sort ~p_sort =
+  fst (lookup_eq_eliminator_with_error ?het_eq env sigma eq ~dep ~inccl ~l2r ~c_sort ~e_sort ~p_sort)
 
 type eq_scheme_kind = Minimality of UnivGen.QualityOrSet.t | Rewriting | Equality
 
@@ -1214,7 +1221,7 @@ let discrimination_pf e (eq,_,s,(t,t1,t2)) discriminator p_sort =
   Proofview.Goal.enter_one begin fun gl ->
     let env = Proofview.Goal.env gl in
     let sigma = Proofview.Goal.sigma gl in
-    let ((sigma, c),_) = lookup_eq_eliminator_with_error env sigma eq
+    let (sigma, c) = lookup_eq_eliminator_with_error env sigma eq
       ~dep:false ~inccl:true ~l2r:false
       ~e_sort:s
       ~c_sort:(Retyping.get_sort_of env sigma t)

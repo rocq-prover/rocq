@@ -167,10 +167,6 @@ type 'a core_destruction_arg =
   | ElimOnIdent of lident
   | ElimOnAnonHyp of int
 
-type equality_position_on_elim =
-  | UnknownPosition
-  | AtPosition of int
-
 type 'a destruction_arg =
   clear_flag * 'a core_destruction_arg
 
