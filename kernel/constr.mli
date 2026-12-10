@@ -657,8 +657,8 @@ module GenHCons(C:sig
     val via_hconstr : bool
 
     module Tbl : sig
-      val find_opt : t -> (int * constr) option
-      val add : t -> int * constr -> unit
+      val find_opt : t -> constr option
+      val add : t -> constr -> unit
     end
   end) : sig
   val hcons : C.t -> int * constr

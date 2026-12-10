@@ -1690,132 +1690,122 @@ module GenHCons(C:sig
     val via_hconstr : bool
 
     module Tbl : sig
-      val find_opt : t -> (int * constr) option
-      val add : t -> int * constr -> unit
+      val find_opt : t -> constr option
+      val add : t -> constr -> unit
     end
   end) = struct
 open C
 
 let steps = ref 0
 
-let hashcons_array2 hcons a a' =
-  assert (Array.length a = Array.length a');
-  CArray.Smart.fold_left_map_i (fun i h _ ->
-      let hx, x = hcons (Array.unsafe_get a' i) in
-      combine hx h, x)
-    0
-    a
+let hcons_annots lna =
+  CArray.Smart.map (fun na -> snd (hcons_annot na)) lna
 
-let rec hash_term (t : t) : int * (constr,constr,_,_,_) kind_of_term =
+(* The table key is the stored hash of the node, which is a function of
+   everything [hasheq] looks at: no hash is computed here. *)
+let rec hash_term (t : t) : (constr,constr,_,_,_) kind_of_term =
   match kind t with
   | Var i ->
-    let hi, i = Id.hcons i in
-    (combinesmall 1 hi, Var i)
+    let _, i = Id.hcons i in
+    Var i
   | Sort s ->
-    let hs, s = Sorts.hcons s in
-    (combinesmall 2 hs, Sort s)
+    let _, s = Sorts.hcons s in
+    Sort s
   | Cast (c, k, t) ->
-    let hc, c = sh_rec c in
-    let ht, t = sh_rec t in
-    (combinesmall 3 (combine3 hc (hash_cast_kind k) ht), Cast (c, k, t))
+    let c = sh_rec c in
+    let t = sh_rec t in
+    Cast (c, k, t)
   | Prod (na,t,c) ->
-    let hna, na = hcons_annot na
-    and ht, t = sh_rec t
-    and hc, c = sh_rec c in
-    (combinesmall 4 (combine3 hna ht hc), Prod (na, t, c))
+    let _, na = hcons_annot na in
+    let t = sh_rec t in
+    let c = sh_rec c in
+    Prod (na, t, c)
   | Lambda (na,t,c) ->
-    let hna, na = hcons_annot na
-    and ht, t = sh_rec t
-    and hc, c = sh_rec c in
-    (combinesmall 5 (combine3 hna ht hc), Lambda (na, t, c))
+    let _, na = hcons_annot na in
+    let t = sh_rec t in
+    let c = sh_rec c in
+    Lambda (na, t, c)
   | LetIn (na,b,t,c) ->
-    let hna, na = hcons_annot na
-    and hb, b = sh_rec b
-    and ht, t = sh_rec t
-    and hc, c = sh_rec c in
-    (combinesmall 6 (combine4 hna hb ht hc), LetIn (na, b, t, c))
+    let _, na = hcons_annot na in
+    let b = sh_rec b in
+    let t = sh_rec t in
+    let c = sh_rec c in
+    LetIn (na, b, t, c)
   | App (c,l) ->
     let _, cl = destApp (self t) in
-    let hc, c = sh_rec c in
-    let hl, l = hash_term_array cl l in
-    (combinesmall 7 (combine hl hc), App (c,l))
+    let c = sh_rec c in
+    let l = hash_term_array cl l in
+    App (c,l)
   | Evar _ -> assert false
   | Const (c,u) ->
-    let hc, c' = hcons_con c in
-    let hu, u' = Instance.hcons u in
-    (combinesmall 9 (combine hc hu), Const (c', u'))
+    let _, c' = hcons_con c in
+    let _, u' = Instance.hcons u in
+    Const (c', u')
   | Ind (ind,u) ->
-    let hind, ind' = hcons_ind ind in
-    let hu, u' = Instance.hcons u in
-    (combinesmall 10 (combine hind hu), Ind (ind', u'))
+    let _, ind' = hcons_ind ind in
+    let _, u' = Instance.hcons u in
+    Ind (ind', u')
   | Construct (c,u) ->
-    let hc, c' = hcons_construct c in
-    let hu, u' = Instance.hcons u in
-    (combinesmall 11 (combine hc hu), Construct (c', u'))
+    let _, c' = hcons_construct c in
+    let _, u' = Instance.hcons u in
+    Construct (c', u')
   | Case (ci,u,pms,(p,r),iv,c,bl) ->
     (** FIXME: use a dedicated hashconsing structure *)
     let hcons_ctx (lna, c) =
-      let hna, lna = hashcons_array2 hcons_annot lna lna in
-      let hc, c = sh_rec c in
-      combine hna hc, (lna, c)
+      let lna = hcons_annots lna in
+      let c = sh_rec c in
+      (lna, c)
     in
-    (* XXX use hci? *)
     let _hci, ci = hcons_caseinfo ci in
-    let hu, u = Instance.hcons u in
+    let _, u = Instance.hcons u in
     let _,_,cpms,_,civ,_,cbl = destCase (self t) in
-    let hpms,pms = hash_term_array cpms pms in
-    let hp, p = hcons_ctx p in
-    let hiv, iv = sh_invert civ iv in
-    let hc, c = sh_rec c in
-    let hbl, cbl = hashcons_array2 hcons_ctx cbl bl in
-    let hbl = combine (combine hc (combine hiv (combine hpms (combine hu hp)))) hbl in
-    (combinesmall 12 hbl, Case (ci, u, pms, (p,r), iv, c, cbl))
+    let pms = hash_term_array cpms pms in
+    let p = hcons_ctx p in
+    let iv = sh_invert civ iv in
+    let c = sh_rec c in
+    let () = assert (Array.length cbl = Array.length bl) in
+    let cbl = Array.map hcons_ctx bl in
+    Case (ci, u, pms, (p,r), iv, c, cbl)
   | Fix (ln,(lna,tl,bl)) ->
     let _, (_,ctl,cbl) = destFix (self t) in
-    let hbl,bl = hash_term_array cbl bl in
-    let htl,tl = hash_term_array ctl tl in
-    let hna, lna = Hashcons.hashcons_array hcons_annot lna in
-    let h = combine3 hna hbl htl in
-    (combinesmall 13 h, Fix (ln,(lna,tl,bl)))
+    let bl = hash_term_array cbl bl in
+    let tl = hash_term_array ctl tl in
+    let _, lna = Hashcons.hashcons_array hcons_annot lna in
+    Fix (ln,(lna,tl,bl))
   | CoFix(ln,(lna,tl,bl)) ->
     let _, (_,ctl,cbl) = destCoFix (self t) in
-    let hbl,bl = hash_term_array cbl bl in
-    let htl,tl = hash_term_array ctl tl in
-    let hna, lna = Hashcons.hashcons_array hcons_annot lna in
-    let h = combine3 hna hbl htl in
-    (combinesmall 14 h, CoFix (ln,(lna,tl,bl)))
-  | Meta n as t ->
-    (combinesmall 15 n, t)
-  | Rel n as t ->
-    (combinesmall 16 n, t)
+    let bl = hash_term_array cbl bl in
+    let tl = hash_term_array ctl tl in
+    let _, lna = Hashcons.hashcons_array hcons_annot lna in
+    CoFix (ln,(lna,tl,bl))
+  | Meta _ as t -> t
+  | Rel _ as t -> t
   | Proj (p,r,c) ->
-    let hc, c' = sh_rec c in
-    let hp, p' = Projection.hcons p in
-    (combinesmall 17 (combine hp hc), Proj (p', r, c'))
-  | Int i as t ->
-    let (h,l) = Uint63.to_int2 i in
-    (combinesmall 18 (combine h l), t)
-  | Float f as t -> (combinesmall 19 (Float64.hash f), t)
-  | String s as t -> (combinesmall 20 (Pstring.hash s), t)
+    let c' = sh_rec c in
+    let _, p' = Projection.hcons p in
+    Proj (p', r, c')
+  | Int _ as t -> t
+  | Float _ as t -> t
+  | String _ as t -> t
   | Array (u,ar,def,ty) ->
     let _,car,_,_ = destArray (self t) in
-    let hu, u = Instance.hcons u in
-    let ht, t = hash_term_array car ar in
-    let hdef, def = sh_rec def in
-    let hty, ty = sh_rec ty in
-    let h = combine4 hu ht hdef hty in
-    (combinesmall 21 h, Array(u,t,def,ty))
+    let _, u = Instance.hcons u in
+    let t = hash_term_array car ar in
+    let def = sh_rec def in
+    let ty = sh_rec ty in
+    Array(u,t,def,ty)
 
 and sh_invert civ iv = match civ, iv with
-  | NoInvert, NoInvert -> 0, NoInvert
+  | NoInvert, NoInvert -> NoInvert
   | CaseInvert {indices=cindices}, CaseInvert {indices;} ->
-    let ha, indices = hash_term_array cindices indices in
-    combinesmall 1 ha, CaseInvert {indices;}
+    let indices = hash_term_array cindices indices in
+    CaseInvert {indices;}
   | (NoInvert | CaseInvert _), _ -> assert false
 
 and sh_rec_main t =
-  let (h, y) = hash_term t in
-  (h, HashsetTerm.repr h (T (View.wrap y)) term_table)
+  let y = hash_term t in
+  let c = T (View.wrap y) in
+  HashsetTerm.repr (View.fine_hash c) c term_table
 
 and sh_rec t =
   incr steps;
@@ -1830,8 +1820,18 @@ and sh_rec t =
 (* Note : During hash-cons of arrays, we modify them *in place* *)
 
 and hash_term_array ct t =
-  let h, ct = hashcons_array2 sh_rec ct t in
-  (h, HashsetTermArray.repr h ct term_array_table)
+  assert (Array.length ct = Array.length t);
+  let h = ref 0 in
+  let ct = CArray.Smart.map_i (fun i _ ->
+      let c = sh_rec (Array.unsafe_get t i) in
+      h := combine (View.fine_hash c) !h;
+      c) ct
+  in
+  HashsetTermArray.repr !h ct term_array_table
+
+let sh_rec t =
+  let c = sh_rec t in
+  (View.fine_hash c, c)
 
 let hcons t = NewProfile.profile "Constr.hcons" (fun () -> sh_rec t) ()
 
