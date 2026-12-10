@@ -691,9 +691,11 @@ end = struct
     let hash = hash_table_key (fun (c, _) -> Constant.UserOrd.hash c)
   end)
 
-  type t = table_val Table.t
+  (* Created at the first unfolding: most conversion problems are solved
+     without any, and two tables are requested for each of them. *)
+  type t = table_val Table.t option ref
 
-  let create () = Table.create 17
+  let create () = ref None
 
   exception Irrelevant
 
@@ -764,10 +766,16 @@ end = struct
     | Not_found (* List.assoc *)
     | NotEvaluableConst _ (* Const *) -> Undef None
 
-  let lookup info tab ref =
-    try Table.find tab ref with Not_found ->
-    let v = value_of info ref in
-    Table.add tab ref v; v
+  let lookup info tab key =
+    match !tab with
+    | None ->
+      let v = value_of info key in
+      let t = Table.create 17 in
+      Table.add t key v; tab := Some t; v
+    | Some t ->
+      try Table.find t key with Not_found ->
+      let v = value_of info key in
+      Table.add t key v; v
 end
 
 type clos_tab = Table.t
