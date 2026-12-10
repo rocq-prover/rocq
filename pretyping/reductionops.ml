@@ -1463,7 +1463,17 @@ let print_recorded_steps tab =
 (* lazy reduction functions. The infos must be created for each term *)
 (* Note by HH [oct 08] : why would it be the job of clos_norm_flags to add
    a [nf_evar] here *)
+(* Without delta, the (weak head) normal form of a term which syntactically
+   has no redex, cast or evar is the term itself. *)
+let is_inert flgs t =
+  let t = EConstr.Unsafe.to_constr t in
+  Constr.is_closed_normal t
+  || (Constr.no_redex t
+      && not (RedFlags.red_set flgs RedFlags.fDELTA)
+      && TransparentState.is_empty (RedFlags.red_transparent flgs))
+
 let clos_norm_flags flgs env sigma t =
+  if is_inert flgs t then t else
   try
     let tab = CClosure.create_tab ?profiling:(get_lazy_profiling()) () in
     let res = EConstr.of_constr (CClosure.norm_term
@@ -1478,6 +1488,7 @@ let clos_norm_flags flgs env sigma t =
     user_err ~info Pp.(str "Tried to normalize ill-typed term")
 
 let clos_whd_flags flgs env sigma t =
+  if is_inert flgs t then t else
   try
     let tab = CClosure.create_tab ?profiling:(get_lazy_profiling()) () in
     let res =

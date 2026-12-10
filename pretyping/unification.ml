@@ -193,7 +193,12 @@ let meta_instance metas env sigma c =
   (* if s = [] then c else *)
   (* No need to compute contexts under binders as whd_betaiota is local *)
   let metas = meta_handler metas in
-  let rec strongrec t = EConstr.map sigma strongrec (whd_betaiota ~metas env sigma t) in
+  let rec strongrec t =
+    (* Nothing to instantiate and nothing to reduce *)
+    let raw = EConstr.Unsafe.to_constr t in
+    if Constr.no_redex raw && not (Constr.may_have_meta raw) then t
+    else EConstr.map sigma strongrec (whd_betaiota ~metas env sigma t)
+  in
   strongrec c
 
 let meta_type metas env evd mv =
