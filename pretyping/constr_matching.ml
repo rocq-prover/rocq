@@ -510,6 +510,45 @@ let matches_head env sigma pat c =
     | _ -> c in
   matches env sigma pat head
 
+(* What every term matching a pattern must contain, as far as the summary
+   stored in terms can tell. Matching is syntactic, so each global constant,
+   variable or projection of the pattern has to face a node of the same kind in
+   the term, up to two expansions done on the term side: a [Proj] node is
+   expanded to the application of its constant to parameters found by retyping
+   (which may contain anything), and the instance of an evar is completed and
+   its body looked through. Hence a term with neither [Proj] nor [Evar] and
+   without any [Const] (resp. [Var]) has no subterm matching a pattern that
+   mentions a constant (resp. a variable). *)
+let cannot_match_subterm_of (_, pat) =
+  let rec scan ((cst, var, prj) as acc) = function
+  | PRef (GlobRef.ConstRef _) -> (true, var, prj)
+  | PRef (GlobRef.VarRef _) | PVar _ -> (cst, true, prj)
+  | PRef (GlobRef.IndRef _ | GlobRef.ConstructRef _) | PRel _ | PSort _ | PMeta _
+  | PInt _ | PFloat _ | PString _ -> acc
+  | PEvar (_, l) | PSoApp (_, l) -> List.fold_left scan acc l
+  | PApp (h, args) -> Array.fold_left scan (scan acc h) args
+  | PProj (_, c) -> scan (cst, var, true) c
+  | PLambda (_, a, b) | PProd (_, a, b) | PLetIn (_, a, None, b) -> scan (scan acc a) b
+  | PLetIn (_, a, Some t, b) -> scan (scan (scan acc a) t) b
+  | PIf (a, b, c) -> scan (scan (scan acc a) b) c
+  | PCase (_, p, a, brs) ->
+    let acc = match p with None -> acc | Some (_, p) -> scan acc p in
+    List.fold_left (fun acc (_, _, b) -> scan acc b) (scan acc a) brs
+  | PFix (_, (_, tl, bl)) | PCoFix (_, (_, tl, bl)) ->
+    Array.fold_left scan (Array.fold_left scan acc tl) bl
+  | PArray (t, def, ty) -> scan (scan (Array.fold_left scan acc t) def) ty
+  | PExtra e -> Util.Empty.abort e
+  in
+  let (cst, var, prj) = scan (false, false, false) pat in
+  if not (cst || var || prj) then (fun _ -> false)
+  else fun c ->
+    let c = EConstr.Unsafe.to_constr c in
+    not (Constr.may_have_evar c)
+    && ((prj && not (Constr.may_have_proj c))
+        || (not (Constr.may_have_proj c)
+            && ((cst && not (Constr.may_have_const c))
+                || (var && not (Constr.may_have_var c)))))
+
 (* Tells if it is an authorized occurrence and if the instance is closed *)
 let authorized_occ env sigma closed pat c mk_ctx =
   try
@@ -524,7 +563,9 @@ let subargs env v = Array.map_to_list (fun c -> (env, c)) v
 (* Tries to match a subterm of [c] with [pat] *)
 let sub_match ?(closed=true) env sigma pat c =
   let open EConstr in
+  let hopeless = cannot_match_subterm_of pat in
   let rec aux env c mk_ctx next =
+  if hopeless c then next () else
   let here = authorized_occ env sigma closed pat c mk_ctx in
   let next () = match EConstr.kind sigma c with
   | Cast (c1,k,c2) ->
@@ -665,7 +706,9 @@ let hash_top _sigma c = Constr.hash (EConstr.Unsafe.to_constr c)
 
 let sub_match_cached cache env sigma pat c =
   let open EConstr in
+  let hopeless = cannot_match_subterm_of pat in
   let rec aux env c =
+  if hopeless c then false else
   let hash = hash_top sigma c land (cache_size - 1) in
   let keys = !cache in
   let (cache_hit, cached_result) = match Array.unsafe_get keys hash with
