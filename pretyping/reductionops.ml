@@ -232,6 +232,7 @@ sig
   val tail : int -> t -> t
   val nth : t -> int -> EConstr.t
   val zip : evar_map -> constr * t -> constr
+  val is_unzipped : Constr.t -> Constr.t -> t -> bool
   val check_native_args : CPrimitives.t -> t -> bool
   val get_next_primitive_args : CPrimitives.args_red -> t -> CPrimitives.args_red * (t * EConstr.t * t) option
   val expand_case : env -> evar_map -> case_stk -> case_info * EInstance.t * constr array * ((rel_context * constr) * ERelevance.t) * (rel_context * constr) array
@@ -428,6 +429,15 @@ struct
       zip (mkConstU c, args @ append_app [|f|] s)
   in
   zip s
+
+  (* [is_unzipped c h s]: is [(h, s)] the term [c] itself, merely unzipped? *)
+  let is_unzipped c h s = match s, Constr.kind c with
+    | [], _ -> h == c
+    | [App (0, a, j)], Constr.App (h0, a0) ->
+      h0 == h && a0 == EConstr.Unsafe.to_constr_array a
+      && Int.equal j (Array.length a - 1)
+    | [Proj (p, _)], Constr.Proj (p0, _, c0) -> c0 == h && p0 == p
+    | _ -> false
 
   (* Check if there is enough arguments on [stk] w.r.t. arity of [op] *)
   let check_native_args op stk =
@@ -838,11 +848,13 @@ let rec whd_state_gen flags ?metas env sigma =
                    str "|" ++ cut () ++ Stack.pr pr stack ++
                    str ">>")))
     in
+    (* [x] with its head evar expanded: the term whose view is [c0] *)
+    let x = EConstr.whd_evar sigma x in
     let c0 = EConstr.kind sigma x in
     let fold () =
       let () = debug_RAKAM (fun () ->
           let open Pp in str "<><><><><>") in
-      ((EConstr.of_kind c0, stack))
+      ((x, stack))
     in
     match c0 with
     | Rel n when RedFlags.red_set flags RedFlags.fDELTA ->
@@ -977,8 +989,10 @@ let rec whd_state_gen flags ?metas env sigma =
 (** reduction machine without global env and refold machinery *)
 let local_whd_state_gen flags ?metas env sigma =
   let rec whrec (x, stack) =
+    (* [x] with its head evar expanded: the term whose view is [c0] *)
+    let x = EConstr.whd_evar sigma x in
     let c0 = EConstr.kind sigma x in
-    let s = (EConstr.of_kind c0, stack) in
+    let s = (x, stack) in
     match c0 with
     | LetIn (_,b,_,c) when RedFlags.red_set flags RedFlags.fZETA ->
       whrec (apply_subst [b] sigma c stack)
@@ -1053,8 +1067,14 @@ let red_of_state_red ?metas ~delta f env sigma x =
   (* preserve physical equality if possible
      not sure if anything relies on reduction unfolding head evars
      for now use Unsafe.to_constr to keep such unfolds *)
-  if is_whnf (EConstr.Unsafe.to_constr x) then x
-  else Stack.zip sigma (f ?metas env sigma (x,Stack.empty))
+  let raw = EConstr.Unsafe.to_constr x in
+  if is_whnf raw then x
+  else
+    let (h, stack) as s = f ?metas env sigma (x,Stack.empty) in
+    (* Nothing was reduced when the state is [x] itself, unzipped: return [x]
+       rather than an equal copy. *)
+    if Stack.is_unzipped raw (EConstr.Unsafe.to_constr h) stack then x
+    else Stack.zip sigma s
 
 (* 0. No Reduction Functions *)
 
