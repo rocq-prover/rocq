@@ -972,6 +972,28 @@ let collect_vars sigma c =
     | _ -> EConstr.fold sigma aux vars c in
   aux Id.Set.empty c
 
+(* [cannot_occur k m t]: no subterm of [t] can be syntactically equal to
+   [m] lifted by [k] plus the number of binders of [t] above that subterm.
+   This holds when neither term has evars and [m] has a variable or a meta
+   while [t] has none, or when [m] has a free index greater than all those
+   of [t].  Constant time. *)
+let cannot_occur k m t =
+  let m = EConstr.Unsafe.to_constr m in
+  let t = EConstr.Unsafe.to_constr t in
+  not (Constr.may_have_evar t || Constr.may_have_evar m)
+  && ((Constr.may_have_var m && not (Constr.may_have_var t))
+      || (Constr.may_have_meta m && not (Constr.may_have_meta t))
+      || (let rm = Constr.max_rel m in
+          rm > 0 && (let rt = Constr.max_rel t in rt >= 0 && rt < rm + k)))
+
+(* Same, for the equality which identifies a primitive projection with the
+   application of its constant: the parameters of the latter are dropped, so
+   neither term may contain a projection node. *)
+let cannot_occur_upto_proj k m t =
+  let m' = EConstr.Unsafe.to_constr m in
+  let t' = EConstr.Unsafe.to_constr t in
+  not (Constr.may_have_proj m' || Constr.may_have_proj t') && cannot_occur k m t
+
 (* Tests whether [m] is a subterm of [t]:
    [m] is appropriately lifted through abstractions of [t] *)
 
@@ -979,7 +1001,8 @@ let dependent_main noevar sigma m t =
   let open EConstr in
   let eqc x y = eq_constr_nounivs sigma x y in
   let rec deprec m t =
-    if eqc m t then
+    if cannot_occur 0 m t then ()
+    else if eqc m t then
       raise Occur
     else
       match EConstr.kind sigma m, EConstr.kind sigma t with
@@ -1004,7 +1027,8 @@ let count_occurrences sigma m t =
   let open EConstr in
   let n = ref 0 in
   let rec countrec m t =
-    if EConstr.eq_constr sigma m t then
+    if cannot_occur 0 m t then ()
+    else if EConstr.eq_constr sigma m t then
       incr n
     else
       match EConstr.kind sigma m, EConstr.kind sigma t with
@@ -1085,7 +1109,15 @@ let replace_term sigma c byc t =
   let cache = ref Int.Map.empty in
   let ar = Array.length (snd (EConstr.decompose_app sigma c)) in
   let eq sigma k t = eq_upto_lift cache c sigma k t in
-  replace_term_gen sigma eq ar byc t
+  let rec substrec k t =
+    if cannot_occur k c t then t else
+    match prefix_application sigma eq k ar t with
+      | Some args -> EConstr.mkApp (EConstr.Vars.lift k byc, args)
+      | None ->
+    (if eq sigma k t then (EConstr.Vars.lift k byc) else
+      EConstr.map_with_binders sigma succ substrec k t)
+  in
+  substrec 0 t
 
 let subst_term sigma c t = replace_term sigma c (EConstr.mkRel 1) t
 
