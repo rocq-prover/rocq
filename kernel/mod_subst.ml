@@ -376,27 +376,34 @@ let subst_kn subst kn =
 
 exception No_subst
 
-let subst_dual_mp subst mp1 mp2 =
-  let o1 = subst_mp_opt subst mp1 in
-  let o2 = if mp1 == mp2 then o1 else subst_mp_opt subst mp2 in
-  match o1, o2 with
-    | None, None -> raise No_subst
-    | Some (mp1',resolve), None -> mp1', mp2, resolve, true
-    | None, Some (mp2',resolve) -> mp1, mp2', resolve, false
-    | Some (mp1',_), Some (mp2',resolve) -> mp1', mp2', resolve, false
+module type KerPairS = sig
+  type t
+  val user : t -> KerName.t
+  val make1 : KerName.t -> t
+  val make : KerName.t -> KerName.t -> t
+end
+
+let subst_kerpair0 (type kp) (m:(module KerPairS with type t = kp)) subst (kp:kp) =
+  let module KerPair = (val m) in
+  let mpu,l = KerName.repr (KerPair.user kp) in
+  match subst_mp_opt subst mpu with
+  | None ->
+    (* for a valid substitution, if the canonical would get
+       substituted then the user would also get substituted
+       (otherwise (user, canonical) and (user, subst canonical)
+       would both be valid ie user has 2 canonical names) *)
+    raise No_subst
+  | Some (mpu, resolve) ->
+    let knu = KerName.make mpu l in
+    let res =
+      match kn_of_delta_opt resolve knu with
+      | None -> KerPair.make1 knu
+      | Some knc -> KerPair.make knu knc
+    in
+    resolve, res
 
 let subst_mind subst mind =
-  let mpu,l = KerName.repr (MutInd.user mind) in
-  let mpc = KerName.modpath (MutInd.canonical mind) in
-  try
-    let mpu,mpc,resolve,user = subst_dual_mp subst mpu mpc in
-    let knu = KerName.make mpu l in
-    let knc = if mpu == mpc then knu else KerName.make mpc l in
-    let knc' = match kn_of_delta_opt resolve (if user then knu else knc) with
-    | Some kn -> kn
-    | None -> knc
-    in
-    MutInd.make knu knc'
+  try snd @@ subst_kerpair0 (module MutInd) subst mind
   with No_subst -> mind
 
 let subst_ind subst (ind,i as indi) =
@@ -412,17 +419,8 @@ let subst_pind subst (ind,u) =
   (subst_ind subst ind, u)
 
 let subst_con0 subst cst =
-  let mpu,l = KerName.repr (Constant.user cst) in
-  let mpc = KerName.modpath (Constant.canonical cst) in
-  let mpu,mpc,resolve,user = subst_dual_mp subst mpu mpc in
-  let knu = KerName.make mpu l in
-  let knc = if mpu == mpc then knu else KerName.make mpc l in
-  let knc' = match kn_of_delta_opt resolve (if user then knu else knc) with
-  | Some kn -> kn
-  | None -> knc
-  in
-  let cst' = Constant.make knu knc' in
-  cst', search_delta_inline resolve knu knc
+  let resolve, cst' = subst_kerpair0 (module Constant) subst cst in
+  cst', search_delta_inline resolve (Constant.user cst') (Constant.canonical cst')
 
 let subst_con subst cst =
   try subst_con0 subst cst
