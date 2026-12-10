@@ -118,6 +118,27 @@ explicit ``-Q`` and ``-I`` arguments.
 See :ref:`rocq_package_layout` for the installation layout assumed by
 ``rocq find``.
 
+rocq timelog2html
+-----------------
+
+Invoked as `rocq timelog2html file.v file.v.time1 [file.v.time2 [file.v.time3]] > file.v.html`.
+
+This command produces a HTML file displaying the original `file.v`
+with highlights for each command indicating how much time the
+command used according to the given timing files. It supports
+between 1 and 3 timing files.
+
+Timing files can be produced by `rocq compile` with `-time-file`.
+Building with `rocq makefile` will produce timing files when
+`TIMING=1` is set in the environment.
+
+`rocq timelog2html` can also handle profile files produced with
+`-profile` (`PROFILING=1` for `rocq makefile`), either as uncompressed
+`.json` or compressed `.json.gz`. Profile files usually contain more
+information than timing files, in particular memory usage information.
+
+`rocq timelog2html` requires the `rocq-devtools` package.
+
 .. _system_config:
 
 System configuration
