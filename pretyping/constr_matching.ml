@@ -659,44 +659,9 @@ type subterm_cache = subterm_cache_entry array ref
 
 let make_subterm_cache () = ref (Array.make cache_size Missing)
 
-(* A bounded hash of the top of the term.  Any function of a term agrees with
-   [==]; what this one has to be is O(1), where [Constr.hash] walks the whole
-   term.  Every name hash it uses is a memoized field. *)
-let rec hash_top n sigma c =
-  let open Hashset.Combine in
-  let open EConstr in
-  let sub c = if n <= 1 then 0 else hash_top (n - 1) sigma c in
-  match kind sigma c with
-  | Const (kn, _) -> combinesmall 1 (Constant.UserOrd.hash kn)
-  | Ind ((mi, i), _) -> combinesmall 2 (combine (MutInd.UserOrd.hash mi) i)
-  | Construct (((mi, i), j), _) ->
-    combinesmall 3 (combine3 (MutInd.UserOrd.hash mi) i j)
-  | Var id -> combinesmall 4 (Id.hash id)
-  | Rel i -> combinesmall 5 i
-  | App (f, args) ->
-    let k = Array.length args in
-    combinesmall 6
-      (combine3 (sub f) k (if Int.equal k 0 then 0 else sub args.(k - 1)))
-  | Lambda (_, t, b) -> combinesmall 7 (combine (sub t) (sub b))
-  | Prod (_, t, b) -> combinesmall 8 (combine (sub t) (sub b))
-  | LetIn (_, b, t, c) -> combinesmall 9 (combine3 (sub b) (sub t) (sub c))
-  | Proj (p, _, c) ->
-    combinesmall 10 (combine (Projection.UserOrd.hash p) (sub c))
-  | Case (ci, _, _, _, _, c, br) ->
-    combinesmall 11 (combine3 (Ind.UserOrd.hash ci.Constr.ci_ind)
-                       (Array.length br) (sub c))
-  | Cast (c, _, _) -> combinesmall 12 (sub c)
-  | Fix (_, (_, tl, _)) -> combinesmall 13 (Array.length tl)
-  | CoFix (_, (_, tl, _)) -> combinesmall 14 (Array.length tl)
-  | Array (_, t, _, _) -> combinesmall 15 (Array.length t)
-  | Int i -> combinesmall 16 (Uint63.hash i)
-  | Float _ -> 17
-  | String _ -> 18
-  | Sort _ -> 19
-  | Meta i -> combinesmall 20 i
-  | Evar _ -> 21
-
-let hash_top sigma c = hash_top 3 sigma c
+(* Any function of a term agrees with [==], which is what the cache compares
+   with; the hash stored in the term is O(1) and depends on the whole term. *)
+let hash_top _sigma c = Constr.hash (EConstr.Unsafe.to_constr c)
 
 let sub_match_cached cache env sigma pat c =
   let open EConstr in
