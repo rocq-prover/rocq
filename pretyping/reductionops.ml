@@ -42,8 +42,11 @@ let effect_table = ref String.Map.empty
 
 (** a test to know whether a constant is actually the effect function *)
 let reduction_effect_hook env sigma con c =
+  let table = Summary.Ref.get @@ constant_effect_table in
+  (* Called at every unfolding: the table is almost always empty. *)
+  if Cmap.is_empty table then () else
   try
-    let funkey = Cmap.find con (Summary.Ref.get @@ constant_effect_table) in
+    let funkey = Cmap.find con table in
     let effect_function = String.Map.find funkey !effect_table in
     effect_function env sigma (Lazy.force c)
   with Not_found -> ()
