@@ -803,6 +803,7 @@ let occur_meta sigma c =
   if not (may_have_evar c || may_have_meta c) then false
   else
     let rec occrec h c =
+      if EConstr.Expand.no_evar_no_meta h c then () else
       let h, knd = EConstr.Expand.kind sigma h c in
       match knd with
       | Meta _ -> raise Occur
@@ -819,6 +820,7 @@ let occur_existential sigma c =
   if not (may_have_evar c) then false
   else
     let rec occrec h c =
+      if EConstr.Expand.no_evar h c then () else
       let h, knd = EConstr.Expand.kind sigma h c in
       match knd with
       | Evar _ -> raise Occur
@@ -831,6 +833,7 @@ let occur_meta_or_existential sigma c =
   if not (may_have_evar c || may_have_meta c) then false
   else
     let rec occrec h c =
+      if EConstr.Expand.no_evar_no_meta h c then () else
       let h, knd = EConstr.Expand.kind sigma h c in
       match knd with
       | Evar _ -> raise Occur
@@ -843,17 +846,21 @@ let occur_meta_or_existential sigma c =
 let occur_metavariable sigma m c =
   if not (may_have_evar c || may_have_meta c) then false
   else
-    let rec occrec c = match EConstr.kind sigma c with
-    | Meta m' -> if Int.equal m m' then raise Occur
-    | Evar (_, args) -> SList.Skip.iter occrec args
-    | _ -> EConstr.iter sigma occrec c
+    let rec occrec c =
+      if not (may_have_evar c || may_have_meta c) then () else
+      match EConstr.kind sigma c with
+      | Meta m' -> if Int.equal m m' then raise Occur
+      | Evar (_, args) -> SList.Skip.iter occrec args
+      | _ -> EConstr.iter sigma occrec c
     in
     try occrec c; false with Occur -> true
 
 let occur_evar sigma n c =
   if not (may_have_evar c) then false
   else
-    let rec occur_rec c = match EConstr.kind sigma c with
+    let rec occur_rec c =
+      if not (may_have_evar c) then () else
+      match EConstr.kind sigma c with
       | Evar (sp, args) ->
         if Evar.equal sp n then raise Occur
         else SList.Skip.iter occur_rec args
@@ -900,10 +907,16 @@ let occur_var_in_decl env sigma hyp decl =
 let occur_vars_in_decl env sigma hyps decl =
   NamedDecl.exists (occur_vars env sigma hyps) decl
 
+let no_var_no_evar c =
+  let c = EConstr.Unsafe.to_constr c in
+  not (Constr.may_have_var c || Constr.may_have_evar c)
+
 let local_occur_var sigma id c =
-  let rec occur c = match EConstr.kind sigma c with
-  | Var id' -> if Id.equal id id' then raise Occur
-  | _ -> EConstr.iter sigma occur c
+  let rec occur c =
+    if no_var_no_evar c then () else
+    match EConstr.kind sigma c with
+    | Var id' -> if Id.equal id id' then raise Occur
+    | _ -> EConstr.iter sigma occur c
   in
   try occur c; false with Occur -> true
 
@@ -920,7 +933,11 @@ let free_rels sigma m =
      && (match Constr.closedn_status 0 raw with Constr.Closed -> true | _ -> false)
   then Int.Set.empty
   else
-    let rec frec depth acc c = match EConstr.kind sigma c with
+    let rec frec depth acc c =
+      let raw = EConstr.Unsafe.to_constr c in
+      if not (Constr.may_have_evar raw) && Constr.definitely_closedn (depth - 1) raw
+      then acc
+      else match EConstr.kind sigma c with
       | Rel n       -> if n >= depth then Int.Set.add (n-depth+1) acc else acc
       | Evar (_, args) -> SList.Skip.fold (fun acc c -> frec depth acc c) acc args
       | _ -> EConstr.fold_with_binders sigma succ frec depth acc c
@@ -937,6 +954,7 @@ let collect_metas sigma c =
   if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then []
   else
     let rec collrec acc c =
+      if not (may_have_evar c || may_have_meta c) then acc else
       match EConstr.kind sigma c with
         | Meta mv -> List.add_set Int.equal mv acc
         | Evar (_, args) -> SList.Skip.fold collrec acc args
@@ -947,9 +965,11 @@ let collect_metas sigma c =
 (* collects all vars; warning: this is only visible vars, not dependencies in
    all section variables; for the latter, use global_vars_set *)
 let collect_vars sigma c =
-  let rec aux vars c = match EConstr.kind sigma c with
-  | Var id -> Id.Set.add id vars
-  | _ -> EConstr.fold sigma aux vars c in
+  let rec aux vars c =
+    if no_var_no_evar c then vars else
+    match EConstr.kind sigma c with
+    | Var id -> Id.Set.add id vars
+    | _ -> EConstr.fold sigma aux vars c in
   aux Id.Set.empty c
 
 (* Tests whether [m] is a subterm of [t]:
