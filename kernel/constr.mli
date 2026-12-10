@@ -72,6 +72,40 @@ val may_have_meta : constr -> bool
 (** [may_have_meta t] is true exactly when [t] contains a syntactic Meta.
     It does not inspect evar bodies. *)
 
+val may_have_univ : constr -> bool
+(** [may_have_univ t] is false only when a substitution of universes, sort
+    qualities or relevances leaves [t] unchanged: [t] then contains no
+    non-empty universe instance, no sort other than [SProp], [Prop] and
+    [Set], and no relevance variable. *)
+
+val may_have_var : constr -> bool
+(** [may_have_var t] is true exactly when [t] contains a syntactic Var. *)
+
+val may_have_proj : constr -> bool
+(** [may_have_proj t] is true exactly when [t] contains a [Proj] node. *)
+
+val may_have_const : constr -> bool
+(** [may_have_const t] is true exactly when [t] contains a [Const] node. *)
+
+val no_redex : constr -> bool
+(** If [no_redex t] then [t] contains no evar, no cast, and nothing that
+    beta, iota (match, fix, cofix, primitive projections) or zeta reduction
+    could act on, so that strong normalisation for any subset of these is
+    the identity on [t], in any evar map. Conservative, constant time. *)
+
+val is_closed_normal : constr -> bool
+(** If [is_closed_normal t] then [t] is closed and contains no redex, cast,
+    evar, meta, variable, constant nor projection: it is its own normal form
+    for every reduction strategy, in every environment. *)
+
+val definitely_closedn : int -> constr -> bool
+(** [definitely_closedn n t] is [closedn_status n t = Closed]: if it holds,
+    [t] has no free de Bruijn index greater than [n]. *)
+
+val max_rel : constr -> int
+(** The greatest free de Bruijn index of the term ([0] if it is closed) when
+    the cached metadata is precise, and [-1] otherwise. Constant time. *)
+
 (** {5 Functions for dealing with constr terms. }
   The following functions are intended to simplify and to uniform the
   manipulation of terms. Some of these functions may be overlapped with
