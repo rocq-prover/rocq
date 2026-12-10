@@ -792,11 +792,21 @@ let mkLambda (x,t1,t2) = T ((View.wrap [@inlined always]) (Lambda (x,t1,t2)))
 (* Constructs [x=c_1:t]c_2 *)
 let mkLetIn (x,c1,t,c2) = T ((View.wrap [@inlined always]) (LetIn (x,c1,t,c2)))
 
-let mkApp (f, a) = of_kind (App (f, a))
+(* Same normalization as [of_kind], without the intermediate block nor the
+   dispatch in [wrap]: this is the most frequent constructor. *)
+let mkApp (f, a) =
+  if Int.equal (Array.length a) 0 then f
+  else match kind f with
+  | App (g, cl) ->
+    T ((View.wrap [@inlined always]) (App (g, Array.append cl a)))
+  | _ -> T ((View.wrap [@inlined always]) (App (f, a)))
 
 (* Constructs the term t1::t2, i.e. the term t1 casted with the type t2 *)
 (* (that means t2 is declared as the type of t1) *)
-let mkCast (t1,k,t2) = of_kind @@ Cast (t1,k,t2)
+let mkCast (t1,k,t2) = match kind t1 with
+  | Cast (c, k', _) when (k == VMcast || k == NATIVEcast) && k == k' ->
+    T ((View.wrap [@inlined always]) (Cast (c, k, t2)))
+  | _ -> T ((View.wrap [@inlined always]) (Cast (t1, k, t2)))
 
 let map_puniverses f (x,u) = (f x, u)
 let in_punivs a = (a, UVars.Instance.empty)

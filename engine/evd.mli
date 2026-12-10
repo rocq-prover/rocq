@@ -766,6 +766,30 @@ module MiniEConstr : sig
 
   val of_kind : (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.kind_of_term -> t
 
+  (** Same as [of_kind] on the corresponding node, without allocating it. *)
+
+  val mkRel : int -> t
+  val mkVar : Id.t -> t
+  val mkMeta : Constr.metavariable -> t
+  val mkEvar : t Constr.pexistential -> t
+  val mkSort : ESorts.t -> t
+  val mkCast : t * Constr.cast_kind * t -> t
+  val mkProd : (Name.t, ERelevance.t) Context.pbinder_annot * t * t -> t
+  val mkLambda : (Name.t, ERelevance.t) Context.pbinder_annot * t * t -> t
+  val mkLetIn : (Name.t, ERelevance.t) Context.pbinder_annot * t * t * t -> t
+  val mkApp : t * t array -> t
+  val mkConstU : Constant.t * EInstance.t -> t
+  val mkIndU : inductive * EInstance.t -> t
+  val mkConstructU : constructor * EInstance.t -> t
+  val mkCase : (t, t, EInstance.t, ERelevance.t) Constr.pcase -> t
+  val mkFix : (t, t, ERelevance.t) Constr.pfixpoint -> t
+  val mkCoFix : (t, t, ERelevance.t) Constr.pcofixpoint -> t
+  val mkProj : Projection.t * ERelevance.t * t -> t
+  val mkInt : Uint63.t -> t
+  val mkFloat : Float64.t -> t
+  val mkString : Pstring.t -> t
+  val mkArray : EInstance.t * t array * t * t -> t
+
   val of_constr : Constr.t -> t
   val of_constr_array : Constr.t array -> t array
 
