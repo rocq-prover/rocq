@@ -521,7 +521,6 @@ type implicit_interactive_request =
   | ImplManual of int
 
 type implicit_discharge_request =
-  | ImplLocal
   | ImplConstant of implicits_flags
   | ImplMutualInductive of MutInd.t * implicits_flags
   | ImplInteractive of implicits_flags *
@@ -562,7 +561,7 @@ let subst_implicits_decl subst (r,imps as o) =
   let r' = fst (subst_global subst r) in if r==r' then o else (r',imps)
 
 let subst_implicits (subst,(req,l)) =
-  (ImplLocal,List.Smart.map (subst_implicits_decl subst) l)
+  (req,List.Smart.map (subst_implicits_decl subst) l)
 
 (* This was moved out of lib.ml, however it is not stored with regular
    implicit data *)
@@ -605,22 +604,20 @@ let add_section_impls vars extra_impls (cond,impls) =
   adjust_side_condition p cond, extra_impls @ List.map (Option.map (lift_implicits p)) impls
 
 let discharge_implicits (req,l) =
-  match req with
-  | ImplLocal -> None
-  | ImplMutualInductive _ | ImplInteractive _ | ImplConstant _ ->
-     let l' =
-       try
-         List.map (fun (gr, l) ->
-             let vars = Array.map_to_list Constr.destVar (Global.section_instance gr) in
-             let extra_impls = impls_of_context vars in
-             let newimpls = List.map (add_section_impls vars extra_impls) l in
-             (gr, newimpls)) l
-       with Not_found -> l in
-     Some (req,l')
+  let l' =
+    try
+      List.filter_map (fun (gr, l) ->
+          if isVarRef gr && Global.is_in_section gr then None else
+          let vars = Array.map_to_list Constr.destVar (Global.section_instance gr) in
+          let extra_impls = impls_of_context vars in
+          let newimpls = List.map (add_section_impls vars extra_impls) l in
+          Some (gr, newimpls)) l
+    with Not_found -> l in
+  if CList.is_empty l' then None else
+  Some (req,l')
 
 let rebuild_implicits (req,l) =
   match req with
-  | ImplLocal -> assert false
   | ImplConstant flags ->
       let ref,oldimpls = List.hd l in
       let newimpls = compute_global_implicits flags ref in
@@ -637,58 +634,52 @@ let rebuild_implicits (req,l) =
 
   | ImplInteractive (flags,o) ->
       let ref,oldimpls = List.hd l in
-      (if isVarRef ref && Global.is_in_section ref then ImplLocal else req),
       match o with
       | ImplAuto ->
          let newimpls = compute_global_implicits flags ref in
-         [ref,List.map2 merge_impls oldimpls newimpls]
+         req, [ref,List.map2 merge_impls oldimpls newimpls]
       | ImplManual userimplsize ->
          if flags.auto then
            let newimpls = List.hd (compute_global_implicits flags ref) in
            let p = List.length (snd newimpls) - userimplsize in
            let newimpls = on_snd (List.firstn p) newimpls in
-           [ref,List.map (fun o -> merge_impls o newimpls) oldimpls]
+           req, [ref,List.map (fun o -> merge_impls o newimpls) oldimpls]
          else
-           [ref,oldimpls]
-
-let classify_implicits (req,_) = match req with
-| ImplLocal -> Dispose
-| _ -> Substitute
+           req, [ref,oldimpls]
 
 type implicits_obj =
     implicit_discharge_request *
       (GlobRef.t * implicits_list list) list
 
-let inImplicits : implicits_obj -> obj =
-  declare_object {(default_object "IMPLICITS") with
-    cache_function = cache_implicits;
-    load_function = load_implicits;
-    subst_function = subst_implicits;
-    classify_function = classify_implicits;
-    discharge_function = discharge_implicits;
-    rebuild_function = rebuild_implicits }
+let inImplicits : Libobject.locality * implicits_obj -> obj =
+  declare_object
+    (object_with_locality_gen "IMPLICITS"
+       ~cache:cache_implicits
+       ~subst:(Some subst_implicits)
+       ~discharge:discharge_implicits
+       ~rebuild:rebuild_implicits)
 
-let is_local local ref = local || isVarRef ref && Global.is_in_section ref
+let is_local local ref = local == Local || isVarRef ref && Global.is_in_section ref
 
-let declare_implicits_gen req flags ref =
+let declare_implicits_gen req local flags ref =
   let imps = compute_global_implicits flags ref in
-  Lib.add_leaf (inImplicits (req,[ref,imps]))
+  Lib.add_leaf (inImplicits (local,(req,[ref,imps])))
 
 let declare_implicits local ref =
   let flags = { !implicit_args with auto = true } in
-  let req =
-    if is_local local ref then ImplLocal else ImplInteractive(flags,ImplAuto) in
-    declare_implicits_gen req flags ref
+  let local = if is_local local ref then Local else local in
+  let req = ImplInteractive(flags,ImplAuto) in
+  declare_implicits_gen req local flags ref
 
 let declare_var_implicits id ~impl =
   let flags = !implicit_args in
   let open Summary.Ref in
   sec_implicits := Id.Map.add id impl !sec_implicits;
-  declare_implicits_gen ImplLocal flags (GlobRef.VarRef id)
+  declare_implicits_gen (ImplInteractive(flags,ImplAuto)) Local flags (GlobRef.VarRef id)
 
 let declare_constant_implicits con =
   let flags = !implicit_args in
-    declare_implicits_gen (ImplConstant flags) flags (GlobRef.ConstRef con)
+    declare_implicits_gen (ImplConstant flags) SuperGlobal flags (GlobRef.ConstRef con)
 
 let declare_mib_implicits kn =
   let flags = !implicit_args in
@@ -696,7 +687,7 @@ let declare_mib_implicits kn =
     (fun (ind,cstrs) -> ind::(Array.to_list cstrs))
     (compute_mib_implicits flags kn) in
     Lib.add_leaf
-      (inImplicits (ImplMutualInductive (kn,flags),List.flatten imps))
+      (inImplicits (SuperGlobal,(ImplMutualInductive (kn,flags),List.flatten imps)))
 
 (* Declare manual implicits *)
 type manual_implicits = (Name.t * bool) option CAst.t list
@@ -732,11 +723,9 @@ let declare_manual_implicits local ref ?enriching l =
   let enriching = Option.default flags.auto enriching in
   let autoimpls = compute_auto_implicits env sigma flags enriching t in
   let l = [DefaultImpArgs, set_manual_implicits false flags enriching autoimpls l] in
-  let req =
-    if is_local local ref then ImplLocal
-    else ImplInteractive(flags,ImplManual (List.length autoimpls))
-  in
-  Lib.add_leaf (inImplicits (req,[ref,l]))
+  let local = if is_local local ref then Local else local in
+  let req = ImplInteractive(flags,ImplManual (List.length autoimpls)) in
+  Lib.add_leaf (inImplicits (local,(req,[ref,l])))
 
 let maybe_declare_manual_implicits local ref ?enriching l =
   if List.exists (fun x -> x.CAst.v <> None) l then
@@ -794,12 +783,10 @@ let set_implicits local ref l =
        let nargs = List.length autoimpls in
        List.map (fun (imps,n) ->
            (LessArgsThan (nargs-n),
-            compute_implicit_statuses autoimpls imps)) l in
-  let req =
-    if is_local local ref then ImplLocal
-    else ImplInteractive(flags,ImplManual (List.length autoimpls))
-  in
-  Lib.add_leaf (inImplicits (req,[ref,l']))
+             compute_implicit_statuses autoimpls imps)) l in
+  let local = if is_local local ref then Local else local in
+  let req = ImplInteractive(flags,ImplManual (List.length autoimpls)) in
+  Lib.add_leaf (inImplicits (local,(req,[ref,l'])))
 
 let extract_impargs_data impls =
   let rec aux p = function

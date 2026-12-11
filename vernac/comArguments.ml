@@ -23,9 +23,6 @@ let cache_bidi_hints (gr, ohint) =
   | None -> Pretyping.clear_bidirectionality_hint (Global.env ()) gr
   | Some nargs -> Pretyping.add_bidirectionality_hint (Global.env ()) gr nargs
 
-let load_bidi_hints _ r =
-  cache_bidi_hints r
-
 let subst_bidi_hints (subst, (gr, ohint as orig)) =
   let gr' = Globnames.subst_global_reference subst gr in
   if gr == gr' then orig else (gr', ohint)
@@ -39,13 +36,12 @@ let discharge_bidi_hints (gr, ohint) =
 
 let inBidiHints =
   let open Libobject in
-  declare_object { (default_object "BIDIRECTIONALITY-HINTS" ) with
-                   load_function = load_bidi_hints;
-                   cache_function = cache_bidi_hints;
-                   classify_function = (fun o -> Substitute);
-                   subst_function = subst_bidi_hints;
-                   discharge_function = discharge_bidi_hints;
-                 }
+  declare_object
+    (object_with_locality_gen "BIDIRECTIONALITY-HINTS"
+       ~cache:cache_bidi_hints
+       ~subst:(Some subst_bidi_hints)
+       ~discharge:discharge_bidi_hints
+       ~rebuild:(fun x -> x))
 
 
 let warn_arguments_assert =
@@ -57,10 +53,16 @@ let warn_arguments_assert =
         strbrk "to clear implicit arguments, add ': clear implicits'. " ++
         strbrk "If you want to clear notation scopes, add ': clear scopes'")
 
+let locality =
+  let open Attributes.Notations in
+  Attributes.explicit_hint_locality >>= function
+  | Some v -> return v
+  | None -> return Libobject.(if Lib.sections_are_opened () then Local else SuperGlobal)
+
 (* [nargs_for_red] is the number of arguments required to trigger reduction,
    [args] is the main list of arguments statuses,
    [more_implicits] is a list of extra lists of implicit statuses  *)
-let vernac_arguments ~section_local reference args more_implicits flags =
+let vernac_arguments ~local reference args more_implicits flags =
   let env = Global.env () in
   let sigma = Evd.from_env env in
   let assert_flag = List.mem `Assert flags in
@@ -266,7 +268,7 @@ let vernac_arguments ~section_local reference args more_implicits flags =
   (* Actions *)
 
   if renaming_specified then begin
-    Arguments_renaming.rename_arguments section_local sr names
+    Arguments_renaming.rename_arguments local sr names
   end;
 
   if scopes_specified || clear_scopes_flag then begin
@@ -275,20 +277,20 @@ let vernac_arguments ~section_local reference args more_implicits flags =
         with CErrors.UserError _ ->
           fst v, Notation.find_delimiters_scope ?loc (snd v))) scopes
     in
-    Notation.declare_arguments_scope section_local (smart_global reference) scopes
+    Notation.declare_arguments_scope local (smart_global reference) scopes
   end;
 
   if implicits_specified || clear_implicits_flag then
-    Impargs.set_implicits section_local (smart_global reference) implicits;
+    Impargs.set_implicits local (smart_global reference) implicits;
 
   if default_implicits_flag then
-    Impargs.declare_implicits section_local (smart_global reference);
+    Impargs.declare_implicits local (smart_global reference);
 
   if red_modifiers_specified || clear_red_flag then begin
     match sr with
     | GlobRef.ConstRef c ->
       Reductionops.ReductionBehaviour.set
-        ~local:section_local c red_behavior
+        ~local c red_behavior
 
     | _ ->
       CErrors.user_err
@@ -298,18 +300,11 @@ let vernac_arguments ~section_local reference args more_implicits flags =
 
   if bidi_hint_specified then begin
     let n = Option.get nargs_before_bidi in
-    if section_local then
-      Pretyping.add_bidirectionality_hint env sr n
-    else
-      Lib.add_leaf (inBidiHints (sr, Some n))
+    Lib.add_leaf (inBidiHints (local, (sr, Some n)))
   end;
 
-  if clear_bidi_hint then begin
-    if section_local then
-      Pretyping.clear_bidirectionality_hint env sr
-    else
-      Lib.add_leaf (inBidiHints (sr, None))
-  end;
+  if clear_bidi_hint then
+    Lib.add_leaf (inBidiHints (local, (sr, None)));
 
   if not (renaming_specified ||
           implicits_specified ||

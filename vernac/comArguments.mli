@@ -8,8 +8,10 @@
 (*         *     (see LICENSE file for the text of the license)         *)
 (************************************************************************)
 
+val locality : Libobject.locality Attributes.attribute
+
 val vernac_arguments
-  : section_local:bool
+  : local:Libobject.locality
   -> Libnames.qualid Constrexpr.or_by_notation
   -> Vernacexpr.vernac_argument_status list
   -> (Names.Name.t * Glob_term.binding_kind) list list
