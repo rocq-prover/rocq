@@ -301,7 +301,7 @@ let superglobal_object ?stage s ~cache ~subst ~discharge =
 
 type locality = Local | Export | SuperGlobal
 
-let object_with_locality ?stage ?cat s ~cache ~subst ~discharge =
+let object_with_locality_gen ?stage ?cat s ~cache ~subst ~discharge ~rebuild =
   { (default_object ?stage s) with
     cache_function = (fun (_,v) -> cache v);
     load_function = (fun _ (locality,v) -> match locality with
@@ -322,7 +322,13 @@ let object_with_locality ?stage ?cat s ~cache ~subst ~discharge =
     discharge_function =
       (fun (locality,v) -> match locality with
          | Local -> None
-         | Export | SuperGlobal ->
-           let v = discharge v in
-           Some (locality, v));
+         | Export | SuperGlobal -> Option.map (fun v -> (locality,v)) (discharge v));
+    rebuild_function =
+      (fun (locality,v) -> (locality, rebuild v));
   }
+
+let object_with_locality ?stage ?cat s ~cache ~subst ~discharge =
+  object_with_locality_gen ?stage ?cat s
+    ~cache ~subst
+    ~discharge:(fun x -> Some (discharge x))
+    ~rebuild:(fun x -> x)
