@@ -63,3 +63,26 @@ Fail Ltac2 Eval print_if true "%A" (fun _ => Control.throw Assertion_failure) ()
 (* ikfprintf doesn't run the closure *)
 Ltac2 Eval print_if false "%a" (fun _ => Control.throw Assertion_failure) ().
 Ltac2 Eval print_if false "%A" (fun _ => Control.throw Assertion_failure) ().
+
+(* Check the format-taking variants of the Control failure functions *)
+Module ControlFormats.
+Import Ltac2.Control.
+
+Ltac2 Eval Control.case (fun () => backtrack_tactic_failuref "%s-%i" "foo" 1).
+Fail Ltac2 Eval throw_invalid_argumentf "%s-%i" "foo" 2.
+Fail Ltac2 Eval throw_out_of_boundsf "%s-%i" "foo" 3.
+Ltac2 Eval assert_valid_argumentf "%s-%i" "foo" 4 true.
+Fail Ltac2 Eval assert_valid_argumentf "%s-%i" "foo" 4 false.
+Ltac2 Eval assert_boundsf "%s-%i" "foo" 5 true.
+Fail Ltac2 Eval assert_boundsf "%s-%i" "foo" 5 false.
+
+End ControlFormats.
+
+(* The string-taking versions are unchanged, including for non-literal strings *)
+Ltac2 Eval Control.case (fun () => Control.backtrack_tactic_failure "bar").
+Fail Ltac2 Eval Control.throw_invalid_argument "bar".
+Fail Ltac2 Eval Control.throw_out_of_bounds "bar".
+Ltac2 Eval Control.assert_valid_argument "bar" true.
+Fail Ltac2 Eval Control.assert_valid_argument "bar" false.
+Ltac2 Eval Control.assert_bounds "bar" true.
+Fail Ltac2 Eval let msg := String.app "b" "ar" in Control.assert_bounds msg false.

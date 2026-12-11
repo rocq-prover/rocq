@@ -182,6 +182,40 @@ Ltac2 assert_bounds (msg : string) (test : bool) :=
   | false => throw_out_of_bounds msg
   end.
 
+(** Variants of the functions above that take a printf-style format
+    (see [Ltac2.Printf]) instead of a string, as in
+    [throw_invalid_argumentf "expected %i arguments" n]. *)
+
+Ltac2 throw_invalid_argumentf fmt :=
+  Message.Format.kfprintf (fun msg => Control.throw (Invalid_argument (Some msg))) fmt.
+
+Ltac2 Notation "throw_invalid_argumentf" fmt(format) := throw_invalid_argumentf fmt.
+
+Ltac2 throw_out_of_boundsf fmt :=
+  Message.Format.kfprintf (fun msg => Control.throw (Out_of_bounds (Some msg))) fmt.
+
+Ltac2 Notation "throw_out_of_boundsf" fmt(format) := throw_out_of_boundsf fmt.
+
+Ltac2 assert_valid_argumentf fmt :=
+  Message.Format.kfprintf (fun msg (test : bool) =>
+    match test with
+    | true => ()
+    | false => Control.throw (Invalid_argument (Some msg))
+    end)
+    fmt.
+
+Ltac2 Notation "assert_valid_argumentf" fmt(format) := assert_valid_argumentf fmt.
+
+Ltac2 assert_boundsf fmt :=
+  Message.Format.kfprintf (fun msg (test : bool) =>
+    match test with
+    | true => ()
+    | false => Control.throw (Out_of_bounds (Some msg))
+    end)
+    fmt.
+
+Ltac2 Notation "assert_boundsf" fmt(format) := assert_boundsf fmt.
+
 Ltac2 assert_true b :=
   if b then () else throw Assertion_failure.
 
@@ -192,6 +226,14 @@ Ltac2 assert_false b :=
 
 Ltac2 backtrack_tactic_failure (msg : string) :=
   Control.zero (Tactic_failure (Some (Message.of_string msg))).
+
+(** Variant of [backtrack_tactic_failure] that takes a printf-style
+    format, as in [backtrack_tactic_failuref "expected %t = %t" a b]. *)
+
+Ltac2 backtrack_tactic_failuref fmt :=
+  Message.Format.kfprintf (fun msg => Control.zero (Tactic_failure (Some msg))) fmt.
+
+Ltac2 Notation "backtrack_tactic_failuref" fmt(format) := backtrack_tactic_failuref fmt.
 
 (** Backtraces. *)
 
