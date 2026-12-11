@@ -1773,20 +1773,25 @@ module MiniEConstr = struct
   type t = econstr
 
   let rec whd_evar_slow sigma c =
+    (* [same ev knd]: [knd] is the view of the undefined evar [ev] itself *)
+    let same (evk, args) knd = match knd with
+      | Evar (evk', args') -> Evar.equal evk evk' && args == args'
+      | _ -> false
+    in
     match Constr.kind c with
     | Evar ev ->
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
-      if Constr.kind c == knd then c
+      if same ev knd then c
       else whd_kind sigma h knd
     | App (f, args) when isEvar f ->
       (* Enforce smart constructor invariant on applications *)
       let (h, knd) = Expand.kind sigma Expand.empty_handle f in
-      if Constr.kind f == knd then c
+      if same (destEvar f) knd then c
       else mkApp (whd_kind sigma h knd, args)
     | Cast (c0, k, t) when isEvar c0 ->
       (* Enforce smart constructor invariant on casts. *)
       let (h, knd) = Expand.kind sigma Expand.empty_handle c0 in
-      if Constr.kind c0 == knd then c
+      if same (destEvar c0) knd then c
       else mkCast (whd_kind sigma h knd, k, t)
     | _ -> c
   and whd_kind sigma h knd =
