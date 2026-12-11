@@ -1095,6 +1095,11 @@ let cache_syntax_extension (local, (ntn, _ as sy)) =
 let subst_syntax_extension (subst, (local, (ntn, synext))) =
   (local, (ntn, synext))
 
+let erase_syntax_extension ((local, (ntn, synext)) as obj) =
+  match synext.synext_location with
+  | None -> obj
+  | Some _ -> (local, (ntn, { synext with synext_location = None }))
+
 let classify_syntax_definition (local, _) =
   if local then Dispose else Substitute
 
@@ -1105,6 +1110,7 @@ let inSyntaxExtension : syntax_extension_obj -> obj =
      open_function = simple_open ~cat:notation_cat cache_syntax_extension;
      cache_function = cache_syntax_extension;
      subst_function = subst_syntax_extension;
+     erase_function = erase_syntax_extension;
      classify_function = classify_syntax_definition}
 
 (** ******************************************************************** **)
@@ -1822,6 +1828,12 @@ let cache_notation o =
 let subst_notation (subst, nobj) =
   { nobj with notobj_interp = subst_interpretation subst nobj.notobj_interp; }
 
+let erase_notation nobj =
+  let (ntn, ((dp, secpath, loc), df)) = nobj.notobj_notation in
+  match loc with
+  | None -> nobj
+  | Some _ -> { nobj with notobj_notation = (ntn, ((dp, secpath, None), df)) }
+
 let classify_notation nobj =
   if nobj.notobj_local then Dispose else Substitute
 
@@ -1830,6 +1842,7 @@ let inNotation : notation_obj -> obj =
        open_function = simple_open ~cat:notation_cat open_notation;
        cache_function = cache_notation;
        subst_function = subst_notation;
+       erase_function = erase_notation;
        load_function = load_notation;
        classify_function = classify_notation}
 

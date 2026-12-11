@@ -593,6 +593,24 @@ and ``rocq repl``, unless stated otherwise:
   when interpreting :cmd:`Require` commands.
 - :n:`-vok`: Indicate Rocq to check a file completely, to load ``.vos`` files instead
   of ``.vo`` files when interpreting :cmd:`Require` commands. No ``.vo`` file is written.
+- :n:`-position-free-library`: When writing the ``.vo`` (or ``.vos``) file,
+  remove the source positions from the objects of the library, so that an
+  edit of the source that does not change what is declared, such as adding a
+  comment, reformatting or changing the length of a proof, does not
+  change the file or the digest that the files requiring it record. This is
+  meant for build systems that can stop recompiling when a file's output is
+  unchanged. The positions of imported declarations are lost: for example
+  :cmd:`About` does not show where an imported constant was declared.
+
+  The option covers the objects that provide an erasure function. At
+  present these are constants, inductive types and notations (including abbreviations). Hints
+  and Ltac definitions are not covered yet, and neither are the objects of plugins such as Ltac2
+  (whose positions remain in the file). The positions stored in
+  the compiled library (``.vo`` kernel data) are not source positions, and
+  the opaque proof segment is not affected. The option does not
+  make the file independent of everything: values that are equal
+  but shared differently in memory give different files, and this can
+  depend on the input.
 - :n:`-w {| all | none | w₁,…,wₙ }`: Configure the display of warnings. This
   option expects all, none or a comma-separated list of warning names or
   categories (see Section :ref:`controlling-display`).

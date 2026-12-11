@@ -472,6 +472,9 @@ let discharge_constant obj = Some obj
 
 let classify_constant cst = Libobject.Substitute
 
+let erase_constant obj =
+  match obj.cst_loc with None -> obj | Some _ -> { obj with cst_loc = None }
+
 let (objConstant : (Id.t * constant_obj) Libobject.Dyn.tag) =
   let open Libobject in
   declare_named_object_full { (default_object "CONSTANT") with
@@ -480,6 +483,7 @@ let (objConstant : (Id.t * constant_obj) Libobject.Dyn.tag) =
     open_function = filtered_open open_constant;
     classify_function = classify_constant;
     subst_function = ident_subst_function;
+    erase_function = erase_constant;
     discharge_function = discharge_constant }
 
 let inConstant v = Libobject.Dyn.Easy.inj v objConstant

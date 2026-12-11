@@ -56,6 +56,10 @@ type 'doc todo_proofs =
  | ProofsTodoNone (* for .vo *)
  | ProofsTodoSomeEmpty of Future.UUIDSet.t (* for .vos *)
 
+(** When set, the objects of the saved library carry no source positions
+    (command line [-position-free-library]). *)
+val position_free_library : bool ref
+
 val save_library_to :
   'document todo_proofs ->
   output_native_objects:bool ->

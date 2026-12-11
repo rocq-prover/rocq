@@ -516,10 +516,19 @@ let save_library_base f sum lib proofs vmlib =
     Sys.remove f;
     Exninfo.iraise iexn
 
+(* When set, the library objects are saved without source positions
+   (see [Libobject.object_declaration.erase_function]). *)
+let position_free_library = ref false
+
 (* This is the basic vo save structure *)
 let save_library_struct ~output_native_objects dir =
   let md_compiled, md_objects, md_syntax_objects, vmlib, ast, info =
     Declaremods.end_library ~output_native_objects dir in
+  let md_objects, md_syntax_objects =
+    if !position_free_library then
+      Declaremods.erase_library_objects md_objects,
+      Declaremods.erase_library_objects md_syntax_objects
+    else md_objects, md_syntax_objects in
   let sd =
     { md_name = dir
     ; md_deps = Array.of_list (current_deps ())

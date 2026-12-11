@@ -31,6 +31,9 @@ rocq compile specific options:\
 \n  -vos                   process statements but ignore opaque proofs, and produce a .vos file\
 \n  -vok                   process the file by loading .vos instead of .vo files for\
 \n                         dependencies, and produce an empty .vok file on success\
+\n  -position-free-library  save the library without source positions in its objects\
+\n                         (constants only for now), so that edits that only move\
+\n                         source positions leave the .vo unchanged\
 \n"
 }
 

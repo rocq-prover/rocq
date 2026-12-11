@@ -93,6 +93,12 @@ type ('a,'b,'discharged) object_declaration = {
   open_function : open_filter -> int -> 'b -> unit;
   classify_function : 'a -> substitutivity;
   subst_function :  substitution * 'a -> 'a;
+  erase_function : 'a -> 'a;
+  (** Removes the source positions (and other data that depends only
+      on the layout of the source text) from the object. Used when the
+      library is saved with [-position-free-library]. Must return its
+      argument physically when there is nothing to erase, so that
+      sharing is unaffected. The default is the identity. *)
   discharge_function : 'a -> 'discharged option;
   rebuild_function : 'discharged -> 'a;
 }
@@ -237,6 +243,10 @@ val cache_object : object_prefix * obj -> unit
 val load_object : int -> object_prefix * obj -> unit
 val open_object : open_filter -> int -> object_prefix * obj -> unit
 val subst_object : substitution * obj -> obj
+
+(** Apply the [erase_function] of the object. Physically the identity
+    when nothing is erased. *)
+val erase_object : obj -> obj
 val classify_object : obj -> substitutivity
 val object_name : obj -> string
 val object_stage : obj -> Summary.Stage.t
