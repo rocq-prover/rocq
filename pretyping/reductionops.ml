@@ -97,7 +97,7 @@ module ReductionBehaviour = struct
   let table =
     Summary.ref ((Cpred.empty, QConstant.Map.empty)) ~name:"reductionbehaviour"
 
-  let load _ (_,(r, b)) =
+  let load _ (r, b) =
     let open Summary.Ref in
     let env = Global.env () in
     table := (match b with
@@ -107,33 +107,27 @@ module ReductionBehaviour = struct
 
   let cache o = load 1 o
 
-  let classify (local,_) = if local then Dispose else Substitute
-
-  let subst (subst, (local, (r,o) as orig)) =
+  let subst (subst, (r,o as orig)) =
     let r' = subst_constant subst r in if r==r' then orig
-    else (local,(r',o))
+    else (r',o)
 
-  let discharge = function
-    | false, (gr, b) ->
-      let b =
-        let gr = GlobRef.ConstRef gr in
-        if Global.is_in_section gr then
-          let vars = Global.section_instance gr in
-          let extra = Array.length vars in
-          Option.map (more_args extra) b
-        else b
-      in
-      Some (false, (gr, b))
-    | true, _ -> None
+  let discharge (gr, b) =
+    let b =
+      let gr = GlobRef.ConstRef gr in
+      if Global.is_in_section gr then
+        let vars = Global.section_instance gr in
+        let extra = Array.length vars in
+        Option.map (more_args extra) b
+      else b
+    in
+    Some (gr, b)
 
-  let inRedBehaviour = declare_object {
-      (default_object "REDUCTIONBEHAVIOUR") with
-      load_function = load;
-      cache_function = cache;
-      classify_function = classify;
-      subst_function = subst;
-      discharge_function = discharge;
-    }
+  let inRedBehaviour = declare_object
+      (object_with_locality_gen "REDUCTIONBEHAVIOUR"
+         ~cache
+         ~subst:(Some subst)
+         ~discharge
+         ~rebuild:(fun x -> x))
 
   let set ~local r b =
     Lib.add_leaf (inRedBehaviour (local, (r, b)))
