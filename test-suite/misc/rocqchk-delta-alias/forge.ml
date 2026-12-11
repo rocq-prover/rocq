@@ -1,5 +1,6 @@
 (* Forge the .vo files of misc/rocqchk_delta_alias.sh,
-   misc/rocqchk_forged_aliases.sh and misc/rocqchk_copied_body.sh.
+   misc/rocqchk_forged_aliases.sh, misc/rocqchk_register_type.sh,
+   misc/rocqchk_primitive_operator.sh and misc/rocqchk_copied_body.sh.
    Deliberately independent of Rocq's OCaml libraries: this is an untrusted
    file producer, not another path through the kernel API.
 
@@ -12,6 +13,16 @@
      ocaml forge.ml missing-ind|chained-ind LIB.vo OUT.vo
        Write LIB.vo with a forged alias (const_aliasing / mind_aliasing)
        to OUT.vo.
+     ocaml forge.ml int0 LIB.vo OUT.vo LABEL
+       Give the parameter LABEL of LIB.vo the body Int 0, the int63 literal 0.
+     ocaml forge.ml head0 LIB.vo OUT.vo LABEL
+       Give the parameter LABEL of LIB.vo the body #int63_head0, the primitive
+       operator Int63head0.
+     ocaml forge.ml register LIB.vo OUT.vo NAME [CANONICAL]
+       Register the constant NAME as the int63 primitive type, with the
+       canonical name CANONICAL if it is given. NAME and CANONICAL are full
+       names of constants named in the type or definition of a top-level
+       constant of LIB.vo.
      ocaml forge.ml copy-body LIB.vo OUT.vo MODULE FROM INTO
        Give MODULE.INTO the const_body of MODULE.FROM.
      ocaml forge.ml client CLIENT.vo LIB.vo LIB_DIRPATH OUT.vo
@@ -28,6 +39,7 @@ module Layout = struct
   (* Safe_typing.compiled_library *)
   let comp_mod = 1
   let comp_deps = 4
+  let comp_retro = 6
 
   (* Safe_typing.vodigest *)
   let vodigest_vo_tag = 0
@@ -49,13 +61,33 @@ module Layout = struct
   let const_body = 3
   let const_type = 4
 
+  (* Declarations.constant_def *)
+  let cdef_undef_tag = 0
+  let cdef_def_tag = 1
+  let cdef_primitive_tag = 3
+
+  (* CPrimitives.t *)
+  let prim_int63_head0 = 0
+
+  (* CPrimitives.prim_type *)
+  let prim_type_int63 = 0
+
+  (* Retroknowledge.action *)
+  let retro_register_type_tag = 1
+
   (* Declarations.mutual_inductive_body *)
   let mind_aliasing = 0
 
+  (* Names.ModPath.t *)
+  let mp_file_tag = 0
+  let mp_dot_tag = 2
+
   (* Names.KerName.t = (mp, label, hash) *)
+  let kn_modpath = 0
   let kn_label = 1
 
   (* Names.KerPair.t = Same of kn | Dual of kn * kn *)
+  let kerpair_same_tag = 0
   let kerpair_dual_tag = 1
   let kerpair_user = 0
 
@@ -64,6 +96,7 @@ module Layout = struct
   let constr_app_tag = 9
   let constr_const_tag = 10
   let constr_ind_tag = 11
+  let constr_int_tag = 17
 end
 
 (* .vo container I/O *)
@@ -186,6 +219,8 @@ let block tag fields =
 let rec strings l =
   if Obj.is_int l then [] else string (field l 0) :: strings (field l 1)
 
+let dirpath_to_string dp = String.concat "." (List.rev (strings dp))
+
 let marshalled f data = Marshal.to_string (f (Marshal.from_string data 0)) []
 
 (* Module and declaration navigation *)
@@ -264,6 +299,7 @@ let rename kn name cb =
   if cb' == cb then failwith "nothing to rename";
   cb'
 
+let same kn = block Layout.kerpair_same_tag [| kn |]
 let dual user canonical = block Layout.kerpair_dual_tag [| user; canonical |]
 
 (* Forging transformations *)
@@ -300,13 +336,85 @@ let forge_target aliasing_idx name root =
   let target = named name (definition (get "ref_y" root)) in
   on "X" (on_struc (on name (set_aliasing aliasing_idx target))) root
 
+(* Replace the body of parameter [label] in [root] with [body]. *)
+let set_body label body root =
+  on label
+    (fun cb ->
+      let old = field cb Layout.const_body in
+      if Obj.is_int old || Obj.tag old <> Layout.cdef_undef_tag then
+        failwith (label ^ " is not a parameter");
+      upd Layout.const_body (fun _ -> body) cb)
+    root
+
+(* The definition Int 0, of the int63 literal 0. *)
+let int0 =
+  block Layout.cdef_def_tag
+    [| block Layout.constr_int_tag
+         [| if Sys.word_size = 64 then Obj.repr 0 else Obj.repr 0L |] |]
+
+(* The body #int63_head0. *)
+let head0 =
+  block Layout.cdef_primitive_tag [| Obj.repr Layout.prim_int63_head0 |]
+
+let rec mp_to_string mp =
+  match Obj.tag mp with
+  | t when t = Layout.mp_file_tag -> dirpath_to_string (field mp 0)
+  | t when t = Layout.mp_dot_tag ->
+    mp_to_string (field mp 0) ^ "." ^ string (field mp 1)
+  | _ -> failwith "unexpected module path"
+
+(* The kernel name of the constant [name] that the type or the definition of
+   a constant of [root] names. It is taken from the file, hash included,
+   never rebuilt. *)
+let find_constant name root =
+  let found = ref None in
+  let note c =
+    let kn = field c Layout.kerpair_user in
+    let full =
+      mp_to_string (field kn Layout.kn_modpath) ^ "." ^ string (field kn Layout.kn_label)
+    in
+    if String.equal full name then found := Some kn;
+    c
+  in
+  let rec loop cell =
+    if Obj.is_block cell then begin
+      let decl = field (field cell 0) 1 in
+      if Obj.tag decl = Layout.sfb_const_tag then begin
+        let cb = field decl 0 in
+        ignore (map_names note (typ cb));
+        let body = field cb Layout.const_body in
+        if Obj.is_block body && Obj.tag body = Layout.cdef_def_tag then
+          ignore (map_names note (field body 0))
+      end;
+      loop (field cell 1)
+    end
+  in
+  loop root;
+  match !found with
+  | Some kn -> kn
+  | None -> failwith ("no constant names " ^ name)
+
+(* Register [name] as the int63 type in [lib], with canonical name [canonical]
+   if given. *)
+let register name canonical lib =
+  let root = struc (field lib Layout.comp_mod) in
+  let user = find_constant name root in
+  let cst = match canonical with
+    | None -> same user
+    | Some c -> dual user (find_constant c root)
+  in
+  upd Layout.comp_retro
+    (fun retro ->
+      block 0 [| block Layout.retro_register_type_tag [| Obj.repr Layout.prim_type_int63; cst |]; retro |])
+    lib
+
 let copy_body m from into root =
   let body = field (get from (struc (get m root))) Layout.const_body in
   on m (on_struc (on into (upd Layout.const_body (fun _ -> body)))) root
 
 let set_digest dp digest deps =
   let set dep =
-    if String.equal (String.concat "." (List.rev (strings (field dep 0)))) dp then
+    if String.equal (dirpath_to_string (field dep 0)) dp then
       block 0 [| field dep 0; block Layout.vodigest_vo_tag [| Obj.repr digest |] |]
     else dep
   in
@@ -316,6 +424,9 @@ let set_digest dp digest deps =
 
 let edit_library f =
   [ "library", marshalled (upd Layout.lib_compiled (upd Layout.comp_mod (on_struc f))) ]
+
+let rewrite_register src dst name canonical =
+  rewrite src dst [ "library", marshalled (upd Layout.lib_compiled (register name canonical)) ]
 
 let poison_delta_alias file donor name expected_tag aliasing =
   let _, donor_data = find_segment "library" (snd (read_vo donor)) in
@@ -346,6 +457,14 @@ let () =
     rewrite src dst (edit_library (forge_target Layout.const_aliasing "d"))
   | [ ("missing-ind" | "chained-ind"); src; dst ] ->
     rewrite src dst (edit_library (forge_target Layout.mind_aliasing "I"))
+  | [ "int0"; src; dst; label ] ->
+    rewrite src dst (edit_library (set_body label int0))
+  | [ "head0"; src; dst; label ] ->
+    rewrite src dst (edit_library (set_body label head0))
+  | [ "register"; src; dst; name ] ->
+    rewrite_register src dst name None
+  | [ "register"; src; dst; name; canonical ] ->
+    rewrite_register src dst name (Some canonical)
   | [ "copy-body"; src; dst; m; from; into ] ->
     rewrite src dst (edit_library (copy_body m from into))
   | [ "client"; src; lib; dp; dst ] ->
