@@ -91,6 +91,41 @@ To learn how to run the test suite, you can read
   support for automatic formatting of OCaml code. To use it please run
   `dune build @fmt`, see `ocamlformat`'s documentation for more help.
 
+### Plugin development
+
+To compile Rocq plugins, install OCaml and Rocq together with the Rocq
+development headers. Installing from source or via OPAM includes these
+headers. System packages may ship them separately (for example, Ubuntu
+provides them in `libcoq-ocaml-dev`).
+
+The following OPAM commands install Merlin and Tuareg for editor support:
+
+```shell
+opam install merlin               # prints instructions for vim and emacs
+opam install tuareg               # syntax highlighting for OCaml
+opam user-setup install           # automatically configures editors for merlin
+```
+
+For Emacs, this line makes Tuareg recognize `.mlg` files:
+
+```elisp
+(add-to-list 'auto-mode-alist '("\\.mlg$" . tuareg-mode) t)
+```
+
+When using [`vscoq`](https://github.com/coq-community/vscoq), open the
+project's `_CoqProject` file at the project root, or set
+`coqtop.coqProjectRoot`, so vscoq loads the extension's project settings.
+
+To build the first plugin tutorial from a Rocq checkout:
+
+```shell
+cd doc/plugin_tutorial/tuto0
+make .merlin                # run before opening .ml files in your editor
+make                        # build
+```
+
+The tutorial itself is in [`doc/plugin_tutorial/README.md`](../../doc/plugin_tutorial/README.md).
+
 ## A note about rlwrap
 
 When using `rlwrap rocq repl` make sure the version of `rlwrap` is at least
