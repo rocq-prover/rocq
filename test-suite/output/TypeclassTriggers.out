@@ -1,0 +1,26 @@
+File "./output/TypeclassTriggers.v", line 6, characters 38-42:
+The command has indeed failed with message:
+The term "true" has type "bool" while it is expected to have type "nat".
+g : forall A : Type, Carrier A -> A -> nat -> unit
+
+g is not universe polymorphic
+Arguments g A%_type_scope {C} ? x y%_nat_scope
+g is transparent
+Typeclass resolution is triggered after typing the 2 first arguments
+Expands to: Constant TypeclassTriggers.g
+Declared in library TypeclassTriggers, line 3, characters 11-12
+File "./output/TypeclassTriggers.v", line 12, characters 30-31:
+The command has indeed failed with message:
+Could not find an instance for "Carrier nat".
+
+1 goal
+  
+  ============================
+  Carrier nat
+g : forall A : Type, Carrier A -> A -> nat -> unit
+
+g is not universe polymorphic
+Arguments g A%_type_scope {C} x y%_nat_scope
+g is transparent
+Expands to: Constant TypeclassTriggers.g
+Declared in library TypeclassTriggers, line 3, characters 11-12

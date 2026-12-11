@@ -1597,6 +1597,10 @@ of_module_type: [
 | (* empty *)
 ]
 
+arg_specs: [
+| DELETE LEFTQMARK  (* same as "?" *)
+]
+
 rewriter: [
 | DELETE "!" constr_with_bindings_arg
 | DELETE [ "?" | LEFTQMARK ] constr_with_bindings_arg

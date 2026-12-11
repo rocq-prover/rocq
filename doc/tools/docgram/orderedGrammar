@@ -695,6 +695,7 @@ arg_specs: [
 | argument_spec
 | "/"
 | "&"
+| "?"
 | "(" LIST1 argument_spec ")" LIST0 scope_delimiter
 | "[" LIST1 argument_spec "]" LIST0 scope_delimiter
 | "{" LIST1 argument_spec "}" LIST0 scope_delimiter
@@ -718,6 +719,7 @@ args_modifier: [
 | "clear" "implicits"
 | "clear" "scopes"
 | "clear" "bidirectionality" "hint"
+| "clear" "typeclass" "trigger"
 | "rename"
 | "assert"
 | "extra" "scopes"

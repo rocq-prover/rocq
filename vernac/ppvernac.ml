@@ -1184,6 +1184,7 @@ let pr_synpure_vernac_expr v =
           | [] -> mt()
           | VolatileArg :: l -> spc () ++ str"/" ++ print_arguments l
           | BidiArg :: l -> spc () ++ str"&" ++ print_arguments l
+          | TCTriggerArg :: l -> spc () ++ str"?" ++ print_arguments l
           | RealArg { name = id; recarg_like = k;
                       notation_scope = s;
                       implicit_status = imp } :: tl ->
@@ -1211,7 +1212,8 @@ let pr_synpure_vernac_expr v =
                  | `ClearImplicits -> keyword "clear implicits"
                  | `ClearReduction -> keyword "clear simpl"
                  | `ClearScopes -> keyword "clear scopes"
-                 | `ClearBidiHint -> keyword "clear bidirectionality hint")
+                 | `ClearBidiHint -> keyword "clear bidirectionality hint"
+                 | `ClearTCTrigger -> keyword "clear typeclass trigger")
                mods)
     )
   | VernacReserve bl ->

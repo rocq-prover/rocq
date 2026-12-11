@@ -68,6 +68,21 @@ let clear_bidirectionality_hint env gr =
   let open Summary.Ref in
   bidi_hints := GlobRefMap.remove env gr !bidi_hints
 
+let tc_triggers =
+  Summary.ref (GlobRefMap.empty : int GlobRefMap.t) ~name:"typeclasstriggers"
+
+let add_typeclass_trigger env gr n =
+  let open Summary.Ref in
+  tc_triggers := GlobRefMap.add env gr n !tc_triggers
+
+let get_typeclass_trigger env gr =
+  let open Summary.Ref in
+  GlobRefMap.find_opt env gr !tc_triggers
+
+let clear_typeclass_trigger env gr =
+  let open Summary.Ref in
+  tc_triggers := GlobRefMap.remove env gr !tc_triggers
+
 (************************************************************************)
 (* This concerns Cases *)
 open Inductive
@@ -236,6 +251,7 @@ type inference_flags = {
 type pretype_flags = {
   poly : PolyFlags.t;
   resolve_tc : bool;
+  tc_trigger_must_solve : bool;
   program_mode : bool;
   use_coercions : bool;
   undeclared_evars_rr : bool;
@@ -1077,6 +1093,32 @@ struct
         with DestKO ->
           length
     in
+    let nargs_before_tc =
+      (* if `f` is a global, we retrieve its typeclass trigger *)
+      if not flags.resolve_tc then None
+      else
+        try
+          let (gr,_) = destRef sigma fj.uj_val in
+          get_typeclass_trigger !!env gr
+        with DestKO -> None
+    in
+    (* Typeclass trigger: once [n] arguments have been elaborated, solve the
+       typeclass evars occurring in them (and in the head) *)
+    let tc_trigger sigma n val_before_bidi =
+      match nargs_before_tc with
+      | Some k when Int.equal k n ->
+        let cands =
+          Evarutil.undefined_evars_of_term sigma
+            (Coercion.force_app_body val_before_bidi) in
+        if Evar.Set.is_empty cands then sigma
+        else
+          let goals_filter =
+            if flags.program_mode then Typeclasses.no_goals_or_obligations
+            else Typeclasses.no_goals in
+          let filter evk kind = Evar.Set.mem evk cands && goals_filter evk kind in
+          Typeclasses.resolve_typeclasses ~filter ~fail:flags.tc_trigger_must_solve !!env sigma
+      | _ -> sigma
+    in
     let candargs =
       (* Bidirectional typechecking hint:
          parameters of a constructor are completely determined
@@ -1103,6 +1145,7 @@ struct
     in
     let pretype_arg ?(trace=Coercion.empty_coercion_trace) env sigma (n, val_before_bidi, bidiargs, candargs) body arg na tycon =
       (* trace is the coercion trace from coercing the body to funclass *)
+      let sigma = tc_trigger sigma n val_before_bidi in
       let bidi = n >= nargs_before_bidi in
       let sigma, c, bidiargs =
         if bidi then
@@ -1136,7 +1179,8 @@ struct
         let typ = Vars.esubst Vars.lift_substituend subs typ in
         let body = Coercion.force_app_body body in
         let resj = { uj_val = body; uj_type = typ } in
-        let _,val_before_bidi, bidiargs,_ = arg_state in
+        let n,val_before_bidi, bidiargs,_ = arg_state in
+        let sigma = tc_trigger sigma n val_before_bidi in
         sigma, resj, val_before_bidi, List.rev bidiargs
       | c::rest ->
         let argloc = loc_of_glob_constr c in
@@ -1715,9 +1759,10 @@ let ise_pretype_gen (flags : inference_flags) env sigma lvar kind c =
     poly = flags.poly;
     undeclared_evars_rr = flags.undeclared_evars_rr;
     unconstrained_sorts = flags.unconstrained_sorts;
-    resolve_tc = match flags.use_typeclasses with
+    resolve_tc = (match flags.use_typeclasses with
       | NoUseTC -> false
-      | UseTC | UseTCForConv -> true
+      | UseTC | UseTCForConv -> true);
+    tc_trigger_must_solve = flags.fail_evar;
   } in
   let env = GlobEnv.make env sigma lvar in
   let sigma', c', c'_ty = match kind with
