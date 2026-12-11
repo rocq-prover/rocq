@@ -201,6 +201,44 @@ Kernel
   cofixpoint code pointers
   (`#22146 <https://github.com/rocq-prover/rocq/pull/22146>`_, `#22869 <https://github.com/rocq-prover/rocq/pull/22869>`_).
 
+- **Fixed:**
+  module substitution inside primitive array literals, which could leave
+  references to a functor parameter unchanged and lead to a proof of ``False``
+  (`#22922 <https://github.com/rocq-prover/rocq/pull/22922>`_,
+  fixes `#22921 <https://github.com/rocq-prover/rocq/issues/22921>`_,
+  by Gregory Nisbet).
+
+- **Fixed:**
+  relevance annotations on inductive type binders during constructor
+  typechecking, positivity checking, and guard checking. Incorrect annotations
+  could equate distinct or differently indexed ``SProp`` inductives and lead
+  to a proof of ``False``
+  (`#22925 <https://github.com/rocq-prover/rocq/pull/22925>`_,
+  fixes `#22924 <https://github.com/rocq-prover/rocq/issues/22924>`_,
+  by Gregory Nisbet).
+
+- **Fixed:**
+  overlapping stack copies in the VM's ``PUSHACCMANY`` instruction, which
+  could corrupt evaluation results and lead to a proof of ``False``
+  (`#22931 <https://github.com/rocq-prover/rocq/pull/22931>`_,
+  fixes `#22930 <https://github.com/rocq-prover/rocq/issues/22930>`_,
+  by Gregory Nisbet and Guillaume Melquiond).
+
+- **Fixed:**
+  native compilation of primitive array literals, whose shared backing
+  storage could be mutated across evaluations and lead to a proof of ``False``
+  (`#22937 <https://github.com/rocq-prover/rocq/pull/22937>`_,
+  fixes `#22935 <https://github.com/rocq-prover/rocq/issues/22935>`_,
+  by Gregory Nisbet).
+
+- **Fixed:**
+  missing accumulator checks on the results of nested primitive array
+  lookups in native compilation, which could lead to a proof of ``False``.
+  Mixed primitive checks now also use the appropriate check for each type
+  (`#22940 <https://github.com/rocq-prover/rocq/pull/22940>`_,
+  fixes `#22936 <https://github.com/rocq-prover/rocq/issues/22936>`_,
+  by Gregory Nisbet).
+
 Tactics
 ^^^^^^^
 

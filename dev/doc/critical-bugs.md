@@ -22,6 +22,7 @@ This file recollects knowledge about critical bugs found in Coq since version 8.
       - [de Bruijn indice bug in computing allowed elimination principle](#de-bruijn-indice-bug-in-computing-allowed-elimination-principle)
       - [bug in Prop<=Set conversion which made Set identifiable with Prop, preventing a proof-irrelevant interpretation of Prop](#bug-in-propset-conversion-which-made-set-identifiable-with-prop-preventing-a-proof-irrelevant-interpretation-of-prop)
       - [incorrect abstraction of sort variables in relevance marks on opaque constants](#incorrect-abstraction-of-sort-variables-in-relevance-marks-on-opaque-constants)
+      - [wrong binder relevance on SProp inductive types during constructor typechecking](#wrong-binder-relevance-on-sprop-inductive-types-during-constructor-typechecking)
       - [guard checker forgot to check non-structural arguments of fixpoint](#guard-checker-forgot-to-check-non-structural-arguments-of-fixpoint)
       - [guard checker incorrectly detects match on match as returning a subterm](#guard-checker-incorrectly-detects-match-on-match-as-returning-a-subterm)
       - [guard checker does incorrect reduction across inner fixpoint, accepting wrong fixpoints](#guard-checker-does-incorrect-reduction-across-inner-fixpoint-accepting-wrong-fixpoints)
@@ -47,6 +48,7 @@ This file recollects knowledge about critical bugs found in Coq since version 8.
       - [Missing substitution when strengthening aliased functors](#missing-substitution-when-strengthening-aliased-functors)
       - [Incorrect subtyping rule for universe polymorphic "with Definition".](#incorrect-subtyping-rule-for-universe-polymorphic-with-definition)
       - [Subtyping ignored elimination constraints](#subtyping-ignored-elimination-constraints)
+      - [Missing module substitution in primitive arrays](#missing-module-substitution-in-primitive-arrays)
     - [Universes](#universes)
       - [issue with two parameters in the same universe level](#issue-with-two-parameters-in-the-same-universe-level)
       - [universe polymorphism can capture global universes](#universe-polymorphism-can-capture-global-universes)
@@ -90,6 +92,9 @@ This file recollects knowledge about critical bugs found in Coq since version 8.
       - [VM conversion entered a mutual fixpoint with the block's last component](#vm-conversion-entered-a-mutual-fixpoint-with-the-blocks-last-component)
       - [VM conversion of stuck matches shifted the arguments of constructors with extended tags](#vm-conversion-of-stuck-matches-shifted-the-arguments-of-constructors-with-extended-tags)
       - [conversion under contexts is done in the wrong environment](#conversion-under-contexts-is-done-in-the-wrong-environment)
+      - [VM PUSHACCMANY opcode corrupted stack on overlapping copies](#vm-pushaccmany-opcode-corrupted-stack-on-overlapping-copies)
+      - [native compilation mutated statically allocated array literals in place](#native-compilation-mutated-statically-allocated-array-literals-in-place)
+      - [native compilation omitted accumulator checks on nested array get/default primitives](#native-compilation-omitted-accumulator-checks-on-nested-array-getdefault-primitives)
     - [Side-effects](#side-effects)
       - [polymorphic side-effects inside monomorphic definitions incorrectly handled as not inlined](#polymorphic-side-effects-inside-monomorphic-definitions-incorrectly-handled-as-not-inlined)
       - [Section variables used in side effects not checked by Proof using](#section-variables-used-in-side-effects-not-checked-by-proof-using)
@@ -264,6 +269,21 @@ and lack of checking of relevance marks on constants in coqchk
 - found by: Gaëtan Gilbert
 - exploit / GH issue: [#18629](https://github.com/rocq-prover/rocq/issues/18629)
 - risk: low (requires specific plugin code unlikely to be found in non malicious plugin)
+
+#### wrong binder relevance on SProp inductive types during constructor typechecking
+
+- component: inductive declarations, SProp
+- introduced: V8.10 ([23f84f37c6](https://github.com/rocq-prover/rocq/commit/23f84f37c674a07e925925b7e0d50d7ee8414093), introduction of relevance marks for SProp)
+- impacted released versions: V8.10 to V9.3.0
+- impacted coqchk versions: same
+- fixed in: V9.2.1, V9.3.1, V9.4 ([#22925](https://github.com/rocq-prover/rocq/pull/22925))
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/bugs/bug_22924.v
+- GH issue number: [#22924](https://github.com/rocq-prover/rocq/issues/22924)
+- risk: In an inductive declaration with sort SProp, needs a local definition in
+  constructor arguments, introducing a binder with type the inductive
+  being declared, and using the variable as another type
+  (another inductive in the current block, or with different indices).
 
 #### guard checker forgot to check non-structural arguments of fixpoint
 
@@ -622,6 +642,18 @@ and lack of checking of relevance marks on constants in coqchk
 - issue: #22387
 - risk: need to use module subtyping to confuse inductives with different letins,
   and use those letins in a match.
+
+#### Missing module substitution in primitive arrays
+
+- component: modules, primitive arrays
+- introduced: V8.13 ([0ea2d0ff4e](https://github.com/rocq-prover/rocq/commit/0ea2d0ff4ed84e1cc544c958b8f6e98f6ba2e9b6), introduction of primitive arrays)
+- impacted released versions: V8.13 to V9.3.0
+- impacted coqchk versions: none (coqchk rejects the exploit when rechecking the instantiated module signature)
+- fixed in: V9.2.1, V9.3.1, V9.4 ([#22922](https://github.com/rocq-prover/rocq/pull/22922))
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/primitive/arrays/mod_subst.v
+- GH issue number: rocq-prover/rocq#22921
+- risk: needs to use primitive arrays and functors
 
 ### Universes
 
@@ -1156,6 +1188,42 @@ For instance `α` and `__U03b1_` were the same in the native compiler.
 - GH issue number: ([rocq-prover/rocq#22378](https://github.com/rocq-prover/rocq/pull/22378))
 - exploit: see issue
 - risk: ?
+
+#### VM PUSHACCMANY opcode corrupted stack on overlapping copies
+
+- component: "virtual machine" (compilation to bytecode ran by a C-interpreter)
+- introduced: V8.20 ([#18967](https://github.com/rocq-prover/rocq/pull/18967))
+- impacted released versions: V8.20 to V9.3.0
+- impacted coqchk versions: same (only when using -bytecode-compiler yes)
+- fixed in: V9.2.1, V9.3.1, V9.4
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/bugs/bug_22930.v
+- GH issue number: [#22930](https://github.com/rocq-prover/rocq/issues/22930)
+- risk: low for hand-written terms, at it requires a long sequence of trivial let bindings
+
+#### native compilation mutated statically allocated array literals in place
+
+- component: native, primitive arrays
+- introduced: V8.14.1 ([#15081](https://github.com/rocq-prover/rocq/pull/15081))
+- impacted released versions: V8.14.1 to V9.3.0
+- impacted coqchk versions: none (no native computation in coqchk)
+- fixed in: V9.2.1, V9.3.1, V9.4
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/bugs/bug_22935.v
+- GH issue number: [#22935](https://github.com/rocq-prover/rocq/issues/22935)
+- risk: needs `native_compute` / `native_cast_no_check` updating a constant primitive array literal of length >= 2
+
+#### native compilation omitted accumulator checks on nested array get/default primitives
+
+- component: native, primitive arrays
+- introduced: V8.13 ([#11604](https://github.com/rocq-prover/rocq/pull/11604))
+- impacted released versions: V8.13 to V9.3.0
+- impacted coqchk versions: none (no native computation in coqchk)
+- fixed in: V9.2.1, V9.3.1, V9.4
+- found by: Gregory Nisbet (using Gemini)
+- exploit: test-suite/bugs/bug_22936.v
+- GH issue number: [#22936](https://github.com/rocq-prover/rocq/issues/22936)
+- risk: needs `native_compute` / `native_cast_no_check` on a primitive applied to a nested `PrimArray.get` or `PrimArray.default` under binders
 
 ### Side-effects
 
