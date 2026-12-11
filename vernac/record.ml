@@ -1003,6 +1003,14 @@ let declare_class_constant entry (data:Data.t) =
     declare_proj_coercion_instance ~flags:proj_flags (GlobRef.ConstRef proj_cst) cref in
   Declared.Defclass { class_kn = cst; proj_kn = proj_cst }, [cref]
 
+let warn_default_mode = CWarnings.create ~name:"class-declaration-default-mode" ~category:CWarnings.CoreCategories.automation
+  ~default:CWarnings.Disabled
+  Pp.(fun (gr, m) -> hov 2 (str "Using an inferred default mode: " ++ prlist_with_sep spc Hints.pp_hint_mode m ++
+    spc () ++ str "for" ++ spc () ++ Printer.pr_global gr))
+
+let warn_default_mode ?loc (_,wm as v) =
+  if not @@ CList.is_empty wm then warn_default_mode ?loc v
+
 let set_class_mode ref mode ctx =
   let modes =
     match mode with
@@ -1010,15 +1018,15 @@ let set_class_mode ref mode ctx =
     | None ->
       let ctxl = Context.Rel.nhyps ctx in
       let def = typeclasses_default_mode () in
+      let wm = List.init ctxl (fun _ -> def) in
       let mode = match def with
       | Hints.ModeOutput -> None
       | Hints.ModeFrozen
       | Hints.ModeInput
       | Hints.ModeNoHeadEvar ->
-        Some (List.init ctxl (fun _ -> def))
+        Some wm
       in
-      let wm = List.init ctxl (fun _ -> def) in
-      Classes.warn_default_mode (ref, wm);
+      warn_default_mode (ref, wm);
       mode
   in
   match modes with
