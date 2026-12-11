@@ -35,6 +35,7 @@ let t () =
       r_includes = [];
       q_includes = [];
       packages = [];
+      ocaml_packages = [];
       extra_args = [];
       defs = [];
 
@@ -69,6 +70,7 @@ let t () =
       r_includes = [];
       q_includes = [];
       packages = [];
+      ocaml_packages = [];
       extra_args = List.map sourced_file ["-w"; "default"; "-w"; "foo"; "-set"; "Default Goal Selector=!"];
       defs = [];
 
@@ -88,5 +90,18 @@ let t () =
     assert_equal false project.warn_missing_rocq_package
   ) ()
 let _ = add_test "disable missing --rocq-package warning" t
+
+let t () =
+  let project_file_contents =
+    "-ocaml-package dep1 -ocaml-package dep2"
+  in
+  bracket_tmpfile
+  (fun (project_file_path, project_file_channel) ->
+    output_string project_file_channel project_file_contents;
+    flush project_file_channel;
+    let project = read_project_file ~warning_fn project_file_path in
+    assert_equal ["dep1"; "dep2"] project.ocaml_packages
+  ) ()
+let _ = add_test "-ocaml-package" t
 
 let _ = run_tests __FILE__ (open_log_out_ch __FILE__) (List.rev !tests)

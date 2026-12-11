@@ -38,6 +38,8 @@ type 'a project = {
   r_includes  : (path * logic_path) sourced list;
   q_includes  : (path * logic_path) sourced list;
   packages : string list;
+  (* OCaml/findlib packages needed by the project's plugins *)
+  ocaml_packages : string list;
   extra_args : string sourced list;
   defs : (string * string) sourced list;
 
@@ -69,6 +71,7 @@ let mk_project project_file makefile native_compiler extra_data = {
   r_includes = [];
   q_includes = [];
   packages = [];
+  ocaml_packages = [];
   extra_args = [];
   defs = [];
 
@@ -252,6 +255,9 @@ let process_cmd_line ~warning_fn orig_dir parse_extra proj args =
 
   | "-package" :: p :: r ->
     aux { proj with packages = p :: proj.packages } r
+
+  | "-ocaml-package" :: p :: r ->
+    aux { proj with ocaml_packages = proj.ocaml_packages @ [p] } r
 
   | "-native-compiler" :: flag :: r ->
     let proj = parse_native ~warning_fn ~error proj flag in
