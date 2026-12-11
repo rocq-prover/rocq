@@ -1,0 +1,88 @@
+S
+     : Univ@{s ; _}
+T
+     : Type
+S
+     : Univ@{s ; _}
+T
+     : Type
+S
+     : Univ@{s ; Set}
+T
+     : Type@{T.u0}
+P
+     : Prop
+Q
+     : Set
+R
+     : SProp
+pid
+     : forall A : Type, A -> A
+plist
+     : Type -> Type
+pid
+     : forall A : Type, A -> A
+pid
+     : forall A : Type, A -> A
+plist
+     : Type -> Type
+pnil
+     : forall A : Type, plist A
+pcons
+     : forall A : Type, A -> plist A -> plist A
+pid@{ℓ1}
+     : forall A : Type@{ℓ1}, A -> A
+(* {ℓ1} | 
+Normalized constraints:
+ {ℓ1} |  *)
+plist@{ℓ1}
+     : Type@{ℓ1} -> Type@{max(Set,ℓ1)}
+(* {ℓ1} | 
+Normalized constraints:
+ {ℓ1} |  *)
+spid
+     : forall A : Univ, A -> A
+sbox
+     : Univ -> Type
+spid@{α1 ; _}
+     : forall A : Univ@{α1 ; _}, A -> A
+spid@{α1 ; _}
+     : forall A : Univ@{α1 ; _}, A -> A
+sbox@{α1 ; _}
+     : Univ@{α1 ; _} -> Type
+spack@{α1 ; _}
+     : forall A : Univ@{α1 ; _}, A -> sbox@{α1 ; _} A
+spid@{α1 ; ℓ1}
+     : forall A : Univ@{α1 ; ℓ1}, A -> A
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+spid@{α1 ; ℓ1}
+     : forall A : Univ@{α1 ; ℓ1}, A -> A
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+sbox@{α1 ; ℓ1}
+     : Univ@{α1 ; ℓ1} -> Type@{ℓ1}
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+spack@{α1 ; ℓ1}
+     : forall A : Univ@{α1 ; ℓ1}, A -> sbox@{α1 ; ℓ1} A
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+spid@{Prop ; _}
+     : forall A : Prop, A -> A
+spid@{Type ; _}
+     : forall A : Set, A -> A
+spid@{α1 ; _}
+     : forall A : Univ, A -> A
