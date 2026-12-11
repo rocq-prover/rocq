@@ -246,11 +246,44 @@ let elim_wrapper cls rwtac =
       Proofview.tclZERO ~info e
     end
 
-let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, args) l l2r elim indargs =
+type equality_position_on_elim =
+| AtPosition of int
+| AtEndPosition of int (* n-th from the end *)
+| LastPosition
+
+let get_clause env sigma elimc i =
+  let elimt = Retyping.get_type_of env sigma elimc in
+  let elimt = Reductionops.whd_all env sigma elimt in
+  let clause = Clenv.make_clenv_binding env sigma (elimc, elimt) NoBindings in
+  try
+    let args = Clenv.clenv_arguments clause in
+    let indmv = match i with
+    | AtPosition i -> List.nth args i
+    | LastPosition -> List.last args
+    | AtEndPosition i -> List.nth args (List.length args - 1 - i)
+    in
+    clause, indmv
+  with Failure _ | Invalid_argument _ -> TacticErrors.ill_formed_elimination_type ()
+
+let general_elim_clause_in0 env sigma with_evars flags id elimclause hypmv =
+  let hyp = mkVar id in
+  let hyp_typ = Retyping.get_type_of env sigma hyp in
+  let elimclause =
+    try Clenv.clenv_instantiate ~flags hypmv elimclause (hyp, hyp_typ)
+    with Pretype_errors.PretypeError (env, evd, NoOccurrenceFound (op, _)) ->
+      (* Set the hypothesis name in the message *)
+      raise (Pretype_errors.PretypeError (env, evd, NoOccurrenceFound (op, Some id)))
+  in
+  let new_hyp_typ = Clenv.clenv_type elimclause in
+  let () = if EConstr.eq_constr sigma hyp_typ new_hyp_typ then TacticErrors.nothing_to_rewrite id in
+  Tactics.Internal.clenv_refine_in with_evars id true env sigma elimclause
+
+let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, u, args) l l2r elim indargs =
   (* Ad hoc asymmetric general_elim_clause *)
   let general_elim_clause0 rew =
     let rewrite_elim =
       Proofview.Goal.enter begin fun gl ->
+      let env = Proofview.Goal.env gl in
       let sigma = Proofview.Goal.sigma gl in
       let flags = if Unification.is_keyed_unification ()
                   then rewrite_keyed_unif_flags else rewrite_conv_closed_unif_flags in
@@ -261,7 +294,18 @@ let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, args) l l2r eli
       let flags = make_flags frzevars sigma flags newevars in
       let metas = Clenv.clenv_meta_list rew in
       let submetas = (Clenv.clenv_arguments rew, metas) in
-      general_elim_clause with_evars flags cls (submetas, c, Clenv.clenv_type rew) elim indargs
+      let elimclause, indmv = get_clause env sigma elim indargs in
+      let indep = lazy (Clenv.clenv_independent elimclause) in
+      let elimclause = Clenv.clenv_instantiate ~flags ~submetas indmv elimclause (c, Clenv.clenv_type rew) in
+      match cls with
+      | None ->
+        Clenv.res_pf elimclause ~with_evars ~with_classes:true ~flags
+      | Some id ->
+        let hypmv = match List.remove Int.equal indmv (Lazy.force indep) with
+        | [a] -> a
+        | _ -> TacticErrors.ill_formed_elimination_type ()
+        in
+        general_elim_clause_in0 env sigma with_evars flags id elimclause hypmv
       end
     in
     Proofview.Unsafe.tclEVARS (Clenv.clenv_evd rew) <*>
@@ -282,7 +326,7 @@ let general_elim_clause with_evars frzevars tac cls c (ctx, eqn, args) l l2r eli
     | None -> concl
     | Some id -> Tacmach.pf_get_hyp_typ id gl
     in
-    let ty = it_mkProd_or_LetIn (applist (eqn, args)) ctx in
+    let ty = it_mkProd_or_LetIn (applist (mkIndU (eqn, u), args)) ctx in
     let eqclause = Clenv.make_clenv_binding env sigma (c, ty) l in
     let try_clause (metas, evd') =
       let clenv = Clenv.update_clenv_evd eqclause evd' metas in
@@ -315,15 +359,15 @@ let (forward_general_setoid_rewrite_clause, general_setoid_rewrite_clause) = Hoo
 let scheme_name dep lft2rgt inccl =
   match dep, lft2rgt, inccl with
     (* Non dependent case *)
-    | false, true, true -> rew_l2r_scheme_kind
-    | false, true, false -> rew_r2l_scheme_kind
-    | false, false, false -> rew_l2r_scheme_kind
-    | false, false, true -> rew_r2l_scheme_kind
+    | false, true, true -> rew_l2r_scheme_kind, LastPosition
+    | false, true, false -> rew_r2l_scheme_kind, LastPosition
+    | false, false, false -> rew_l2r_scheme_kind, LastPosition
+    | false, false, true -> rew_r2l_scheme_kind, LastPosition
     (* Dependent case *)
-    | true, true, true -> rew_l2r_dep_scheme_kind
-    | true, true, false -> rew_l2r_forward_dep_scheme_kind
-    | true, false, true -> rew_r2l_dep_scheme_kind
-    | true, false, false -> rew_r2l_forward_dep_scheme_kind
+    | true, true, true -> rew_l2r_dep_scheme_kind, LastPosition
+    | true, true, false -> rew_l2r_forward_dep_scheme_kind, (AtEndPosition 2)
+    | true, false, true -> rew_r2l_dep_scheme_kind, LastPosition
+    | true, false, false -> rew_r2l_forward_dep_scheme_kind, (AtEndPosition 2)
 
 let lib_ref_opt_pos name pos =
   match Rocqlib.lib_ref_opt name with
@@ -464,6 +508,9 @@ let lookup_eq_eliminator_opt env sigma eq ~dep het_eq ~inccl l2r ~c_sort ~e_sort
   try Some (lookup_eq_eliminator_with_error ~het_eq env sigma eq ~dep ~inccl ~l2r ~e_sort ~c_sort ~p_sort)
   with _ -> None
 
+let lookup_eq_eliminator_with_error ?het_eq env sigma eq ~dep ~inccl ~l2r ~c_sort ~e_sort ~p_sort =
+  fst (lookup_eq_eliminator_with_error ?het_eq env sigma eq ~dep ~inccl ~l2r ~c_sort ~e_sort ~p_sort)
+
 type eq_scheme_kind = Minimality of UnivGen.QualityOrSet.t | Rewriting | Equality
 
 exception MissingScheme of eq_scheme_kind * string * inductive
@@ -491,18 +538,16 @@ let find_scheme kind scheme_name ind =
   | Some s -> Proofview.tclUNIT s
   | None -> Proofview.tclZERO (MissingScheme (kind,Ind_tables.scheme_kind_name scheme_name,ind))
 
-let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
+let find_elim lft2rgt dep inccl type_of_cls (ctx, ind, u, args) =
   Proofview.Goal.enter_one begin fun gl ->
   let env = Proofview.Goal.env gl in
   let sigma = Proofview.Goal.sigma gl in
   let gen_elim () =
-     match EConstr.kind sigma hdcncl with
-    | Ind (ind,u) ->
-      find_scheme Rewriting (scheme_name dep lft2rgt inccl) ind >>= fun elim ->
-      Proofview.tclEVARMAP >>= fun sigma ->
-      let (sigma, gref) = Evd.fresh_global env sigma elim in
-      Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, UnknownPosition)
-    | _ -> assert false
+    let scheme_name, position = scheme_name dep lft2rgt inccl in
+    find_scheme Rewriting scheme_name ind >>= fun elim ->
+    Proofview.tclEVARMAP >>= fun sigma ->
+    let (sigma, gref) = Evd.fresh_global env sigma elim in
+    Proofview.Unsafe.tclEVARS sigma <*> Proofview.tclUNIT (gref, position)
   in
   let nb_args = List.length args in
   let maybe_eq = nb_args == 3 in
@@ -511,6 +556,7 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
   then
     let env' = EConstr.push_rel_context ctx env in
     let args = Array.of_list args in
+    let hdcncl = mkIndU (ind, u) in
     let e_sort = Retyping.get_sort_of env' sigma (mkApp (hdcncl, args)) in
     let c_sort = Retyping.get_sort_of env' sigma args.(0) in
     let p_sort = Retyping.get_sort_of env sigma type_of_cls in
@@ -522,7 +568,7 @@ let find_elim lft2rgt dep inccl type_of_cls (ctx, hdcncl, args) =
     gen_elim ()
   end
 
-let leibniz_rewrite_ebindings_clause cls lft2rgt tac c ((_, hdcncl, _) as t) l with_evars frzevars dep_proof_ok =
+let leibniz_rewrite_ebindings_clause cls lft2rgt tac c ((_, _, _, _) as t) l with_evars frzevars dep_proof_ok =
   Proofview.Goal.enter begin fun gl ->
   let evd = Proofview.Goal.sigma gl in
   let type_of_cls = match cls with
@@ -562,9 +608,9 @@ let general_rewrite ~where:cls ~l2r:lft2rgt occs ~freeze:frzevars ~dep:dep_proof
     let ctype = get_type_of env sigma c in
     let rels, t = decompose_prod_decls sigma (whd_betaiotazeta env sigma ctype) in
       match match_with_equality_type env sigma t with
-      | Some (hdcncl,args) -> (* Fast path: direct leibniz-like rewrite *)
+      | Some (hdcncl, u, args) -> (* Fast path: direct leibniz-like rewrite *)
           let lft2rgt = adjust_rewriting_direction args lft2rgt in
-          leibniz_rewrite_ebindings_clause cls lft2rgt tac c (rels, hdcncl, args)
+          leibniz_rewrite_ebindings_clause cls lft2rgt tac c (rels, hdcncl, u, args)
             l with_evars frzevars dep_proof_ok
       | None ->
           Proofview.tclORELSE
@@ -572,18 +618,17 @@ let general_rewrite ~where:cls ~l2r:lft2rgt occs ~freeze:frzevars ~dep:dep_proof
               rewrite_side_tac (Hook.get forward_general_setoid_rewrite_clause cls
                                    lft2rgt occs (c,l) ~new_goals:[]) tac
             end
-            begin function
-              | (e, info) ->
-                  Proofview.tclEVARMAP >>= fun sigma ->
-                  let env' = push_rel_context rels env in
-                  let rels',t' = whd_decompose_prod_decls env' sigma t in (* Search for underlying eq *)
-                  match match_with_equality_type env' sigma t' with
-                    | Some (hdcncl,args) ->
-                  let lft2rgt = adjust_rewriting_direction args lft2rgt in
-                  leibniz_rewrite_ebindings_clause cls lft2rgt tac c
-                    (rels' @ rels, hdcncl, args) l with_evars frzevars dep_proof_ok
-                    | None -> Proofview.tclZERO ~info e
-            (* error "The provided term does not end with an equality or a declared rewrite relation." *)
+            begin fun (e, info) ->
+              Proofview.tclEVARMAP >>= fun sigma ->
+              let env' = push_rel_context rels env in
+              let rels',t' = whd_decompose_prod_decls env' sigma t in (* Search for underlying eq *)
+              match match_with_equality_type env' sigma t' with
+              | Some (hdcncl, u, args) ->
+                let lft2rgt = adjust_rewriting_direction args lft2rgt in
+                leibniz_rewrite_ebindings_clause cls lft2rgt tac c
+                  (rels' @ rels, hdcncl, u, args) l with_evars frzevars dep_proof_ok
+              | None -> Proofview.tclZERO ~info e
+              (* error "The provided term does not end with an equality or a declared rewrite relation." *)
             end
     end
 
@@ -1166,7 +1211,7 @@ let discrimination_pf e (eq,_,s,(t,t1,t2)) discriminator p_sort =
   Proofview.Goal.enter_one begin fun gl ->
     let env = Proofview.Goal.env gl in
     let sigma = Proofview.Goal.sigma gl in
-    let ((sigma, c),_) = lookup_eq_eliminator_with_error env sigma eq
+    let (sigma, c) = lookup_eq_eliminator_with_error env sigma eq
       ~dep:false ~inccl:true ~l2r:false
       ~e_sort:s
       ~c_sort:(Retyping.get_sort_of env sigma t)

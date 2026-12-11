@@ -32,7 +32,7 @@ val lookup_eq_eliminator_with_error : ?het_eq:bool -> Environ.env -> Evd.evar_ma
   c_sort:ESorts.t ->
   e_sort:ESorts.t ->
   p_sort:ESorts.t ->
-  (Evd.evar_map * Evd.econstr) * equality_position_on_elim
+  (Evd.evar_map * Evd.econstr)
 
 (* Equivalent to [general_rewrite l2r] *)
 val rewriteLR : constr -> unit Proofview.tactic

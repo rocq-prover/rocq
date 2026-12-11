@@ -15,7 +15,6 @@ open Environ
 open Evd
 open Redexpr
 open Pattern
-open Unification
 open Tactypes
 open Locus
 open Ltac_pretype
@@ -167,10 +166,6 @@ type 'a core_destruction_arg =
   | ElimOnConstr of 'a
   | ElimOnIdent of lident
   | ElimOnAnonHyp of int
-
-type equality_position_on_elim =
-  | UnknownPosition
-  | AtPosition of int
 
 type 'a destruction_arg =
   clear_flag * 'a core_destruction_arg
@@ -450,9 +445,6 @@ val elim :
 val default_elim : evars_flag -> clear_flag -> constr with_bindings ->
   unit Proofview.tactic
 
-val general_elim_clause : evars_flag -> unify_flags -> Id.t option ->
-    ((metavariable list * Unification.Meta.t) * EConstr.t * EConstr.types) -> EConstr.t -> equality_position_on_elim -> unit Proofview.tactic
-
 (** [general_case_analysis with_evars clear (t, bindings)] performs case analysis on [t].
     If [t] is a variable which is not in the context, we attempt to perform introductions
     until [t] is in the context.
@@ -724,6 +716,8 @@ val dest_intro_patterns : evars_flag -> Id.Set.t -> lident list ->
   Id.t Logic.move_location -> intro_patterns ->
   (Id.t list -> lident list -> unit Proofview.tactic) -> unit Proofview.tactic
 
+val clenv_refine_in :
+  bool -> Names.Id.t -> bool -> Environ.env -> Evd.evar_map -> Clenv.clausenv -> unit Proofview.tactic
 end
 
 (** {6 Moved functions} *)
