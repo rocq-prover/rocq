@@ -78,11 +78,11 @@ val strengthen_and_subst_module_body : ModPath.t -> module_body -> ModPath.t -> 
     Nothing is strengthened, there being no module at [mp_from], and no
     equivalence is recorded for [mp] itself. *)
 val include_applied_structure :
-  ModPath.t -> structure_body -> mod_body delta_resolver ->
+  ModPath.t -> structure_body -> noinline delta_resolver ->
   ModPath.t -> structure_body
 
 val subst_modtype_signature_and_resolver : ModPath.t -> ModPath.t ->
-  module_signature -> 'a delta_resolver -> module_signature * 'a delta_resolver
+  module_signature -> noinline delta_resolver -> module_signature * noinline delta_resolver
 
 val subst_modtype_signature : ModPath.t -> ModPath.t ->
   module_signature -> module_signature
@@ -91,7 +91,7 @@ val subst_modtype_signature : ModPath.t -> ModPath.t ->
 
 val inline_delta_resolver :
   ?lax:bool -> env -> inline -> ModPath.t -> module_type_body ->
-  'a delta_resolver -> mod_subst delta_resolver
+  withinline delta_resolver -> withinline delta_resolver
 (** Enrich the resolver of the module being passed as a functor argument with
     the bodies of the fields the parameter type declared [Inline]. The result
     carries inlined bodies, hence is a substitution resolver.

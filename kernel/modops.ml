@@ -392,7 +392,7 @@ let include_applied_structure mp_from struc reso mp =
   let subst =
     let subst = map_mp mp_from mp (empty_delta_resolver mp) in
     map_mp mp_from mp
-      (of_body_delta_resolver (subst_dom_codom_delta_resolver subst reso))
+      (subst_dom_codom_delta_resolver subst reso)
   in
   let struc' =
     strengthen_and_subst_struct struc subst mp_from mp true
@@ -429,7 +429,7 @@ let strengthen_and_subst_module_body mp_from mb mp include_b = match mod_type mb
         dom
       else add_mp_delta_resolver mp mp_alias dom
     in
-    let subst = map_mp mp_from mp (of_body_delta_resolver new_resolver) in
+    let subst = map_mp mp_from mp new_resolver in
     let struc' =
       strengthen_and_subst_struct struc subst
         mp_from mp mb_is_an_alias
@@ -494,23 +494,20 @@ let inline_of_modtype inl mp mtb =
    [delta] it starts from is the resolver of the module being passed. *)
 let inline_delta_resolver ?(lax=false) env inl mp mtb delta =
   let constants = inline_of_modtype inl mp mtb in
-  let rec make_inline delta = function
-    | [] -> delta
-    | kn :: r ->
-      (* mem and lookup don't care about the canonical part *)
-      let con = Constant.make1 kn in
-      if lax && not (Environ.mem_constant con env) then
-        (* can happen if we didn't check subtyping yet (only outside the kernel) *)
-        error_no_such_label_sub (KerName.label kn)
-          (ModPath.to_string (KerName.modpath kn))
-      else
-        let constant = lookup_constant con env in
-        let l = make_inline delta r in
-        match constant.const_body with
-        | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> l
-        | Def constr ->
-          let ctx = Declareops.constant_polymorphic_context constant in
-          let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
-          add_inline_body_delta_resolver kn constr l
+  let make_inline delta kn =
+    (* mem and lookup don't care about the canonical part *)
+    let con = Constant.make1 kn in
+    if lax && not (Environ.mem_constant con env) then
+      (* can happen if we didn't check subtyping yet (only outside the kernel) *)
+      error_no_such_label_sub (KerName.label kn)
+        (ModPath.to_string (KerName.modpath kn))
+    else
+      let constant = lookup_constant con env in
+    match constant.const_body with
+    | Undef _ | OpaqueDef _ | Primitive _ | Symbol _ -> delta
+    | Def constr ->
+      let ctx = Declareops.constant_polymorphic_context constant in
+      let constr = {UVars.univ_abstracted_value=constr; univ_abstracted_binder=ctx} in
+      add_inline_body_delta_resolver kn constr delta
   in
-  make_inline (forget_inline_delta_resolver delta) constants
+  List.fold_left make_inline delta constants
