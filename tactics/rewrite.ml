@@ -2321,8 +2321,15 @@ let setoid_transitivity c =
       tac_open (poly_proof PropGlobal.get_transitive_proof TypeGlobal.get_transitive_proof
            env evm car rel)
         (fun proof -> match c with
-        | None -> eapply proof
-        | Some c -> apply_with_bindings (proof,ImplicitBindings [ c ])))
+        | Open None -> eapply proof
+        | Open Some c ->
+          let flags = Pretyping.all_no_fail_flags in
+          let (let*) = (>>=) in
+          let* sigma = Proofview.tclEVARMAP in
+          let sigma, c = Pretyping.understand_uconstr ~flags env sigma c in
+          let* () = Proofview.Unsafe.tclEVARS sigma in
+          eapply_with_bindings (proof,ImplicitBindings [ c ])
+        | Closed c -> apply_with_bindings (proof,ImplicitBindings [ c ])))
     (transitivity_red true c)
 
 let setoid_symmetry_in id =
