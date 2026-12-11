@@ -1037,7 +1037,6 @@ let arguments_scope = ref GlobRefMap.empty
 type arguments_scope_discharge_request =
   | ArgsScopeAuto
   | ArgsScopeManual
-  | ArgsScopeNoDischarge
 
 type arguments_scope_obj = {
   asc_discharge_request : arguments_scope_discharge_request;
@@ -1074,7 +1073,6 @@ let subst_arguments_scope (subst, asc) =
         | _ -> ocl in
   let asc_classes = List.Smart.map subst_cl asc.asc_classes in
   { asc with
-    asc_discharge_request = ArgsScopeNoDischarge;
     asc_gref;
     asc_classes }
 
@@ -1086,8 +1084,7 @@ let discharge_available_scopes map =
       if List.is_empty ltop && List.is_empty lbot then None else Some (ltop, lbot)) map
 
 let discharge_arguments_scope asc =
-  if asc.asc_discharge_request == ArgsScopeNoDischarge
-     || (isVarRef asc.asc_gref && Global.is_in_section asc.asc_gref) then None
+  if isVarRef asc.asc_gref && Global.is_in_section asc.asc_gref then None
   else
     let n =
       try
@@ -1100,12 +1097,8 @@ let discharge_arguments_scope asc =
     let asc_classes = List.make n None in
     Some { asc with asc_classes; asc_available_scopes }
 
-let classify_arguments_scope asc =
-  if asc.asc_discharge_request == ArgsScopeNoDischarge then Dispose else Substitute
-
 let rebuild_arguments_scope asc =
   match asc.asc_discharge_request with
-    | ArgsScopeNoDischarge -> assert false
     | ArgsScopeAuto ->
       let env = Global.env () in
       let sigma = Evd.from_env env in
@@ -1128,31 +1121,30 @@ let rebuild_arguments_scope asc =
       (* on the undefined part of asc_classes, asc_scopes is however fixed *)
       { asc with asc_scopes; asc_classes }
 
-let inArgumentsScope : arguments_scope_obj -> obj =
-  declare_object {(default_object "ARGUMENTS-SCOPE") with
-      cache_function = cache_arguments_scope;
-      load_function = load_arguments_scope;
-      subst_function = subst_arguments_scope;
-      classify_function = classify_arguments_scope;
-      discharge_function = discharge_arguments_scope;
-      rebuild_function = rebuild_arguments_scope }
+let inArgumentsScope : Libobject.locality * arguments_scope_obj -> obj =
+  declare_object
+    (object_with_locality_gen "ARGUMENTS-SCOPE"
+       ~cache:cache_arguments_scope
+       ~subst:(Some subst_arguments_scope)
+       ~discharge:discharge_arguments_scope
+       ~rebuild:rebuild_arguments_scope)
 
-let is_local local ref = local || isVarRef ref && Global.is_in_section ref
+let is_local local ref = local == Local || isVarRef ref && Global.is_in_section ref
 
-let declare_arguments_scope_gen req r (scl,cls) =
+let declare_arguments_scope_gen req local r (scl,cls) =
   Lib.add_leaf
     (inArgumentsScope
-       { asc_discharge_request = req;
-         asc_gref = r;
-         asc_scopes = scl;
-         asc_classes = cls;
-         asc_available_scopes = !scope_class_map })
+       (local, { asc_discharge_request = req;
+                 asc_gref = r;
+                 asc_scopes = scl;
+                 asc_classes = cls;
+                 asc_available_scopes = !scope_class_map }))
 
 let declare_arguments_scope local r scl =
-  let req = if is_local local r then ArgsScopeNoDischarge else ArgsScopeManual in
+  let local = if is_local local r then Local else local in
   (* We empty the list of argument classes to disable further scope
      re-computations and keep these manually given scopes. *)
-  declare_arguments_scope_gen req r (scl,[])
+  declare_arguments_scope_gen ArgsScopeManual local r (scl,[])
 
 let find_arguments_scope env r =
   try
@@ -1172,7 +1164,7 @@ let declare_ref_arguments_scope ref =
   let typ = EConstr.of_constr @@ fst @@ Typeops.type_of_global_in_context env ref in
   (* cls is fixed but scs is only an initial value that can be modified in find_arguments_scope *)
   let (scs,cls as o) = compute_arguments_scope_full env sigma !scope_class_map typ in
-  declare_arguments_scope_gen ArgsScopeAuto ref o
+  declare_arguments_scope_gen ArgsScopeAuto SuperGlobal ref o
 
 (********************************)
 (* Encoding notations as string *)
