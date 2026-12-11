@@ -1,3 +1,15 @@
+File "./output/Notations.v", line 5, characters 0-48:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
+File "./output/Notations.v", line 15, characters 0-59:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 true ? 0; 1
      : nat
 if true as x return x ? nat; bool then 0 else true
@@ -114,6 +126,12 @@ fun x : option nat => match x with
                       | NONE3 _ => 0
                       end
      : option nat -> nat
+File "./output/Notations.v", line 215, characters 0-41:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 fun x : list ?T =>
 match x with
 | NIL => NONE3 (list ?T)

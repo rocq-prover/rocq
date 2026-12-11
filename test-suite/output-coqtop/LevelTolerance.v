@@ -159,22 +159,22 @@ Check Accept 233 ltac:(atom4 ; atom3 ; atom3).
 
 Check Reject 240 ltac:(pre43 atom4 ; atom3).
 Check Accept 241 ltac:(pre43 atom3 ; atom3).
-Check Reject 242 ltac:(pre44 atom4 ; atom3).
+Check Accept 242 ltac:(pre44 atom4 ; atom3).
 Check Accept 243 ltac:(pre44 atom3 ; atom3).
 
 Check Accept 250 ltac:(atom4 post44 ; atom3).
 Check Accept 251 ltac:(atom4 ; atom3 post44).
 
-Check Reject 260 ltac:(atom2 + atom2).
+Check Accept 260 ltac:(atom2 + atom2).
 Check Reject 261 ltac:(atom1 + atom3).
 Check Accept 262 ltac:(atom1 + atom2).
 Check Accept 263 ltac:(atom1 + atom1 + atom2).
 
-Check Reject 270 ltac:(pre22 atom2 + atom2).
-Check Reject 271 ltac:(pre21 atom1 + atom2).
+Check Accept 270 ltac:(pre22 atom2 + atom2).
+Check Accept 271 ltac:(pre21 atom1 + atom2).
 Check Accept 272 ltac:(pre22 atom1 + atom2).
 Check Accept 273 ltac:(atom1 + pre22 atom2).
 
-Check Reject 280 ltac:(atom1 post12 + atom2).
-Check Reject 281 ltac:(atom1 + atom2 post12).
+Check Accept 280 ltac:(atom1 post12 + atom2).
+Check Accept 281 ltac:(atom1 + atom2 post12).
 Check Accept 282 ltac:(atom1 + atom1 post12).

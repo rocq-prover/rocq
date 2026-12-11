@@ -184,16 +184,10 @@ let print_local fmt ext =
     fprintf fmt "in@ "
 
 let print_position fmt pos = match pos with
-| First -> fprintf fmt "Gramlib.Gramext.First"
-| Last -> fprintf fmt "Gramlib.Gramext.Last"
-| Before s -> fprintf fmt "Gramlib.Gramext.Before@ \"%s\"" s
-| After s -> fprintf fmt "Gramlib.Gramext.After@ \"%s\"" s
-
-let print_assoc fmt = function
-| LeftA -> fprintf fmt "Gramlib.Gramext.LeftA"
-| RightA -> fprintf fmt "Gramlib.Gramext.RightA"
-| NonA -> fprintf fmt "Gramlib.Gramext.NonA"
-| BothA -> fprintf fmt "Gramlib.Gramext.BothA"
+| First -> fprintf fmt "Gramlib.Grammar.First"
+| Last -> fprintf fmt "Gramlib.Grammar.Last"
+| Before s -> fprintf fmt "Gramlib.Grammar.Before@ \"%s\"" s
+| After s -> fprintf fmt "Gramlib.Grammar.After@ \"%s\"" s
 
 let is_token s = match string_split s with
 | [s] -> is_uident s
@@ -326,9 +320,8 @@ and print_anonymized_symbol fmt tkn = match tkn with
 
 let print_rule fmt r =
   let pr_lvl fmt lvl = print_opt fmt print_string lvl in
-  let pr_asc fmt asc = print_opt fmt print_assoc asc in
   let pr_prd fmt prd = print_list fmt print_prod prd in
-  fprintf fmt "@[(%a,@ %a,@ %a)@]" pr_lvl r.grule_label pr_asc r.grule_assoc pr_prd (List.rev r.grule_prods)
+  fprintf fmt "@[(%a,@ %a)@]" pr_lvl r.grule_label pr_prd (List.rev r.grule_prods)
 
 let gramext_count = ref 0
 

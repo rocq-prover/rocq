@@ -48,25 +48,33 @@ Rocq <
 Rocq < 
 Rocq < Rocq < Identifier 'post12' now a keyword
 
-Rocq < Identifier 'post11' now a keyword
+Rocq < Toplevel input, characters 0-73:
+> Notation "x 'post11'" := (F x) (in custom expr at level 1, only parsing).
+> ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
+Identifier 'post11' now a keyword
 
 Rocq < Rocq < Entry custom:Top.expr is
-[ "3" RIGHTA
-  [ SELF; "op22"; NEXT
+[ "3"
+  [ NEXT; "op22"; NEXT
   | "atom3" ]
-| "2" RIGHTA
-  [ SELF; "post12"
-  | SELF; "op12"; custom:Top.expr LEVEL "2"
+| "2"
+  [ NEXT; "post12"
+  | NEXT; "op12"; custom:Top.expr LEVEL "2"
   | "pre21"; NEXT
   | "pre22"; custom:Top.expr LEVEL "2"
   | "atom2" ]
-| "1" LEFTA
+| "1"
   [ SELF; "post11"
   | SELF; "op10"; NEXT
   | "pre10"; NEXT
   | "pre11"; custom:Top.expr LEVEL "1"
   | "atom1" ]
-| "0" RIGHTA
+| "0"
   [ IDENT "pre0x"; NEXT
   | IDENT "pre00"; custom:Top.expr LEVEL "0"
   | IDENT "atom0" ] ]
@@ -415,16 +423,16 @@ Rocq <
 Rocq < Rocq < 
 Rocq < 
 Rocq < Rocq < Entry ltac_expr is
-[ "5" RIGHTA
+[ "5"
   [ IDENT "atom5" ]
-| "4" LEFTA
+| "4"
   [ SELF; IDENT "post44"
-  | SELF; ";"; SELF
+  | SELF; ";"; NEXT
   | SELF; ";"; tactic_then_locality; for_each_goal; "]"
   | IDENT "pre43"; NEXT
   | IDENT "pre44"; SELF
   | IDENT "atom4" ]
-| "3" RIGHTA
+| "3"
   [ "atom3"
   | IDENT "try"; SELF
   | IDENT "do"; nat_or_var; SELF
@@ -437,7 +445,7 @@ Rocq < Rocq < Entry ltac_expr is
   | IDENT "abstract"; NEXT; "using"; ident
   | IDENT "abstract"; NEXT
   | IDENT "only"; goal_selector; ":"; SELF ]
-| "2" RIGHTA
+| "2"
   [ SELF; "post12"
   | SELF; "+"; SELF
   | SELF; "||"; SELF
@@ -445,9 +453,9 @@ Rocq < Rocq < Entry ltac_expr is
   | "pre22"; SELF
   | "atom2"
   | IDENT "tryif"; SELF; "then"; SELF; "else"; SELF ]
-| "1l" LEFTA
+| "1l"
   [  ]
-| "1" RIGHTA
+| "1"
   [ "atom1"
   | "fun"; LIST1 input_fun; "=>"; ltac_expr LEVEL "5"
   | "let"; [ IDENT "rec" |  ]; LIST1 let_clause SEP "with"; "in";
@@ -463,13 +471,13 @@ Rocq < Rocq < Entry ltac_expr is
   | simple_tactic
   | tactic_value
   | reference; LIST0 tactic_arg ]
-| "0" LEFTA
+| "0"
   [ "("; SELF; ")"
   | "["; ">"; for_each_goal; "]"
   | tactic_atom ] ]
 
 Entry simple_tactic is
-[ LEFTA
+[ 
   [ IDENT "firstorder"; OPT tactic; "with"; LIST1 preident
   | IDENT "firstorder"; OPT tactic; firstorder_using; "with"; LIST1 preident
   | IDENT "firstorder"; OPT tactic; firstorder_using
@@ -755,7 +763,7 @@ Entry simple_tactic is
   | IDENT "change_no_check"; conversion; clause ] ]
 
 Entry tactic_value is
-[ LEFTA
+[ 
   [ IDENT "firstorder_using"; ":"; "("; firstorder_using; ")"
   | IDENT "memory_unit"; ":"; "("; memory_unit; ")"
   | IDENT "test"; ":"; "("; test; ")"
@@ -826,10 +834,11 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 29-34:
-> Check Reject 242 ltac:(pre44 atom4 ; atom3).
->                              ^^^^^
-Error: The reference atom4 was not found in the current environment.
+Rocq < Accept 242 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 243 ?Goal
      : Parsing
@@ -849,10 +858,11 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 30-31:
-> Check Reject 260 ltac:(atom2 + atom2).
->                              ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 260 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Toplevel input, characters 31-36:
 > Check Reject 261 ltac:(atom1 + atom3).
@@ -871,15 +881,17 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 36-37:
-> Check Reject 270 ltac:(pre22 atom2 + atom2).
->                                    ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 270 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 35-36:
-> Check Reject 271 ltac:(pre21 atom1 + atom2).
->                                    ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Accept 271 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 272 ?Goal
      : Parsing
@@ -893,15 +905,17 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 37-38:
-> Check Reject 280 ltac:(atom1 post12 + atom2).
->                                     ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 280 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 37-43:
-> Check Reject 281 ltac:(atom1 + atom2 post12).
->                                      ^^^^^^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Accept 281 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 282 ?Goal
      : Parsing

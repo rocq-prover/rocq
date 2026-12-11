@@ -72,6 +72,12 @@ fun '{| |} => 0
            (a, b, c, d)
        |}
      : T
+File "./output/Record.v", line 70, characters 0-79:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 fun x : R => 0
              +++
              x.(field) 0

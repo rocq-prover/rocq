@@ -644,7 +644,7 @@ Ltac2 show_profile () := ltac1:(show ltac profile).
 (** General programming notations *)
 
 (* [f @@ g @@ h @@ x] is equivalent to [f (g (h x))] up to evaluation order of subterms. *)
-Ltac2 Notation f(self) "@@" x(self) : 2 := f x. (* right associative *)
+Ltac2 Notation f(next) "@@" x(self) : 2 := f x. (* right associative *)
 
 (* [x |> h |> g |> f] is equivalent to [f (g (h x))] up to evaluation order of subterms. *)
-Ltac2 Notation x(self) "|>" f(self) : 3 := f x. (* left associative *)
+Ltac2 Notation x(self) "|>" f(next) : 3 := f x. (* left associative *)

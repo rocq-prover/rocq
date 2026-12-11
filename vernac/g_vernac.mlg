@@ -598,7 +598,7 @@ GRAMMAR EXTEND Gram
         rfu_notation } } ] ]
   ;
   record_fields:
-    [ RIGHTA [ f = record_field; ";"; fs = record_fields -> { f :: fs }
+    [ [ f = record_field; ";"; fs = record_fields -> { f :: fs }
       | f = record_field -> { [f] }
       | -> { [] }
     ] ]
@@ -834,10 +834,10 @@ GRAMMAR EXTEND Gram
   ;
   ssexpr:
     [ "2"
-      [ "-"; e = ssexpr -> { SsCompl e } ]
+      [ "-"; e = NEXT -> { SsCompl e } ]
     | "1"
-      [ e1 = ssexpr; "-"; e2 = ssexpr-> { SsSubstr(e1,e2) }
-      | e1 = ssexpr; "+"; e2 = ssexpr-> { SsUnion(e1,e2) } ]
+      [ e1 = SELF; "-"; e2 = NEXT-> { SsSubstr(e1,e2) }
+      | e1 = SELF; "+"; e2 = NEXT-> { SsUnion(e1,e2) } ]
     | "0"
       [ i = starredidentref -> { i }
       | "()" -> { SsEmpty }
@@ -1307,7 +1307,7 @@ GRAMMAR EXTEND Gram
       | IDENT "headconcl" -> { InConcl, true } ] ]
   ;
   search_queries:
-    [ RIGHTA [ m = ne_in_or_out_modules -> { ([],m) }
+    [ [ m = ne_in_or_out_modules -> { ([],m) }
       | s = search_query; l = search_queries ->
         { let (sl,m) = l in (s::sl,m) }
       | -> { ([],SearchOutside []) }
@@ -1458,9 +1458,9 @@ GRAMMAR EXTEND Gram
       | "in"; IDENT "custom"; x = qualid -> { SetCustomEntry (x,None) }
       | "in"; IDENT "custom"; x = qualid; "at"; IDENT "level"; n = natural ->
          { SetCustomEntry (x,Some n) }
-      | IDENT "left"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.LeftA }
-      | IDENT "right"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.RightA }
-      | IDENT "no"; IDENT "associativity" -> { SetAssoc Gramlib.Gramext.NonA }
+      | IDENT "left"; IDENT "associativity" -> { SetAssoc Notationextern.LeftA }
+      | IDENT "right"; IDENT "associativity" -> { SetAssoc Notationextern.RightA }
+      | IDENT "no"; IDENT "associativity" -> { SetAssoc Notationextern.NonA }
       | IDENT "only"; IDENT "printing" -> { SetOnlyPrinting }
       | IDENT "only"; IDENT "parsing" -> { SetOnlyParsing }
       | IDENT "format"; s = lstring -> { SetFormat (TextFormat s) }

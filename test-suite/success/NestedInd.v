@@ -171,7 +171,7 @@ Fixpoint gtest_merge {K : Type} (H : RelDecision (@eq K)) (t1 t2 : gtest H) {str
 
 (* An example from metacoq (simplified) *)
 
-Notation "x .π2" := (projT2 x) (at level 0).
+Notation "x .π2" := (projT2 x) (at level 1).
 
 Parameter term : Type.
 

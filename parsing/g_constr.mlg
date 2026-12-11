@@ -203,19 +203,19 @@ GRAMMAR EXTEND Gram
       | "@"; f=global; i = univ_annot -> { CAst.make ~loc @@ CAppExpl((f,i),[]) } ] ]
   ;
   term:
-    [ "200" RIGHTA [ ]
-    | "100" RIGHTA
-      [ c1 = term; "<:"; c2 = term LEVEL "200" ->
+    [ "200" [ ]
+    | "100"
+      [ c1 = NEXT; "<:"; c2 = term LEVEL "200" ->
                  { CAst.make ~loc @@ CCast(c1, Some VMcast, c2) }
-      | c1 = term; "<<:"; c2 = term LEVEL "200" ->
+      | c1 = NEXT; "<<:"; c2 = term LEVEL "200" ->
                  { CAst.make ~loc @@ CCast(c1, Some NATIVEcast, c2) }
-      | c1 = term; ":>"; c2 = term LEVEL "200" ->
+      | c1 = NEXT; ":>"; c2 = term LEVEL "200" ->
                  { CAst.make ~loc @@ CCast(c1, None, c2) }
-      | c1 = term; ":"; c2 = term LEVEL "200" ->
+      | c1 = NEXT; ":"; c2 = term LEVEL "200" ->
                  { CAst.make ~loc @@ CCast(c1, Some DEFAULTcast, c2) } ]
-    | "99" RIGHTA [ ]
-    | "90" RIGHTA [ ]
-    | "10" LEFTA
+    | "99" [ ]
+    | "90" [ ]
+    | "10"
       [ f = term; args = LIST1 arg -> { CAst.make ~loc @@ CApp(f,args) }
       | "@"; f = global; i = univ_annot; args = LIST0 NEXT -> { CAst.make ~loc @@ CAppExpl((f,i),args) }
       | "@"; lid = pattern_ident; args = LIST1 identref ->
@@ -263,7 +263,7 @@ GRAMMAR EXTEND Gram
       [ ".."; c = term LEVEL "0"; ".." ->
         { CAst.make ~loc @@ CAppExpl ((qualid_of_ident ~loc ldots_var, None),[c]) } ]
     | "8" [ ]
-    | "1" LEFTA
+    | "1"
       [ c = term; ".("; f = global; i = univ_annot; args = LIST0 arg; ")" ->
         { CAst.make ~loc @@ CProj(false, (f,i), args, c) }
       | c = term; ".("; "@"; f = global; i = univ_annot;
@@ -321,7 +321,7 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   record_declaration:
-    [ RIGHTA [ f = field_def; ";"; fs = record_declaration -> { f :: fs }
+    [ [ f = field_def; ";"; fs = record_declaration -> { f :: fs }
       | f = field_def -> { [f] }
       | -> { [] } ] ]
   ;
@@ -441,24 +441,24 @@ GRAMMAR EXTEND Gram
     [ [ id = global; ":="; pat = pattern LEVEL "200" -> { (id, pat) } ] ]
   ;
   record_patterns:
-    [ RIGHTA [ p = record_pattern; ";"; ps = record_patterns -> { p :: ps }
+    [ [ p = record_pattern; ";"; ps = record_patterns -> { p :: ps }
       | p = record_pattern-> { [p] }
       | -> { [] } ] ]
   ;
   pattern:
-    [ "200" RIGHTA [ ]
-    | "100" RIGHTA
+    [ "200" [ ]
+    | "100"
       [ p = pattern; ":"; ty = term LEVEL "200" ->
         { CAst.make ~loc @@ CPatCast (p, ty) } ]
-    | "99" RIGHTA [ ]
-    | "90" RIGHTA [ ]
-    | "10" LEFTA
+    | "99" [ ]
+    | "90" [ ]
+    | "10"
       [ p = pattern; "as"; na = name ->
         { CAst.make ~loc @@ CPatAlias (p, na) }
       | p = pattern; lp = LIST1 NEXT -> { mkAppPattern ~loc p lp }
       | "@"; r = Prim.reference; lp = LIST0 NEXT ->
         { CAst.make ~loc @@ CPatCstr (r, Some lp, []) } ]
-    | "1" LEFTA
+    | "1"
       [ c = pattern; "%"; key = IDENT ->
         { (* we'd like to use `scope_delimiter` here but that would break left factoring
              with potential user defined notations
@@ -489,7 +489,7 @@ GRAMMAR EXTEND Gram
         { CAst.make ~loc @@ CMeasureRec (id,m,rel) } ] ]
   ;
   binders_fixannot:
-    [ RIGHTA [ ensure_fixannot; f = fixannot -> { [], Some f }
+    [ [ ensure_fixannot; f = fixannot -> { [], Some f }
       | b = binder; bl = binders_fixannot -> { b @ fst bl, snd bl }
       | -> { [], None } ] ]
   ;

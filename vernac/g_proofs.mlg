@@ -278,12 +278,12 @@ END
 GRAMMAR EXTEND Gram
   GLOBAL: hints_path;
   hints_path:
-    [ "1" LEFTA
+    [ "1"
       [ p = hints_path; "*" -> { Hints.PathStar p }
       | p = hints_path; "|"; q = hints_path LEVEL "0" -> { Hints.PathOr (p, q) }
       | p = hints_path; q = hints_path LEVEL "0" -> { Hints.PathSeq (p, q) }
       ]
-    | "0" NONA
+    | "0"
       [ "("; p = hints_path; ")" -> { p }
       | IDENT "emp" -> { Hints.PathEmpty }
       | IDENT "eps" -> { Hints.PathEpsilon }
