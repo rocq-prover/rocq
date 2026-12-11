@@ -1,6 +1,7 @@
 (* Forge the .vo files of misc/rocqchk_delta_alias.sh,
    misc/rocqchk_forged_aliases.sh, misc/rocqchk_register_type.sh,
-   misc/rocqchk_primitive_operator.sh and misc/rocqchk_copied_body.sh.
+   misc/rocqchk_primitive_operator.sh, misc/rocqchk_repeated_label.sh and
+   misc/rocqchk_copied_body.sh.
    Deliberately independent of Rocq's OCaml libraries: this is an untrusted
    file producer, not another path through the kernel API.
 
@@ -23,6 +24,17 @@
        canonical name CANONICAL if it is given. NAME and CANONICAL are full
        names of constants named in the type or definition of a top-level
        constant of LIB.vo.
+     ocaml forge.ml repeat-parameter LIB.vo OUT.vo LABEL
+       Insert before the constant LABEL of LIB.vo a parameter with the same
+       label and the same type, a second field with that label, which coqc
+       never writes.
+     ocaml forge.ml relabel LIB.vo OUT.vo FROM TO
+       Give the field FROM of LIB.vo the label TO. An inductive block also
+       gets the name of the inductive block TO in its constructor types and
+       its automaton, where it holds its own name. Its type name stays FROM.
+     ocaml forge.ml rename-constructor LIB.vo OUT.vo BLOCK FROM TO
+       Give the constructor FROM of the inductive block BLOCK of LIB.vo the
+       name TO.
      ocaml forge.ml copy-body LIB.vo OUT.vo MODULE FROM INTO
        Give MODULE.INTO the const_body of MODULE.FROM.
      ocaml forge.ml client CLIENT.vo LIB.vo LIB_DIRPATH OUT.vo
@@ -77,6 +89,19 @@ module Layout = struct
 
   (* Declarations.mutual_inductive_body *)
   let mind_aliasing = 0
+  let mind_packets = 1
+
+  (* Declarations.one_inductive_body *)
+  let oib_consnames = 5
+  let oib_automaton = 13
+
+  (* Rtree.Automaton.t *)
+  let automaton_init = 0
+  let automaton_states = 1
+
+  (* Declarations.recarg / Declarations.recarg_type *)
+  let recarg_mrec_tag = 0
+  let recarg_ind_tag = 0
 
   (* Names.ModPath.t *)
   let mp_file_tag = 0
@@ -408,6 +433,86 @@ let register name canonical lib =
       block 0 [| block Layout.retro_register_type_tag [| Obj.repr Layout.prim_type_int63; cst |]; retro |])
     lib
 
+(* Insert before the constant [label] in [root] a parameter with the same
+   label and type (body [Undef None]). *)
+let repeat_parameter label root =
+  let rec insert cell =
+    if Obj.is_int cell then failwith ("missing structure field " ^ label)
+    else
+      let item = field cell 0 in
+      if String.equal (string (field item 0)) label then begin
+        let decl = field item 1 in
+        if Obj.tag decl <> Layout.sfb_const_tag then failwith (label ^ " is not a constant");
+        let parameter =
+          upd Layout.const_body (fun _ -> block Layout.cdef_undef_tag [| Obj.repr None |]) (field decl 0)
+        in
+        block 0 [| block 0 [| field item 0; block Layout.sfb_const_tag [| parameter |] |]; cell |]
+      end
+      else upd 1 insert cell
+  in
+  insert root
+
+(* The kernel name of the inductive block [mib], from the label of the
+   initial state of the automaton of its first packet. *)
+let mind_name mib =
+  let automaton = field (field (field mib Layout.mind_packets) 0) Layout.oib_automaton in
+  let init : int = Obj.obj (field automaton Layout.automaton_init) in
+  let label = field (field (field automaton Layout.automaton_states) init) 0 in
+  if Obj.is_int label || Obj.tag label <> Layout.recarg_mrec_tag then
+    failwith "unexpected recarg in inductive automaton";
+  let recarg_ty = field label 0 in
+  if Obj.is_int recarg_ty || Obj.tag recarg_ty <> Layout.recarg_ind_tag then
+    failwith "unexpected recarg_type in inductive automaton";
+  let ind = field recarg_ty 0 in
+  let mind = field ind 0 in
+  field mind Layout.kerpair_user
+
+(* [v] with each value equal to [old] replaced by [into]. Strings and other
+   blocks that hold no OCaml values are left untouched. *)
+let rec replace old into v =
+  if Obj.is_int v || Obj.tag v >= Obj.no_scan_tag then v
+  else if compare v old = 0 then into
+  else map_array (replace old into) v
+
+(* Give the field [from] in [root] the label [into]. An inductive block
+   holds its own kernel name in its constructor types and its automaton,
+   so replace it with the kernel name of the inductive block [into]; its
+   type name stays [from]. *)
+let relabel from into root =
+  let rename_mind mib =
+    let target = find_sfb into root in
+    if Obj.tag target <> Layout.sfb_mind_tag then
+      failwith (into ^ " is not an inductive block");
+    replace (mind_name mib) (mind_name (field target 0)) mib
+  in
+  let rec go cell =
+    if Obj.is_int cell then failwith ("missing structure field " ^ from)
+    else
+      let item = field cell 0 in
+      if String.equal (string (field item 0)) from then
+        let decl = field item 1 in
+        let decl =
+          if Obj.tag decl = Layout.sfb_mind_tag then upd 0 rename_mind decl
+          else decl
+        in
+        upd 0 (fun _ -> block 0 [| Obj.repr into; decl |]) cell
+      else upd 1 go cell
+  in
+  go root
+
+(* Give the constructor [from] of the inductive block [ind] in [root] the
+   name [into]. *)
+let rename_constructor ind from into root =
+  if Obj.tag (find_sfb ind root) <> Layout.sfb_mind_tag then
+    failwith (ind ^ " is not an inductive block");
+  let rename name = if String.equal (string name) from then Obj.repr into else name in
+  on ind
+    (fun mib ->
+      let mib' = upd Layout.mind_packets (map_array (upd Layout.oib_consnames (map_array rename))) mib in
+      if mib' == mib then failwith ("no constructor " ^ from ^ " in " ^ ind);
+      mib')
+    root
+
 let copy_body m from into root =
   let body = field (get from (struc (get m root))) Layout.const_body in
   on m (on_struc (on into (upd Layout.const_body (fun _ -> body)))) root
@@ -465,6 +570,12 @@ let () =
     rewrite_register src dst name None
   | [ "register"; src; dst; name; canonical ] ->
     rewrite_register src dst name (Some canonical)
+  | [ "repeat-parameter"; src; dst; label ] ->
+    rewrite src dst (edit_library (repeat_parameter label))
+  | [ "relabel"; src; dst; from; into ] ->
+    rewrite src dst (edit_library (relabel from into))
+  | [ "rename-constructor"; src; dst; ind; from; into ] ->
+    rewrite src dst (edit_library (rename_constructor ind from into))
   | [ "copy-body"; src; dst; m; from; into ] ->
     rewrite src dst (edit_library (copy_body m from into))
   | [ "client"; src; lib; dp; dst ] ->
