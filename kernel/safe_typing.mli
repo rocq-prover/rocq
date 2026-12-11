@@ -283,6 +283,7 @@ val typing : safe_environment -> Constr.constr -> judgment
 (** {6 Queries } *)
 
 val exists_objlabel : Id.t -> safe_environment -> bool
+val labels_of_mib : Declarations.mutual_inductive_body -> Id.Set.t
 
 (** {6 Retroknowledge / Native compiler } *)
 
