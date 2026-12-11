@@ -597,6 +597,8 @@ command: [
 | "Test" setting_name
 | "Remove" IDENT IDENT LIST1 table_value
 | "Remove" IDENT LIST1 table_value
+| "Drop" "Captured" "Output"
+| "Assert" "Captured" "Output" OPT [ "(" LIST0 captured_output_flag SEP "," ")" ] lstring
 | "Reset" "Initial"
 | "Reset" identref
 | "Back"
@@ -886,6 +888,7 @@ control_flag: [
 | "AllocLimit" natural [ "Mw" | "kw" ]
 | "Fail"
 | "Succeed"
+| "Capture" "Output"
 ]
 
 decorated_vernac: [
@@ -1508,6 +1511,7 @@ printable: [
 | "Heights"
 | "Registered"
 | "Registered" "Schemes"
+| "Captured" "Output"
 ]
 
 debug_univ_name: [
@@ -1620,6 +1624,11 @@ search_queries: [
 
 univ_name_list: [
 | "@{" LIST0 name OPT "+" OPT [ ";" LIST0 name OPT "+" ] "}"
+]
+
+captured_output_flag: [
+| "no" "drop"
+| "printing" "width" natural
 ]
 
 syntax: [
