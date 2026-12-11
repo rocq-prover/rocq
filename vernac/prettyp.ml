@@ -1230,23 +1230,21 @@ let print_typeclasses () =
 
 (** Command [Print Instances] *)
 
-let pr_instance env i =
-  (*   print_constant_with_infos i.is_impl *)
-  (* lighter *)
-  print_ref env false (instance_impl i) None ++
-  begin match hint_priority i with
-  | None -> mt ()
-  | Some i -> spc () ++ str "|" ++ spc () ++ int i
-  end
-
-let print_all_instances () =
-  let env = Global.env () in
-  let inst = all_instances () in
-    prlist_with_sep fnl (pr_instance env) inst
+let pr_instance env (gr, pri) =
+  print_ref env false gr None ++ spc () ++ str "|" ++ spc () ++ int pri
 
 let print_instances r =
   let env = Global.env () in
-  let inst = instances_exn env (Evd.from_env env) r in
+  let sigma = Evd.from_env env in
+  (* check that the reference really is a class *)
+  let _ : Typeclasses.typeclass = Typeclasses.class_info_exn env sigma r in
+  let db = Hints.searchtable_map Class_tactics.typeclasses_db in
+  let inst = Hints.Hint_db.map_all env ~secvars:Id.Pred.full r db in
+  let inst = List.filter_map (fun h ->
+    match Hints.FullHint.name h with
+    | Some gr -> Some (gr, Hints.FullHint.priority h)
+    | None -> None) inst
+  in
   prlist_with_sep fnl (pr_instance env) inst
 
 (*********************)

@@ -18,6 +18,9 @@ val typeclasses_db : hint_db_name
 
 val check_typeclasses_db : ?loc:Loc.t -> unit -> unit
 
+val typeclass_instances : unit -> GlobRef.Set.t
+(** The set of instances registered in the typeclasses hint database. *)
+
 val set_typeclasses_debug : bool -> unit
 
 val set_typeclasses_depth : int option -> unit

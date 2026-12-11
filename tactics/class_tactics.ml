@@ -31,6 +31,14 @@ let check_typeclasses_db ?loc () =
   with Not_found ->
   CErrors.user_err (strbrk "The built-in typeclass hint database " ++
       quote (str typeclasses_db) ++ strbrk " has not been registered.")
+
+(** The instances registered in the typeclasses hint database. *)
+let typeclass_instances () : GlobRef.Set.t =
+  let db = searchtable_map typeclasses_db in
+  Hint_db.fold (fun _ _ hints acc ->
+    List.fold_left (fun acc h -> match FullHint.name h with
+      | Some gr -> GlobRef.Set.add gr acc
+      | None -> acc) acc hints) db GlobRef.Set.empty
 (** Options handling *)
 
 let typeclasses_depth_opt_name = ["Typeclasses";"Depth"]

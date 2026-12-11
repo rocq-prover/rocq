@@ -61,24 +61,11 @@ module GlobRefMap = Environ.QGlobRef.Map
 type typeclasses = typeclass GlobRefMap.t
 (* Invariant: for any pair (gr, tc) in the map, gr and tc.cl_impl are equal *)
 
-type instance = {
-  is_class: GlobRef.t;
-  is_info: hint_info;
-  is_impl: GlobRef.t;
-}
-
-type instances = (instance GlobRefMap.t) GlobRefMap.t
-
-let instance_impl is = is.is_impl
-
-let hint_priority is = is.is_info.hint_priority
-
 (*
  * states management
  *)
 
 let classes : typeclasses Summary.Ref.t = Summary.ref GlobRefMap.empty ~name:"classes"
-let instances : instances Summary.Ref.t = Summary.ref GlobRefMap.empty ~name:"instances"
 
 let class_info env c =
   let open Summary.Ref in
@@ -156,47 +143,9 @@ let load_class env cl =
  * interface functions
  *)
 
-let load_instance env inst =
-  let open Summary.Ref in
-  let insts =
-    try GlobRefMap.find env inst.is_class !instances
-    with Not_found -> GlobRefMap.empty in
-  let insts = GlobRefMap.add env inst.is_impl inst insts in
-  instances := GlobRefMap.add env inst.is_class insts !instances
-
-let remove_instance env inst =
-  let open Summary.Ref in
-  let insts =
-    try GlobRefMap.find env inst.is_class !instances
-    with Not_found -> assert false in
-  let insts = GlobRefMap.remove env inst.is_impl insts in
-  instances := GlobRefMap.add env inst.is_class insts !instances
-
 let typeclasses () =
   let open Summary.Ref in
   GlobRefMap.fold (fun _ l c -> l :: c) !classes []
-
-let cmap_elements c = GlobRefMap.fold (fun k v acc -> v :: acc) c []
-
-let instances_of env c =
-  let open Summary.Ref in
-  try cmap_elements (GlobRefMap.find env c.cl_impl !instances) with Not_found -> []
-
-let all_instances () =
-  let open Summary.Ref in
-  GlobRefMap.fold (fun k v acc ->
-    GlobRefMap.fold (fun k v acc -> v :: acc) v acc)
-    !instances []
-
-let instances env r =
-  Option.map (fun m -> instances_of env m) (class_info env r)
-
-let instances_exn env sigma r =
-  match instances env r with
-  | Some v -> v
-  | None ->
-    let sigma, c = Evd.fresh_global env sigma r in
-    not_a_class env sigma c
 
 let is_class env gr =
   let open Summary.Ref in
