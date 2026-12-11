@@ -218,10 +218,10 @@ let access_opaque_table o =
   let (sub, ci, dp, i) = Opaqueproof.repr o in
   match find_opaque dp i with
   | None -> None
-  | Some ((c, ctx), _) ->
-    let (c, ctx) = Discharge.cook_opaque_proofterm ci (c, ctx) in
+  | Some ((c, ctx, uses), _) ->
+    let (c, ctx, uses) = Discharge.cook_opaque_proofterm ci (c, ctx, uses) in
     let c = Mod_subst.subst_mps_list sub c in
-    Some (c, ctx)
+    Some (c, ctx, uses)
 
 let access_opaque_unchecked o =
   let (_, _, dp, i) = Opaqueproof.repr o in
