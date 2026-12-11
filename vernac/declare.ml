@@ -990,7 +990,7 @@ let declare_entry ~loc ~name ?(scope=Locality.default_scope) ?(clearbody=false) 
     Option.iter (fun proofloc -> Proof_using.suggest_constant ~proofloc (Global.env ()) kn) should_suggest;
     gr
   in
-  let () = Impargs.maybe_declare_manual_implicits false dref impargs in
+  let () = Impargs.maybe_declare_manual_implicits SuperGlobal dref impargs in
   let () = definition_message name in
   let uctx = UState.demote_global_univ_entry (fst entry.proof_entry_universes) uctx in
   Hook.call ?hook { Hook.S.uctx; obls; scope; dref };
@@ -1012,7 +1012,7 @@ let declare_parameter ~loc ~name ~scope ~hook ~impargs ~uctx pe =
   let decl = ParameterEntry pe in
   let cst = declare_constant ~loc ~name ~local ~kind ~typing_flags:None decl in
   let dref = Names.GlobRef.ConstRef cst in
-  let () = Impargs.maybe_declare_manual_implicits false dref impargs in
+  let () = Impargs.maybe_declare_manual_implicits SuperGlobal dref impargs in
   let () = assumption_message name in
   let uctx = UState.demote_global_univ_entry (fst pe.parameter_entry_universes) uctx in
   let () = Hook.(call ?hook { S.uctx; obls = []; scope; dref }) in

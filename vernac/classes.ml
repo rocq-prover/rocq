@@ -331,7 +331,7 @@ let do_declare_instance sigma ~locality ~poly k ctx ctx' pri udecl impargs subst
   let cst = Declare.declare_constant ?loc:name.loc ~name:name.v
       ~kind:Decls.(IsAssumption Logical) (Declare.ParameterEntry entry) in
   let cst = (GlobRef.ConstRef cst) in
-  Impargs.maybe_declare_manual_implicits false cst impargs;
+  Impargs.maybe_declare_manual_implicits SuperGlobal cst impargs;
   instance_hook pri locality cst
 
 let declare_instance_program pm ~sealed env sigma ~locality ~poly {CAst.v=name;loc} pri impargs udecl term termtype =
