@@ -36,6 +36,9 @@ type compile_info = {
 val set_compiled_global : ltac_constant -> compile_info -> valexpr -> unit
 val get_compiled_global : ltac_constant -> (compile_info * valexpr) option
 
+val cached_global : ltac_constant -> valexpr option
+val cache_global : ltac_constant -> valexpr -> unit
+
 val globals : unit -> global_data KerName.Map.t
 
 (** {5 Toplevel definition of types} *)
@@ -136,8 +139,20 @@ type 'a or_glb_tacexpr =
 
 type ('a, 'b, 'r) intern_fun = Genintern.glob_sign -> 'a -> 'b * 'r glb_typexpr
 
+module Ist : sig
+  type 'a t
+  val empty : 'a t
+  val add : Id.t -> 'a -> 'a t -> 'a t
+  val find : Id.t -> 'a t -> 'a
+  (* [nth n m] is the value of the [n]-th most recent binding of [m],
+     counting from 0. *)
+  val nth : int -> 'a t -> 'a
+  val find_opt : Id.t -> 'a t -> 'a option
+  val domain : 'a t -> Id.Set.t
+end
+
 type environment = {
-  env_ist : valexpr Id.Map.t;
+  env_ist : valexpr Ist.t;
 }
 
 type ('a, 'b) ml_object = {

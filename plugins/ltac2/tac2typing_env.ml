@@ -111,6 +111,11 @@ type error = Pp.t Loc.located
 type t = {
   env_var : (mix_type_scheme * used) Id.Map.t;
   (** Type schemes of bound variables *)
+  env_lvl : int Id.Map.t;
+  (** Variables whose position in the runtime environment is known: the
+      number of runtime bindings that were below theirs when they were bound *)
+  env_depth : int;
+  (** Number of runtime bindings made since the positions were last forgotten *)
   env_scopes : Tac2syn.Tac2Scope.t list;
   (** Currently open scopes *)
   env_cst : UF.elt glb_typexpr UF.t;
@@ -131,6 +136,8 @@ type t = {
 
 let empty_env ?(strict=true) ?(accumulate_errors=false) univs () = {
   env_var = Id.Map.empty;
+  env_lvl = Id.Map.empty;
+  env_depth = 0;
   env_scopes = Tac2syn.current_scopes();
   env_cst = UF.create ();
   env_als = ref Id.Map.empty;
@@ -233,7 +240,18 @@ let get_alias {CAst.loc;v=id} env =
 
 let push_name id t env = match id with
 | Anonymous -> env
-| Name id -> { env with env_var = Id.Map.add id (t, {used=false}) env.env_var }
+| Name id ->
+  { env with
+    env_var = Id.Map.add id (t, {used=false}) env.env_var;
+    env_lvl = Id.Map.remove id env.env_lvl }
+
+let push_local id t env = match id with
+| Anonymous -> env
+| Name id ->
+  { env with
+    env_var = Id.Map.add id (t, {used=false}) env.env_var;
+    env_lvl = Id.Map.add id env.env_depth env.env_lvl;
+    env_depth = env.env_depth + 1 }
 
 let push_ids ids env =
   let merge_fun _ fresh orig = match fresh, orig with
@@ -241,7 +259,18 @@ let push_ids ids env =
     | Some x, _ -> Some (x, {used=false})
     | None, Some x -> Some x
   in
-  { env with env_var = Id.Map.merge merge_fun ids env.env_var }
+  { env with
+    env_var = Id.Map.merge merge_fun ids env.env_var;
+    env_lvl = Id.Map.filter (fun id _ -> not (Id.Map.mem id ids)) env.env_lvl;
+    env_depth = env.env_depth + Id.Map.cardinal ids }
+
+let push_slot env = { env with env_depth = env.env_depth + 1 }
+
+let forget_positions env = { env with env_lvl = Id.Map.empty }
+
+let find_rel id env = match Id.Map.find_opt id env.env_lvl with
+| None -> None
+| Some lvl -> Some (env.env_depth - lvl - 1)
 
 let rec subst_type subst (t : 'a glb_typexpr) = match t with
 | GTypVar id -> subst id

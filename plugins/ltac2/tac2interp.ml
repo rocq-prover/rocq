@@ -19,16 +19,18 @@ open Tac2bt
 
 exception LtacError = Tac2ffi.LtacError
 
+module Ist = Tac2env.Ist
+
 type environment = Tac2env.environment = {
-  env_ist : valexpr Id.Map.t;
+  env_ist : valexpr Ist.t;
 }
 
 let empty_environment = {
-  env_ist = Id.Map.empty;
+  env_ist = Ist.empty;
 }
 
 type closure = {
-  mutable clos_env : valexpr Id.Map.t;
+  mutable clos_env : valexpr Ist.t;
   (** Mutable so that we can implement recursive functions imperatively *)
   clos_var : Name.t list;
   (** Bound variables *)
@@ -38,14 +40,18 @@ type closure = {
   (** Global constant from which the closure originates *)
 }
 
-let push_id ist id v = { env_ist = Id.Map.add id v ist.env_ist }
+let push_id ist id v = { env_ist = Ist.add id v ist.env_ist }
 
 let push_name ist id v = match id with
 | Anonymous -> ist
 | Name id -> push_id ist id v
 
 let get_var ist id =
-  try Id.Map.find id ist.env_ist with Not_found ->
+  try Ist.find id ist.env_ist with Not_found ->
+    anomaly (str "Unbound variable " ++ Id.print id)
+
+let get_rel ist n id =
+  try Ist.nth n ist.env_ist with Not_found ->
     anomaly (str "Unbound variable " ++ Id.print id)
 
 let return = Proofview.tclUNIT
@@ -100,6 +106,7 @@ let rec interp (ist : environment) = function
 | GTacAtm (AtmInt n) -> return (Tac2ffi.of_int n)
 | GTacAtm (AtmStr s) -> return (Tac2ffi.of_string s)
 | GTacVar id -> return (get_var ist id)
+| GTacRel (n, id) -> return (get_rel ist n id)
 | GTacRef kn -> return (eval_global kn)
 | GTacFun (ids, e) ->
   let cls = { clos_ref = None; clos_env = ist.env_ist; clos_var = ids; clos_exp = e } in
@@ -153,7 +160,7 @@ and push_let_rec ist el =
   let fixs = List.map map el in
   let fold accu (na, _, cls) =match na with
     | Anonymous -> accu
-    | Name id -> Id.Map.add id cls accu
+    | Name id -> Ist.add id cls accu
   in
   let ist = List.fold_left fold ist fixs in
   (* Hack to make a cycle imperatively in the environment *)
@@ -213,14 +220,23 @@ and interp_set ist e p r =
   return (Valexpr.make_int 0)
 
 and eval_global kn =
-  match Tac2env.get_compiled_global kn with
-  | Some (_info,v) -> v
-  | None -> match Tac2env.interp_global kn with
-    | exception Not_found -> anomaly (str "Unbound reference" ++ KerName.print kn)
-    | { gdata_expr = e } -> eval_pure Id.Map.empty (Some kn) e
+  match Tac2env.cached_global kn with
+  | Some v -> v
+  | None ->
+    let v = match Tac2env.get_compiled_global kn with
+    | Some (_info,v) -> v
+    | None -> match Tac2env.interp_global kn with
+      | exception Not_found -> anomaly (str "Unbound reference" ++ KerName.print kn)
+      | { gdata_expr = e } -> eval_pure Ist.empty (Some kn) e
+    in
+    (* Sharing the value is sound: a definition is a syntactical value, which
+       excludes strings and constructors of types with mutable fields. *)
+    let () = Tac2env.cache_global kn v in
+    v
 
 and eval_pure bnd kn = function
-| GTacVar id -> Id.Map.get id bnd
+| GTacVar id -> (try Ist.find id bnd with Not_found -> assert false)
+| GTacRel (n, _) -> (try Ist.nth n bnd with Not_found -> assert false)
 | GTacAtm (AtmInt n) -> Valexpr.make_int n
 | GTacRef kn -> eval_global kn
 | GTacFun (na, e) ->
@@ -236,7 +252,7 @@ and eval_pure bnd kn = function
     accu
   | Name id ->
     let v = eval_pure bnd None e in
-    Id.Map.add id v accu
+    Ist.add id v accu
   in
   let bnd = List.fold_left fold bnd vals in
   eval_pure bnd kn body
