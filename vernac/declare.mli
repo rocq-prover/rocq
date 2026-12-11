@@ -290,6 +290,9 @@ module Proof : sig
       no "Proof using" or #[using] was given *)
   val get_used_variables : t -> Id.Set.t option
 
+  (** Side effects registered so far by the proof *)
+  val private_constants : t -> Safe_typing.private_constants
+
   (** Compacts the representation of the proof by pruning all intermediate
       terms *)
   val compact : t -> t

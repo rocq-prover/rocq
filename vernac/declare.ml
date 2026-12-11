@@ -2082,6 +2082,8 @@ let start_mutual_definitions_refine ~info ~cinfo ~bodies ~possible_guard ?using 
 
 let get_used_variables pf = get_using pf.using
 
+let private_constants pf = SideEff.get pf.sideff
+
 let definition_scope ps = ps.pinfo.info.scope
 
 let { Goptions.get = auto_clear } =
