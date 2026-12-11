@@ -740,7 +740,7 @@ let inTac2Redefinition : redefinition -> obj =
 let register_redefinition ~local qid old ({loc=eloc} as e) =
   let local = match local with
     | None -> if Lib.sections_are_opened() then Local else Export
-    | Some local -> Locality.check_locality_nodischarge Local; local
+    | Some local -> Locality.check_locality_nodischarge local; local
   in
   let kn =
     try Tac2env.locate_ltac qid
