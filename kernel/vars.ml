@@ -25,8 +25,8 @@ let closedn n c =
   | Constr.Closed -> true
   | Constr.Open -> false
   | Constr.Unknown ->
-    let rec closed_rec n c = match Constr.kind c with
-      | Constr.Rel m -> if m > n then raise_notrace LocalOccur
+    let rec closed_rec n c = match Constr.repr_node c with
+      | Rel (_, m) -> if m > n then raise_notrace LocalOccur
       | _ ->
         if not (Constr.definitely_closedn n c) then
           Constr.iter_with_binders succ closed_rec n c
@@ -43,8 +43,8 @@ let noccurn n term =
   match Constr.closedn_status (pred n) term with
   | Constr.Closed -> true
   | Constr.Open | Constr.Unknown ->
-    let rec occur_rec n c = match Constr.kind c with
-      | Constr.Rel m -> if Int.equal m n then raise_notrace LocalOccur
+    let rec occur_rec n c = match Constr.repr_node c with
+      | Rel (_, m) -> if Int.equal m n then raise_notrace LocalOccur
       | _ ->
         if not (Constr.definitely_closedn (pred n) c) then
           Constr.iter_with_binders succ occur_rec n c
@@ -58,8 +58,8 @@ let noccur_between n m term =
   match Constr.closedn_status (pred n) term with
   | Constr.Closed -> true
   | Constr.Open | Constr.Unknown ->
-    let rec occur_rec n c = match Constr.kind c with
-      | Constr.Rel p -> if n <= p && p < n + m then raise_notrace LocalOccur
+    let rec occur_rec n c = match Constr.repr_node c with
+      | Rel (_, p) -> if n <= p && p < n + m then raise_notrace LocalOccur
       | _ ->
         if not (Constr.definitely_closedn (pred n) c) then
           Constr.iter_with_binders succ occur_rec n c
@@ -73,19 +73,19 @@ let noccur_between n m term =
  which may contain the CoFix variables. These occurrences of CoFix variables
  are not considered *)
 
-let isMeta c = match Constr.kind c with
-| Constr.Meta _ -> true
+let isMeta c = match Constr.repr_node c with
+| Meta _ -> true
 | _ -> false
 
 let noccur_with_meta n m term =
-  let rec occur_rec n c = match Constr.kind c with
-    | Constr.Rel p -> if n<=p && p<n+m then raise_notrace LocalOccur
-    | Constr.App(f,_cl) ->
-        (match Constr.kind f with
-           | Constr.Cast (c,_,_) when isMeta c -> ()
-           | Constr.Meta _ -> ()
+  let rec occur_rec n c = match Constr.repr_node c with
+    | Rel (_, p) -> if n<=p && p<n+m then raise_notrace LocalOccur
+    | App (_, f,_cl) ->
+        (match Constr.repr_node f with
+           | Cast (_, c,_,_) when isMeta c -> ()
+           | Meta _ -> ()
            | _ -> Constr.iter_with_binders succ occur_rec n c)
-    | Constr.Evar (_, _) -> ()
+    | Evar (_, (_, _)) -> ()
     | _ -> Constr.iter_with_binders succ occur_rec n c
   in
   try (occur_rec n term; true) with LocalOccur -> false
@@ -152,8 +152,8 @@ let substn_many lamv n c =
   else match Constr.closedn_status n c with
   | Constr.Closed -> c
   | Constr.Open | Constr.Unknown ->
-    let rec substrec depth c = match Constr.kind c with
-      | Constr.Rel k     ->
+    let rec substrec depth c = match Constr.repr_node c with
+      | Rel (_, k)     ->
           if k<=depth then c
           else if k-depth <= lv then lift_substituend depth (Array.unsafe_get lamv (k-depth-1))
           else Constr.mkRel (k-lv)
@@ -198,8 +198,8 @@ let substl_rel_context laml r = substnl_rel_context laml 0 r
 let subst1_rel_context lam r = substnl_rel_context [lam] 0 r
 
 let esubst mk subst c =
-  let rec esubst subst c = match Constr.kind c with
-  | Constr.Rel i ->
+  let rec esubst subst c = match Constr.repr_node c with
+  | Rel (_, i) ->
     let open Esubst in
     begin match expand_rel i subst with
     | Util.Inl (k, v) -> mk k v
@@ -236,8 +236,8 @@ let subst_of_rel_context_instance sign v =
 let rec thin_val = function
   | [] -> []
   | (id, c) :: tl ->
-    match Constr.kind c with
-    | Constr.Var v ->
+    match Constr.repr_node c with
+    | Var (_, v) ->
       if Id.equal id v then thin_val tl
       else (id, make_substituend c) :: (thin_val tl)
     | _ -> (id, make_substituend c) :: (thin_val tl)
@@ -250,13 +250,13 @@ let replace_vars var_alist x =
   match var_alist with
   | [] -> x
   | _ ->
-    let rec substrec n c = match Constr.kind c with
-    | Constr.Var x ->
+    let rec substrec n c = match Constr.repr_node c with
+    | Var (_, x) ->
       begin match find_var x var_alist with
       | var -> lift_substituend n var
       | exception Not_found -> c
       end
-    | Constr.Evar _ ->
+    | Evar _ ->
       CErrors.anomaly (Pp.str "Substituting an evar in the kernel")
     | _ ->
       (* The evar check must still reach every evar *)
@@ -304,40 +304,40 @@ let nas' = CArray.Smart.map (map_annot_relevance f) nas in
   if nas' == nas then v else (i,(nas',x,y))
 
 let map_constr_relevance f c =
-  match kind c with
+  match Constr.repr_node c with
   | Rel _ | Var _ | Meta _ | Evar _
   |  Sort _ | Cast _ | App _
   | Const _ | Ind _ | Construct _
   | Int _ | Float _ | String _ | Array _ -> c
 
-  | Prod (na,x,y) ->
+  | Prod (_, na,x,y) ->
     let na' = map_annot_relevance f na in
     if na' == na then c else mkProd (na',x,y)
 
-  | Lambda (na,x,y) ->
+  | Lambda (_, na,x,y) ->
     let na' = map_annot_relevance f na in
     if na' == na then c else mkLambda (na',x,y)
 
-  | LetIn (na,x,y,z) ->
+  | LetIn (_, na,x,y,z) ->
     let na' = map_annot_relevance f na in
     if na' == na then c else mkLetIn (na',x,y,z)
 
-  | Case (ci,u,params,(ret,r),iv,v,brs) ->
+  | Case (_, ci,u,params,(ret,r),iv,v,brs) ->
     let r' = f r in
     let ret' = map_case_under_context_relevance f ret in
     let brs' = CArray.Smart.map (map_case_under_context_relevance f) brs in
     if r' == r && ret' == ret && brs' == brs then c
     else mkCase (ci,u,params,(ret',r'),iv,v,brs')
 
-  | Fix data ->
+  | Fix (_, data) ->
     let data' = map_rec_declaration_relevance f data in
     if data' == data then c else mkFix data'
 
-  | CoFix data ->
+  | CoFix (_, data) ->
     let data' = map_rec_declaration_relevance f data in
     if data' == data then c else mkCoFix data'
 
-  | Proj (p, r, v) ->
+  | Proj (_, p, r, v) ->
     let r' = f r in
     if r' == r then c else mkProj (p, r', v)
 
@@ -382,39 +382,39 @@ let subst_univs_level_constr subst c =
       if not (Constr.may_have_univ t) then t else
       let t' = map_constr_relevance (UVars.subst_sort_level_relevance subst) t in
       let t = if t' == t then t else (changed := true; t') in
-      match kind t with
-      | Const (c, u) ->
+      match Constr.repr_node t with
+      | Const (_, (c, u)) ->
         if UVars.Instance.is_empty u then t
         else
           let u' = f u in
             if u' == u then t
             else (changed := true; mkConstU (c, u'))
-      | Ind (i, u) ->
+      | Ind (_, (i, u)) ->
         if UVars.Instance.is_empty u then t
         else
           let u' = f u in
             if u' == u then t
             else (changed := true; mkIndU (i, u'))
-      | Construct (c, u) ->
+      | Construct (_, (c, u)) ->
         if UVars.Instance.is_empty u then t
         else
           let u' = f u in
             if u' == u then t
             else (changed := true; mkConstructU (c, u'))
-      | Sort s ->
+      | Sort (_, s) ->
         let s' = UVars.subst_sort_level_sort subst s in
         if s' == s then t
         else
           (changed := true; mkSort s')
 
-      | Case (ci, u, pms, p, iv, c, br) ->
+      | Case (_, ci, u, pms, p, iv, c, br) ->
         if UVars.Instance.is_empty u then Constr.map aux t
         else
           let u' = f u in
           if u' == u then Constr.map aux t
           else (changed:=true; Constr.map aux (mkCase (ci,u',pms,p,iv,c,br)))
 
-      | Array (u,elems,def,ty) ->
+      | Array (_, u,elems,def,ty) ->
         let u' = f u in
         let elems' = CArray.Smart.map aux elems in
         let def' = aux def in
@@ -442,35 +442,35 @@ let subst_instance_constr subst c =
       let t = if CArray.is_empty (fst (UVars.Instance.to_array subst)) then t
         else map_constr_relevance (UVars.subst_instance_relevance subst) t
       in
-      match kind t with
-      | Const (c, u) ->
+      match Constr.repr_node t with
+      | Const (_, (c, u)) ->
        if UVars.Instance.is_empty u then t
        else
           let u' = f u in
            if u' == u then t
            else (mkConstU (c, u'))
-      | Ind (i, u) ->
+      | Ind (_, (i, u)) ->
        if UVars.Instance.is_empty u then t
        else
          let u' = f u in
            if u' == u then t
            else (mkIndU (i, u'))
-      | Construct (c, u) ->
+      | Construct (_, (c, u)) ->
        if UVars.Instance.is_empty u then t
        else
           let u' = f u in
            if u' == u then t
            else (mkConstructU (c, u'))
-      | Sort s ->
+      | Sort (_, s) ->
         let s' = UVars.subst_instance_sort subst s in
         if s' == s then t else mkSort s'
 
-      | Case (ci, u, pms, p, iv, c, br) ->
+      | Case (_, ci, u, pms, p, iv, c, br) ->
         let u' = f u in
         if u' == u then Constr.map aux t
         else Constr.map aux (mkCase (ci,u',pms,p,iv,c,br))
 
-      | Array (u,elems,def,ty) ->
+      | Array (_, u,elems,def,ty) ->
         let u' = f u in
         let elems' = CArray.Smart.map aux elems in
         let def' = aux def in
