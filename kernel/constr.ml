@@ -673,6 +673,17 @@ let rec kind_nocast_gen kind c =
 
 let kind_nocast c = kind_nocast_gen kind c
 
+(* The same on nodes.  The node of a flattened application is built here and
+   is not the node of a term: its last field is meaningless. *)
+let rec node_nocast_gen node c =
+  match node c with
+  | Wrap.Cast (c, _, _, _) -> node_nocast_gen node c
+  | Wrap.App (h, outer, _) as k ->
+    (match node_nocast_gen node h with
+     | Wrap.App (h, inner, _) -> Wrap.App (h, Array.append inner outer, 0)
+     | _ -> k)
+  | k -> k
+
 (**********************************************************************)
 (*          Non primitive term destructors                            *)
 (**********************************************************************)
@@ -1505,6 +1516,55 @@ let compare_head_gen_leq_with kind1 kind2 leq_universes leq_sorts eq_evars eq le
     | Proj _ | Evar _ | Const _ | Ind _ | Construct _ | Case _ | Fix _
     | CoFix _ | Int _ | Float _ | String _ | Array _), _ -> false
 
+(* The same on nodes: [node1] and [node2] expose the nodes of the terms, and
+   no view is allocated. *)
+let compare_head_nodes_leq_with node1 node2 leq_universes leq_sorts eq_evars eq leq nargs t1 t2 =
+  match node1 t1, node2 t2 with
+  | Wrap.Rel (n1, _), Wrap.Rel (n2, _) -> Int.equal n1 n2
+  | Wrap.Meta (m1, _), Wrap.Meta (m2, _) -> Int.equal m1 m2
+  | Wrap.Var (id1, _), Wrap.Var (id2, _) -> Id.equal id1 id2
+  | Wrap.Int (i1, _), Wrap.Int (i2, _) -> Uint63.equal i1 i2
+  | Wrap.Float (f1, _), Wrap.Float (f2, _) -> Float64.equal f1 f2
+  | Wrap.String (s1, _), Wrap.String (s2, _) -> Pstring.equal s1 s2
+  | Wrap.Sort (s1, _), Wrap.Sort (s2, _) -> leq_sorts s1 s2
+  | Wrap.Cast (c1, k1, t1, _), Wrap.Cast (c2, k2, t2, _) ->
+    leq nargs c1 c2 && eq_cast k1 k2 && leq 0 t1 t2
+  | Wrap.Prod (_,t1,c1, _), Wrap.Prod (_,t2,c2, _) -> eq 0 t1 t2 && leq 0 c1 c2
+  | Wrap.Lambda (_,t1,c1, _), Wrap.Lambda (_,t2,c2, _) -> eq 0 t1 t2 && eq 0 c1 c2
+  | Wrap.LetIn (_,b1,t1,c1, _), Wrap.LetIn (_,b2,t2,c2, _) -> eq 0 b1 b2 && eq 0 t1 t2 && leq nargs c1 c2
+  | Wrap.App (c1, l1, _), Wrap.App (c2, l2, _) ->
+    let len = Array.length l1 in
+    Int.equal len (Array.length l2) &&
+    leq (nargs+len) c1 c2 && Array.equal_norefl (eq 0) l1 l2
+  | Wrap.Proj (p1,_,c1, _), Wrap.Proj (p2,_,c2, _) ->
+    Projection.CanOrd.equal p1 p2 && eq 0 c1 c2
+  | Wrap.Evar ((e1,l1), _), Wrap.Evar ((e2,l2), _) -> eq_evars (e1, l1) (e2, l2)
+  | Wrap.Const ((c1,u1), _), Wrap.Const ((c2,u2), _) ->
+    (* The args length currently isn't used but may as well pass it. *)
+    Constant.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.ConstRef c1, nargs)) u1 u2
+  | Wrap.Ind ((c1,u1), _), Wrap.Ind ((c2,u2), _) -> Ind.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.IndRef c1, nargs)) u1 u2
+  | Wrap.Construct ((c1,u1), _), Wrap.Construct ((c2,u2), _) ->
+    Construct.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.ConstructRef c1, nargs)) u1 u2
+  | Wrap.Case (ci1,u1,pms1,(p1,_r1),iv1,c1,bl1, _), Wrap.Case (ci2,u2,pms2,(p2,_r2),iv2,c2,bl2, _) ->
+    (* Ignore _r1/_r2: implied by comparing p1/p2 *)
+    (** FIXME: what are we doing with u1 = u2 ? *)
+    Ind.CanOrd.equal ci1.ci_ind ci2.ci_ind && leq_universes (Some (GlobRef.IndRef ci1.ci_ind, 0)) u1 u2 &&
+    Array.equal (eq 0) pms1 pms2 && eq_under_context (eq 0) p1 p2 &&
+    eq_invert (eq 0) iv1 iv2 &&
+    eq 0 c1 c2 && Array.equal (eq_under_context (eq 0)) bl1 bl2
+  | Wrap.Fix (((ln1, i1),(_,tl1,bl1)), _), Wrap.Fix (((ln2, i2),(_,tl2,bl2)), _) ->
+    Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
+    && Array.equal_norefl (eq 0) tl1 tl2 && Array.equal_norefl (eq 0) bl1 bl2
+  | Wrap.CoFix ((ln1,(_,tl1,bl1)), _), Wrap.CoFix ((ln2,(_,tl2,bl2)), _) ->
+    Int.equal ln1 ln2 && Array.equal_norefl (eq 0) tl1 tl2 && Array.equal_norefl (eq 0) bl1 bl2
+  | Wrap.Array (u1,t1,def1,ty1, _), Wrap.Array (u2,t2,def2,ty2, _) ->
+    leq_universes None u1 u2 &&
+    Array.equal_norefl (eq 0) t1 t2 &&
+    eq 0 def1 def2 && eq 0 ty1 ty2
+  | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _ | Wrap.Sort _ | Wrap.Cast _ | Wrap.Prod _ | Wrap.Lambda _ | Wrap.LetIn _ | Wrap.App _
+    | Wrap.Proj _ | Wrap.Evar _ | Wrap.Const _ | Wrap.Ind _ | Wrap.Construct _ | Wrap.Case _ | Wrap.Fix _
+    | Wrap.CoFix _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _ | Wrap.Array _), _ -> false
+
 (* [compare_head_gen u s f c1 c2] compare [c1] and [c2] using [f] to
    compare the immediate subterms of [c1] of [c2] if needed, [u] to
    compare universe instances and [s] to compare sorts; Cast's,
@@ -1515,7 +1575,7 @@ let compare_head_gen_leq_with kind1 kind2 leq_universes leq_sorts eq_evars eq le
    to expose subterms of [c1] and [c2], as arguments. *)
 
 let compare_head_gen eq_universes eq_sorts eq_evars eq t1 t2 =
-  compare_head_gen_leq_with kind kind eq_universes eq_sorts eq_evars eq eq t1 t2
+  compare_head_nodes_leq_with unT unT eq_universes eq_sorts eq_evars eq eq t1 t2
 
 (*******************************)
 (*  alpha conversion functions *)
@@ -1555,7 +1615,7 @@ let leq_constr_univs univs m n =
       m == n || compare_head_gen eq_universes eq_sorts (eq_existential (eq_constr' 0)) eq_constr' nargs m n
     in
     let rec compare_leq nargs m n =
-      compare_head_gen_leq_with kind kind eq_universes leq_sorts (eq_existential (eq_constr' 0)) eq_constr' leq_constr' nargs m n
+      compare_head_nodes_leq_with unT unT eq_universes leq_sorts (eq_existential (eq_constr' 0)) eq_constr' leq_constr' nargs m n
     and leq_constr' nargs m n = m == n || compare_leq nargs m n in
     compare_leq 0 m n
 
