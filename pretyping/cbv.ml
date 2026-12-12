@@ -442,8 +442,8 @@ and reify_value = function (* reduction under binders *)
       reify_stack (mkConstU cst) stk
 
 and apply_env env t =
-  match kind t with
-  | Rel i ->
+  match Constr.repr_node t with
+  | Constr.Node.Rel (i, _) ->
     begin match expand_rel i env with
       | Inl (k, v) ->
         reify_value (shift_value k v)
@@ -510,9 +510,9 @@ exception PatternFailure
 
 let rec norm_head info env t stack =
   (* no reduction under binders *)
-  match kind t with
+  match Constr.repr_node t with
   (* stack grows (remove casts) *)
-  | App (head,args) -> (* Applied terms are normalized immediately;
+  | Constr.Node.App (head,args, _) -> (* Applied terms are normalized immediately;
                         they could be computed when getting out of the stack *)
     let fold c accu = cbv_stack_term info TOP env c :: accu in
     let rem, stack = match stack with
@@ -521,10 +521,10 @@ let rec norm_head info env t stack =
     in
     let stack = APP (Array.fold_right fold args rem, stack) in
     norm_head info env head stack
-  | Case (ci,u,pms,p,iv,c,v) -> norm_head info env c (CASE(u,pms,p,v,iv,ci,env,stack))
-  | Cast (ct,_,_) -> norm_head info env ct stack
+  | Constr.Node.Case (ci,u,pms,p,iv,c,v, _) -> norm_head info env c (CASE(u,pms,p,v,iv,ci,env,stack))
+  | Constr.Node.Cast (ct,_,_, _) -> norm_head info env ct stack
 
-  | Proj (p, r, c) ->
+  | Constr.Node.Proj (p, r, c, _) ->
     let p' =
       if red_set info.reds (fPROJ (Projection.repr p))
       then Projection.unfold p
@@ -535,21 +535,21 @@ let rec norm_head info env t stack =
   (* constants, axioms
    * the first pattern is CRUCIAL, n=0 happens very often:
    * when reducing closed terms, n is always 0 *)
-  | Rel i ->
+  | Constr.Node.Rel (i, _) ->
       (match expand_rel i env with
         | Inl (0,v)      -> strip_appl v stack
         | Inl (n,v)      -> strip_appl (shift_value n v) stack
         | Inr (n,None)   -> (VAL(0, mkRel n), stack)
         | Inr (n,Some p) -> norm_head_ref (n-p) info env stack (RelKey p) t)
 
-  | Var id -> norm_head_ref 0 info env stack (VarKey id) t
+  | Constr.Node.Var (id, _) -> norm_head_ref 0 info env stack (VarKey id) t
 
-  | Const sp ->
+  | Constr.Node.Const (sp, _) ->
     Reductionops.reduction_effect_hook info.env info.sigma
       (fst sp) (lazy (EConstr.of_constr @@ reify_stack t (strip_app stack)));
     norm_head_ref 0 info env stack (ConstKey sp) t
 
-  | LetIn (na, b, u, c) ->
+  | Constr.Node.LetIn (na, b, u, c, _) ->
       (* zeta means letin are contracted; delta without zeta means we *)
       (* allow bindings but leave let's in place *)
       if red_set info.reds fZETA then
@@ -562,7 +562,7 @@ let rec norm_head info env t stack =
         (* Note: we may also consider a commutative cut! *)
         LETIN(na,cbv_stack_term info TOP env b,u,c,env), stack
 
-  | Evar ((e, _) as ev) ->
+  | Constr.Node.Evar (((e, _) as ev), _) ->
       (match Evd.existential_opt_value0 info.sigma ev with
           Some c -> norm_head info env c stack
         | None ->
@@ -572,14 +572,14 @@ let rec norm_head info env t stack =
           (VAL(0, EConstr.Unsafe.to_constr @@ EConstr.mkEvar ev'), stack))
 
   (* non-neutral cases *)
-  | Lambda _ ->
+  | Constr.Node.Lambda _ ->
       let ctxt,b = Term.decompose_lambda t in
       (LAMBDA(List.length ctxt, List.rev ctxt,b,env), stack)
-  | Fix fix -> (FIX(fix,env,[]), stack)
-  | CoFix cofix -> (COFIX(cofix,env,[]), stack)
-  | Construct c -> (CONSTRUCT(c, []), stack)
+  | Constr.Node.Fix (fix, _) -> (FIX(fix,env,[]), stack)
+  | Constr.Node.CoFix (cofix, _) -> (COFIX(cofix,env,[]), stack)
+  | Constr.Node.Construct (c, _) -> (CONSTRUCT(c, []), stack)
 
-  | Array(u,t,def,ty) ->
+  | Constr.Node.Array (u,t,def,ty, _) ->
     let ty = cbv_stack_term info TOP env ty in
     let len = Array.length t in
     let t =
@@ -589,8 +589,8 @@ let rec norm_head info env t stack =
     (ARRAY (u,t,ty), stack)
 
   (* neutral cases *)
-  | (Sort _ | Meta _ | Ind _ | Int _ | Float _ | String _) -> (VAL(0, t), stack)
-  | Prod (na,t,u) -> (PROD(na,t,u,env), stack)
+  | (Constr.Node.Sort _ | Constr.Node.Meta _ | Constr.Node.Ind _ | Constr.Node.Int _ | Constr.Node.Float _ | Constr.Node.String _) -> (VAL(0, t), stack)
+  | Constr.Node.Prod (na,t,u, _) -> (PROD(na,t,u,env), stack)
 
 and norm_head_ref k info env stack normt t =
   if red_set_ref info.reds normt then
