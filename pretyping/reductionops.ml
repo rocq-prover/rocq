@@ -431,12 +431,12 @@ struct
   zip s
 
   (* [is_unzipped c h s]: is [(h, s)] the term [c] itself, merely unzipped? *)
-  let is_unzipped c h s = match s, Constr.kind c with
+  let is_unzipped c h s = match s, Constr.repr_node c with
     | [], _ -> h == c
-    | [App (0, a, j)], Constr.App (h0, a0) ->
+    | [App (0, a, j)], App (_, h0, a0) ->
       h0 == h && a0 == EConstr.Unsafe.to_constr_array a
       && Int.equal j (Array.length a - 1)
-    | [Proj (p, _)], Constr.Proj (p0, _, c0) -> c0 == h && p0 == p
+    | [Proj (p, _)], Proj (_, p0, _, c0) -> c0 == h && p0 == p
     | _ -> false
 
   (* Check if there is enough arguments on [stk] w.r.t. arity of [op] *)
@@ -496,8 +496,8 @@ let safe_meta_value metas ev = match metas with
 
 let apply_subst env sigma t stack =
   let rec aux env t stack =
-    match (Stack.decomp stack, EConstr.kind sigma t) with
-    | Some (h,stacktl), Lambda (_,_,c) ->
+    match (Stack.decomp stack, EConstr.repr_node sigma t) with
+    | Some (h,stacktl), Lambda (_, _,_,c) ->
        aux (h::env) c stacktl
     | _ -> (substl env t, stack)
   in
@@ -508,7 +508,7 @@ let beta_applist sigma (c,l) =
 
 (* Iota reduction tools *)
 
-let reducible_mind_case sigma c = match EConstr.kind sigma c with
+let reducible_mind_case sigma c = match EConstr.repr_node sigma c with
   | Construct _ | CoFix _ -> true
   | _  -> false
 
@@ -850,28 +850,28 @@ let rec whd_state_gen flags ?metas env sigma =
     in
     (* [x] with its head evar expanded: the term whose view is [c0] *)
     let x = EConstr.whd_evar sigma x in
-    let c0 = EConstr.kind sigma x in
+    let c0 = EConstr.repr_node sigma x in
     let fold () =
       let () = debug_RAKAM (fun () ->
           let open Pp in str "<><><><><>") in
       ((x, stack))
     in
     match c0 with
-    | Rel n when RedFlags.red_set flags RedFlags.fDELTA ->
+    | Rel (_, n) when RedFlags.red_set flags RedFlags.fDELTA ->
       (match lookup_rel n env with
       | LocalDef (_,body,_) -> whrec (lift n body, stack)
       | _ -> fold ())
-    | Var id when RedFlags.red_set flags (RedFlags.fVAR id) ->
+    | Var (_, id) when RedFlags.red_set flags (RedFlags.fVAR id) ->
       (match lookup_named id env with
       | LocalDef (_,body,_) ->
         whrec (body, stack)
       | _ -> fold ())
-    | Evar ev -> fold ()
-    | Meta ev ->
+    | Evar (_, ev) -> fold ()
+    | Meta (_, ev) ->
       (match safe_meta_value metas ev with
       | Some body -> whrec (body, stack)
       | None -> fold ())
-    | Const (c,u as const) ->
+    | Const (_, (c,u as const)) ->
       reduction_effect_hook env sigma c
          (lazy (Stack.zip sigma (x,fst (Stack.strip_app stack))));
       if RedFlags.red_set flags (RedFlags.fCONST c) then
@@ -905,32 +905,32 @@ let rec whd_state_gen flags ?metas env sigma =
           end
        | exception NotEvaluableConst _ -> fold ()
       else fold ()
-    | Proj (p, r, c) when RedFlags.red_projection flags p ->
+    | Proj (_, p, r, c) when RedFlags.red_projection flags p ->
       let stack' = (c, Stack.Proj (p,r) :: stack) in
       whrec stack'
 
-    | LetIn (_,b,_,c) when RedFlags.red_set flags RedFlags.fZETA ->
+    | LetIn (_, _,b,_,c) when RedFlags.red_set flags RedFlags.fZETA ->
       whrec (apply_subst [b] sigma c stack)
-    | Cast (c,_,_) -> whrec (c, stack)
-    | App (f,cl)  ->
+    | Cast (_, c,_,_) -> whrec (c, stack)
+    | App (_, f,cl)  ->
       whrec
         (f, Stack.append_app cl stack)
-    | Lambda (na,t,c) ->
+    | Lambda (_, na,t,c) ->
       (match Stack.decomp stack with
       | Some _ when RedFlags.red_set flags RedFlags.fBETA ->
         whrec (apply_subst [] sigma x stack)
       | _ -> fold ())
 
-    | Case (ci,u,pms,p,iv,d,lf) ->
+    | Case (_, ci,u,pms,p,iv,d,lf) ->
       whrec (d, Stack.Case (ci,u,pms,p,iv,lf) :: stack)
 
-    | Fix ((ri,n),_ as f) ->
+    | Fix (_, ((ri,n),_ as f)) ->
       (match Stack.strip_n_app ri.(n) stack with
       |None -> fold ()
       |Some (bef,arg,s') ->
         whrec (arg, Stack.Fix(f,bef)::s'))
 
-    | Construct (cstr ,u) ->
+    | Construct (_, (cstr ,u)) ->
       let use_match = RedFlags.red_set flags RedFlags.fMATCH in
       let use_fix = RedFlags.red_set flags RedFlags.fFIX in
       if use_match || use_fix then
@@ -948,7 +948,7 @@ let rec whd_state_gen flags ?metas env sigma =
         |_, _ -> fold ()
       else fold ()
 
-    | CoFix cofix ->
+    | CoFix (_, cofix) ->
       if RedFlags.red_set flags RedFlags.fCOFIX then
         match Stack.strip_app stack with
         |args, ((Stack.Case _ |Stack.Proj _)::s') ->
@@ -991,37 +991,37 @@ let local_whd_state_gen flags ?metas env sigma =
   let rec whrec (x, stack) =
     (* [x] with its head evar expanded: the term whose view is [c0] *)
     let x = EConstr.whd_evar sigma x in
-    let c0 = EConstr.kind sigma x in
+    let c0 = EConstr.repr_node sigma x in
     let s = (x, stack) in
     match c0 with
-    | LetIn (_,b,_,c) when RedFlags.red_set flags RedFlags.fZETA ->
+    | LetIn (_, _,b,_,c) when RedFlags.red_set flags RedFlags.fZETA ->
       whrec (apply_subst [b] sigma c stack)
-    | Cast (c,_,_) -> whrec (c, stack)
-    | App (f,cl)  -> whrec (f, Stack.append_app cl stack)
-    | Lambda (_,_,c) ->
+    | Cast (_, c,_,_) -> whrec (c, stack)
+    | App (_, f,cl)  -> whrec (f, Stack.append_app cl stack)
+    | Lambda (_, _,_,c) ->
       (match Stack.decomp stack with
       | Some (a,m) when RedFlags.red_set flags RedFlags.fBETA ->
         whrec (apply_subst [a] sigma c m)
       | _ -> s)
 
-    | Proj (p,r,c) when RedFlags.red_projection flags p ->
+    | Proj (_, p,r,c) when RedFlags.red_projection flags p ->
       (whrec (c, Stack.Proj (p,r) :: stack))
 
-    | Case (ci,u,pms,p,iv,d,lf) ->
+    | Case (_, ci,u,pms,p,iv,d,lf) ->
       whrec (d, Stack.Case (ci,u,pms,p,iv,lf) :: stack)
 
-    | Fix ((ri,n),_ as f) ->
+    | Fix (_, ((ri,n),_ as f)) ->
       (match Stack.strip_n_app ri.(n) stack with
       |None -> s
       |Some (bef,arg,s') -> whrec (arg, Stack.Fix(f,bef)::s'))
 
-    | Evar ev -> s
-    | Meta ev ->
+    | Evar (_, ev) -> s
+    | Meta (_, ev) ->
       (match safe_meta_value metas ev with
         Some c -> whrec (c,stack)
       | None -> s)
 
-    | Construct (cstr, u) ->
+    | Construct (_, (cstr, u)) ->
       let use_match = RedFlags.red_set flags RedFlags.fMATCH in
       let use_fix = RedFlags.red_set flags RedFlags.fFIX in
       if use_match || use_fix then
@@ -1038,7 +1038,7 @@ let local_whd_state_gen flags ?metas env sigma =
         |_, _ -> s
       else s
 
-    | CoFix cofix ->
+    | CoFix (_, cofix) ->
       if RedFlags.red_set flags RedFlags.fCOFIX then
         match Stack.strip_app stack with
         |args, ((Stack.Case _ | Stack.Proj _)::s') ->
@@ -1057,11 +1057,11 @@ let stack_red_of_state_red f ?metas =
   f
 
 let red_of_state_red ?metas ~delta f env sigma x =
-  let rec is_whnf c = match Constr.kind c with
+  let rec is_whnf c = match Constr.repr_node c with
     | Const _ | Var _ -> not delta
     | Construct _ | Ind _ | Int _ | Float _ | String _
     | Sort _ | Prod _ -> true
-    | App (h,_) -> is_whnf h
+    | App (_, h,_) -> is_whnf h
     | _ -> false
   in
   (* preserve physical equality if possible
