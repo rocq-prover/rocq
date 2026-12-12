@@ -508,8 +508,8 @@ let find d e =
 let rec thin_val = function
   | [] -> []
   | (id, c) :: tl ->
-    match Constr.kind c with
-    | Constr.Var v ->
+    match Constr.repr_node c with
+    | Constr.Node.Var (v, _) ->
       if Id.equal id v then thin_val tl
       else (id, make_substituend c) :: (thin_val tl)
     | _ -> (id, make_substituend c) :: (thin_val tl)
@@ -525,13 +525,13 @@ let replace_vars sigma var_alist x =
   match var_alist with
   | [] -> x
   | _ ->
-    let rec substrec n c = match Constr.kind c with
-    | Constr.Var id ->
+    let rec substrec n c = match Constr.repr_node c with
+    | Constr.Node.Var (id, _) ->
       begin match find_var id var_alist with
       | var -> (lift_substituend n var)
       | exception Not_found -> c
       end
-    | Constr.Evar (evk, args) ->
+    | Constr.Node.Evar ((evk, args), _) ->
       let EvarInfo evi = find sigma evk in
       let args' = substrec_instance n (evar_filtered_context evi) args in
       if args' == args then c
@@ -1678,18 +1678,18 @@ let expand0 sigma h c =
   let lift h = liftn_handle 1 h in
   let rec aux h c =
     if Constr.definitely_closedn 0 c && no_evar h c then c else
-    match Constr.kind c with
-  | Rel n ->
+    match Constr.repr_node c with
+  | Constr.Node.Rel (n, _) ->
     let n' = Esubst.reloc_rel n h.h_lift in
     if Int.equal n n' then c else mkRel n'
-  | Var id ->
+  | Constr.Node.Var (id, _) ->
     begin match find_clos h.h_clos id with
     | None -> c
     | Some (k, clos, v) ->
       let h = { h_clos = clos; h_lift = Esubst.el_shft k h.h_lift } in
       aux h v
     end
-  | Evar (evk, args) ->
+  | Constr.Node.Evar ((evk, args), _) ->
     (* for efficiency do not expand evars, just their instance *)
     let EvarInfo evi = find sigma evk in
     let push decl c args =
@@ -1778,18 +1778,22 @@ module MiniEConstr = struct
       | Evar (evk', args') -> Evar.equal evk evk' && args == args'
       | _ -> false
     in
-    match Constr.kind c with
-    | Evar ev ->
+    match Constr.repr_node c with
+    | Constr.Node.Evar ((evk, _ as ev), _) ->
+      (* an undefined evar is its own head normal form *)
+      if Option.is_empty (EvMap.find_opt evk sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
       if same ev knd then c
       else whd_kind sigma h knd
-    | App (f, args) when isEvar f ->
+    | Constr.Node.App (f, args, _) when isEvar f ->
       (* Enforce smart constructor invariant on applications *)
+      if Option.is_empty (EvMap.find_opt (fst (destEvar f)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle f in
       if same (destEvar f) knd then c
       else mkApp (whd_kind sigma h knd, args)
-    | Cast (c0, k, t) when isEvar c0 ->
+    | Constr.Node.Cast (c0, k, t, _) when isEvar c0 ->
       (* Enforce smart constructor invariant on casts. *)
+      if Option.is_empty (EvMap.find_opt (fst (destEvar c0)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c0 in
       if same (destEvar c0) knd then c
       else mkCast (whd_kind sigma h knd, k, t)
@@ -1883,13 +1887,13 @@ module MiniEConstr = struct
       if not (Constr.may_have_evar c)
          && (Id.Map.is_empty clos.evc_map || not (Constr.may_have_var c))
       then map_no_evars () c
-      else match Constr.kind c with
-    | Var id ->
+      else match Constr.repr_node c with
+    | Constr.Node.Var (id, _) ->
       begin match find clos id with
       | None -> c
       | Some v -> v
       end
-    | Evar (evk, args) ->
+    | Constr.Node.Evar ((evk, args), _) ->
       begin match EvMap.find_opt evk sigma.defn_evars with
       | None ->
         let () = saw_evar := true in

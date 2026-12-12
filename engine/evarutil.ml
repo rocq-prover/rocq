@@ -134,9 +134,9 @@ let is_ground_env evd env =
 let whd_head_evar_stack sigma c =
   let rec whrec (c, l) =
     let c = EConstr.whd_evar sigma c in
-    match EConstr.kind sigma c with
-      | Cast (c,_,_) -> whrec (c, l)
-      | App (f,args) -> whrec (f, args :: l)
+    match EConstr.repr_node sigma c with
+      | Constr.Node.Cast (c,_,_, _) -> whrec (c, l)
+      | Constr.Node.App (f,args, _) -> whrec (f, args :: l)
       | _ -> (c, l)
   in
   whrec (c, [])
@@ -149,8 +149,8 @@ let whd_head_evar_slow sigma c =
   | [arg] ->
     (* The common case: the head was already normal, return [c] itself
        rather than an equal copy. *)
-    begin match kind sigma c with
-    | App (f0, arg0) when f0 == f && arg0 == arg -> c
+    begin match EConstr.repr_node sigma c with
+    | Constr.Node.App (f0, arg0, _) when f0 == f && arg0 == arg -> c
     | _ -> mkApp (f, arg)
     end
   | _ -> mkApp (f, Array.concat args)
@@ -162,9 +162,9 @@ let whd_head_evar sigma c =
   let c = EConstr.whd_evar sigma c in
   let raw = EConstr.Unsafe.to_constr c in
   if Constr.may_have_evar raw then whd_head_evar_slow sigma c
-  else match Constr.kind raw with
-  | Cast _ -> whd_head_evar_slow sigma c
-  | App (f, _) -> if Constr.isCast f then whd_head_evar_slow sigma c else c
+  else match Constr.repr_node raw with
+  | Constr.Node.Cast _ -> whd_head_evar_slow sigma c
+  | Constr.Node.App (f, _, _) -> if Constr.isCast f then whd_head_evar_slow sigma c else c
   | _ -> c
 
 (**********************)
