@@ -793,57 +793,80 @@ let fold_map_constr_with_full_binders env sigma g f l acc cstr =
 
 exception Occur
 
+let may_have_evar c =
+  Constr.may_have_evar (EConstr.Unsafe.to_constr c)
+
+let may_have_meta c =
+  Constr.may_have_meta (EConstr.Unsafe.to_constr c)
+
 let occur_meta sigma c =
-  let rec occrec h c =
-    let h, knd = EConstr.Expand.kind sigma h c in
-    match knd with
-    | Meta _ -> raise Occur
-    | Evar (evk, args) ->
-      let evi = Evd.find_undefined sigma evk in
-      let args = EConstr.Expand.expand_instance ~skip:true evi h args in
-      SList.Skip.iter (fun c -> occrec h c) args
-    | _ -> EConstr.Expand.iter sigma occrec h knd
-  in
-  let h, c = EConstr.Expand.make c in
-  try occrec h c; false with Occur -> true
+  if not (may_have_evar c || may_have_meta c) then false
+  else
+    let rec occrec h c =
+      if EConstr.Expand.no_evar_no_meta h c then () else
+      let h, knd = EConstr.Expand.kind sigma h c in
+      match knd with
+      | Meta _ -> raise Occur
+      | Evar (evk, args) ->
+        let evi = Evd.find_undefined sigma evk in
+        let args = EConstr.Expand.expand_instance ~skip:true evi h args in
+        SList.Skip.iter (fun c -> occrec h c) args
+      | _ -> EConstr.Expand.iter sigma occrec h knd
+    in
+    let h, c = EConstr.Expand.make c in
+    try occrec h c; false with Occur -> true
 
 let occur_existential sigma c =
-  let rec occrec h c =
-    let h, knd = EConstr.Expand.kind sigma h c in
-    match knd with
-    | Evar _ -> raise Occur
-    | _ -> EConstr.Expand.iter sigma occrec h knd
-  in
-  let h, c = EConstr.Expand.make c in
-  try occrec h c; false with Occur -> true
+  if not (may_have_evar c) then false
+  else
+    let rec occrec h c =
+      if EConstr.Expand.no_evar h c then () else
+      let h, knd = EConstr.Expand.kind sigma h c in
+      match knd with
+      | Evar _ -> raise Occur
+      | _ -> EConstr.Expand.iter sigma occrec h knd
+    in
+    let h, c = EConstr.Expand.make c in
+    try occrec h c; false with Occur -> true
 
 let occur_meta_or_existential sigma c =
-  let rec occrec h c =
-    let h, knd = EConstr.Expand.kind sigma h c in
-    match knd with
-    | Evar _ -> raise Occur
-    | Meta _ -> raise Occur
-    | _ -> EConstr.Expand.iter sigma occrec h knd
-  in
-  let h, c = EConstr.Expand.make c in
-  try occrec h c; false with Occur -> true
+  if not (may_have_evar c || may_have_meta c) then false
+  else
+    let rec occrec h c =
+      if EConstr.Expand.no_evar_no_meta h c then () else
+      let h, knd = EConstr.Expand.kind sigma h c in
+      match knd with
+      | Evar _ -> raise Occur
+      | Meta _ -> raise Occur
+      | _ -> EConstr.Expand.iter sigma occrec h knd
+    in
+    let h, c = EConstr.Expand.make c in
+    try occrec h c; false with Occur -> true
 
 let occur_metavariable sigma m c =
-  let rec occrec c = match EConstr.kind sigma c with
-  | Meta m' -> if Int.equal m m' then raise Occur
-  | Evar (_, args) -> SList.Skip.iter occrec args
-  | _ -> EConstr.iter sigma occrec c
-  in
-  try occrec c; false with Occur -> true
+  if not (may_have_evar c || may_have_meta c) then false
+  else
+    let rec occrec c =
+      if not (may_have_evar c || may_have_meta c) then () else
+      match EConstr.kind sigma c with
+      | Meta m' -> if Int.equal m m' then raise Occur
+      | Evar (_, args) -> SList.Skip.iter occrec args
+      | _ -> EConstr.iter sigma occrec c
+    in
+    try occrec c; false with Occur -> true
 
 let occur_evar sigma n c =
-  let rec occur_rec c = match EConstr.kind sigma c with
-    | Evar (sp, args) ->
-      if Evar.equal sp n then raise Occur
-      else SList.Skip.iter occur_rec args
-    | _ -> EConstr.iter sigma occur_rec c
-  in
-  try occur_rec c; false with Occur -> true
+  if not (may_have_evar c) then false
+  else
+    let rec occur_rec c =
+      if not (may_have_evar c) then () else
+      match EConstr.kind sigma c with
+      | Evar (sp, args) ->
+        if Evar.equal sp n then raise Occur
+        else SList.Skip.iter occur_rec args
+      | _ -> EConstr.iter sigma occur_rec c
+    in
+    try occur_rec c; false with Occur -> true
 
 let occur_in_global env id constr =
   let vars = vars_of_global env constr in
@@ -884,10 +907,16 @@ let occur_var_in_decl env sigma hyp decl =
 let occur_vars_in_decl env sigma hyps decl =
   NamedDecl.exists (occur_vars env sigma hyps) decl
 
+let no_var_no_evar c =
+  let c = EConstr.Unsafe.to_constr c in
+  not (Constr.may_have_var c || Constr.may_have_evar c)
+
 let local_occur_var sigma id c =
-  let rec occur c = match EConstr.kind sigma c with
-  | Var id' -> if Id.equal id id' then raise Occur
-  | _ -> EConstr.iter sigma occur c
+  let rec occur c =
+    if no_var_no_evar c then () else
+    match EConstr.kind sigma c with
+    | Var id' -> if Id.equal id id' then raise Occur
+    | _ -> EConstr.iter sigma occur c
   in
   try occur c; false with Occur -> true
 
@@ -897,32 +926,73 @@ let local_occur_var_in_decl sigma hyp decl =
   (* returns the list of free debruijn indices in a term *)
 
 let free_rels sigma m =
-  let rec frec depth acc c = match EConstr.kind sigma c with
-    | Rel n       -> if n >= depth then Int.Set.add (n-depth+1) acc else acc
-    | Evar (_, args) -> SList.Skip.fold (fun acc c -> frec depth acc c) acc args
-    | _ -> EConstr.fold_with_binders sigma succ frec depth acc c
-  in
-  frec 1 Int.Set.empty m
+  let raw = EConstr.Unsafe.to_constr m in
+  (* [EConstr.kind] can unfold defined evars, so closedness alone is not
+     sufficient: a syntactic Evar may unfold to a term with free Rels. *)
+  if not (Constr.may_have_evar raw)
+     && (match Constr.closedn_status 0 raw with Constr.Closed -> true | _ -> false)
+  then Int.Set.empty
+  else
+    let rec frec depth acc c =
+      let raw = EConstr.Unsafe.to_constr c in
+      if not (Constr.may_have_evar raw) && Constr.definitely_closedn (depth - 1) raw
+      then acc
+      else match EConstr.kind sigma c with
+      | Rel n       -> if n >= depth then Int.Set.add (n-depth+1) acc else acc
+      | Evar (_, args) -> SList.Skip.fold (fun acc c -> frec depth acc c) acc args
+      | _ -> EConstr.fold_with_binders sigma succ frec depth acc c
+    in
+    frec 1 Int.Set.empty m
 
 (* collects all metavar occurrences, in left-to-right order, preserving
  * repetitions and all. *)
 
 let collect_metas sigma c =
-  let rec collrec acc c =
-    match EConstr.kind sigma c with
-      | Meta mv -> List.add_set Int.equal mv acc
-      | Evar (_, args) -> SList.Skip.fold collrec acc args
-      | _       -> EConstr.fold sigma collrec acc c
-  in
-  List.rev (collrec [] c)
+  let raw = EConstr.Unsafe.to_constr c in
+  (* A defined Evar can unfold to a Meta, hence both raw summaries are
+     required for this negative fast path. *)
+  if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then []
+  else
+    let rec collrec acc c =
+      if not (may_have_evar c || may_have_meta c) then acc else
+      match EConstr.kind sigma c with
+        | Meta mv -> List.add_set Int.equal mv acc
+        | Evar (_, args) -> SList.Skip.fold collrec acc args
+        | _       -> EConstr.fold sigma collrec acc c
+    in
+    List.rev (collrec [] c)
 
 (* collects all vars; warning: this is only visible vars, not dependencies in
    all section variables; for the latter, use global_vars_set *)
 let collect_vars sigma c =
-  let rec aux vars c = match EConstr.kind sigma c with
-  | Var id -> Id.Set.add id vars
-  | _ -> EConstr.fold sigma aux vars c in
+  let rec aux vars c =
+    if no_var_no_evar c then vars else
+    match EConstr.kind sigma c with
+    | Var id -> Id.Set.add id vars
+    | _ -> EConstr.fold sigma aux vars c in
   aux Id.Set.empty c
+
+(* [cannot_occur k m t]: no subterm of [t] can be syntactically equal to
+   [m] lifted by [k] plus the number of binders of [t] above that subterm.
+   This holds when neither term has evars and [m] has a variable or a meta
+   while [t] has none, or when [m] has a free index greater than all those
+   of [t].  Constant time. *)
+let cannot_occur k m t =
+  let m = EConstr.Unsafe.to_constr m in
+  let t = EConstr.Unsafe.to_constr t in
+  not (Constr.may_have_evar t || Constr.may_have_evar m)
+  && ((Constr.may_have_var m && not (Constr.may_have_var t))
+      || (Constr.may_have_meta m && not (Constr.may_have_meta t))
+      || (let rm = Constr.max_rel m in
+          rm > 0 && (let rt = Constr.max_rel t in rt >= 0 && rt < rm + k)))
+
+(* Same, for the equality which identifies a primitive projection with the
+   application of its constant: the parameters of the latter are dropped, so
+   neither term may contain a projection node. *)
+let cannot_occur_upto_proj k m t =
+  let m' = EConstr.Unsafe.to_constr m in
+  let t' = EConstr.Unsafe.to_constr t in
+  not (Constr.may_have_proj m' || Constr.may_have_proj t') && cannot_occur k m t
 
 (* Tests whether [m] is a subterm of [t]:
    [m] is appropriately lifted through abstractions of [t] *)
@@ -931,7 +1001,8 @@ let dependent_main noevar sigma m t =
   let open EConstr in
   let eqc x y = eq_constr_nounivs sigma x y in
   let rec deprec m t =
-    if eqc m t then
+    if cannot_occur 0 m t then ()
+    else if eqc m t then
       raise Occur
     else
       match EConstr.kind sigma m, EConstr.kind sigma t with
@@ -956,7 +1027,8 @@ let count_occurrences sigma m t =
   let open EConstr in
   let n = ref 0 in
   let rec countrec m t =
-    if EConstr.eq_constr sigma m t then
+    if cannot_occur 0 m t then ()
+    else if EConstr.eq_constr sigma m t then
       incr n
     else
       match EConstr.kind sigma m, EConstr.kind sigma t with
@@ -1037,7 +1109,15 @@ let replace_term sigma c byc t =
   let cache = ref Int.Map.empty in
   let ar = Array.length (snd (EConstr.decompose_app sigma c)) in
   let eq sigma k t = eq_upto_lift cache c sigma k t in
-  replace_term_gen sigma eq ar byc t
+  let rec substrec k t =
+    if cannot_occur k c t then t else
+    match prefix_application sigma eq k ar t with
+      | Some args -> EConstr.mkApp (EConstr.Vars.lift k byc, args)
+      | None ->
+    (if eq sigma k t then (EConstr.Vars.lift k byc) else
+      EConstr.map_with_binders sigma succ substrec k t)
+  in
+  substrec 0 t
 
 let subst_term sigma c t = replace_term sigma c (EConstr.mkRel 1) t
 
@@ -1413,67 +1493,12 @@ let rec compare m n =
 
 let equal m n = Int.equal (compare m n) 0
 
-(* Exported hashing fonction on constr, used mainly in plugins. *)
+(* Exported hashing function on constr, used mainly in plugins.  The hash
+   stored in terms is coarser than [compare]: it ignores at least what
+   [compare] ignores (names, relevance, universes) and it is invariant under
+   the two ways [compare] sees through casts. *)
 
-open UVars
-open Hashset.Combine
-
-let rec hash t =
-  match kind t with
-    | Var i -> combinesmall 1 (Id.hash i)
-    | Sort s -> combinesmall 2 (Sorts.hash s)
-    | Cast (c, k, t) ->
-      let hc = hash c in
-      let ht = hash t in
-      combinesmall 3 (combine3 hc (hash_cast_kind k) ht)
-    | Prod (_, t, c) -> combinesmall 4 (combine (hash t) (hash c))
-    | Lambda (_, t, c) -> combinesmall 5 (combine (hash t) (hash c))
-    | LetIn (_, b, t, c) ->
-      combinesmall 6 (combine3 (hash b) (hash t) (hash c))
-    | App (c,l) -> begin match kind c with
-        | Cast (c, _, _) -> hash (mkApp (c,l)) (* WTF *)
-        | _ -> combinesmall 7 (combine (hash_term_array l) (hash c))
-      end
-    | Evar (e,l) ->
-      combinesmall 8 (combine (Evar.hash e) (hash_term_list l))
-    | Const (c,u) ->
-      combinesmall 9 (combine (Constant.UserOrd.hash c) (Instance.hash u))
-    | Ind (ind,u) ->
-      combinesmall 10 (combine (Ind.UserOrd.hash ind) (Instance.hash u))
-    | Construct (c,u) ->
-      combinesmall 11 (combine (Construct.UserOrd.hash c) (Instance.hash u))
-    | Case (_ , u, pms, (p,r), iv, c, bl) ->
-      combinesmall 12 (combine5 (hash c) (hash_invert iv) (hash_term_array pms) (Instance.hash u)
-                         (combine3 (hash_under_context p) (Sorts.relevance_hash r) (hash_branches bl)))
-    | Fix (_ln ,(_, tl, bl)) ->
-      combinesmall 13 (combine (hash_term_array bl) (hash_term_array tl))
-    | CoFix(_ln, (_, tl, bl)) ->
-       combinesmall 14 (combine (hash_term_array bl) (hash_term_array tl))
-    | Meta n -> combinesmall 15 n
-    | Rel n -> combinesmall 16 n
-    | Proj (p,r, c) ->
-      combinesmall 17 (combine3 (Projection.UserOrd.hash p) (Sorts.relevance_hash r) (hash c))
-    | Int i -> combinesmall 18 (Uint63.hash i)
-    | Float f -> combinesmall 19 (Float64.hash f)
-    | String s -> combinesmall 20 (Pstring.hash s)
-    | Array(u,t,def,ty) ->
-      combinesmall 21 (combine4 (Instance.hash u) (hash_term_array t) (hash def) (hash ty))
-
-and hash_invert = function
-  | NoInvert -> 0
-  | CaseInvert {indices;} ->
-    combinesmall 1 (hash_term_array indices)
-
-and hash_term_array t =
-  Array.fold_left (fun acc t -> combine acc (hash t)) 0 t
-
-and hash_term_list t =
-  SList.Skip.fold (fun acc t -> combine (hash t) acc) 0 t
-
-and hash_under_context (_, t) = hash t
-
-and hash_branches bl =
-  Array.fold_left (fun acc t -> combine acc (hash_under_context t)) 0 bl
+let hash = Constr.hash
 
 end
 

@@ -88,23 +88,31 @@ let nf_evar_map_undefined evm =
  *)
 
 let has_undefined_evars evd t =
-  let rec f h t =
-    let (h, knd) = EConstr.Expand.kind evd h t in
-    match knd with
-    | Evar _ -> raise NotInstantiatedEvar
-    | _ -> EConstr.Expand.iter evd f h knd
-  in
-  let h, t = EConstr.Expand.make t in
-  try let _ = f h t in false
-  with (Not_found | NotInstantiatedEvar) -> true
+  if not (Constr.may_have_evar (EConstr.Unsafe.to_constr t)) then false
+  else
+    let rec f h t =
+      if EConstr.Expand.no_evar h t then () else
+      let (h, knd) = EConstr.Expand.kind evd h t in
+      match knd with
+      | Evar _ -> raise NotInstantiatedEvar
+      | _ -> EConstr.Expand.iter evd f h knd
+    in
+    let h, t = EConstr.Expand.make t in
+    try let _ = f h t in false
+    with (Not_found | NotInstantiatedEvar) -> true
 
 let has_undefined_evars_or_metas evd t =
-  let rec has_ev t =
-    match EConstr.kind evd t with
-    | Evar _ | Meta _ -> raise NotInstantiatedEvar
-    | _ -> EConstr.iter evd has_ev t in
-  try let _ = has_ev t in false
-  with (Not_found | NotInstantiatedEvar) -> true
+  let t' = EConstr.Unsafe.to_constr t in
+  if not (Constr.may_have_evar t' || Constr.may_have_meta t') then false
+  else
+    let rec has_ev t =
+      let t' = EConstr.Unsafe.to_constr t in
+      if not (Constr.may_have_evar t' || Constr.may_have_meta t') then () else
+      match EConstr.kind evd t with
+      | Evar _ | Meta _ -> raise NotInstantiatedEvar
+      | _ -> EConstr.iter evd has_ev t in
+    try let _ = has_ev t in false
+    with (Not_found | NotInstantiatedEvar) -> true
 
 let is_ground_term evd t =
   not (has_undefined_evars evd t)
@@ -125,19 +133,39 @@ let is_ground_env evd env =
 
 let whd_head_evar_stack sigma c =
   let rec whrec (c, l) =
-    match EConstr.kind sigma c with
-      | Cast (c,_,_) -> whrec (c, l)
-      | App (f,args) -> whrec (f, args :: l)
-      | c -> (EConstr.of_kind c, l)
+    let c = EConstr.whd_evar sigma c in
+    match EConstr.repr_node sigma c with
+      | Constr.Node.Cast (_, c,_,_) -> whrec (c, l)
+      | Constr.Node.App (_, f,args) -> whrec (f, args :: l)
+      | _ -> (c, l)
   in
   whrec (c, [])
 
-let whd_head_evar sigma c =
+let whd_head_evar_slow sigma c =
   let open EConstr in
   let (f, args) = whd_head_evar_stack sigma c in
   match args with
-  | [arg] -> mkApp (f, arg)
+  | [] -> f
+  | [arg] ->
+    (* The common case: the head was already normal, return [c] itself
+       rather than an equal copy. *)
+    begin match EConstr.repr_node sigma c with
+    | Constr.Node.App (_, f0, arg0) when f0 == f && arg0 == arg -> c
+    | _ -> mkApp (f, arg)
+    end
   | _ -> mkApp (f, Array.concat args)
+
+(* This runs on both sides of every unification step. A term without evar
+   can only lose casts at its head, and most often has none: nothing is
+   allocated then. *)
+let whd_head_evar sigma c =
+  let c = EConstr.whd_evar sigma c in
+  let raw = EConstr.Unsafe.to_constr c in
+  if Constr.may_have_evar raw then whd_head_evar_slow sigma c
+  else match Constr.repr_node raw with
+  | Constr.Node.Cast _ -> whd_head_evar_slow sigma c
+  | Constr.Node.App (_, f, _) -> if Constr.isCast f then whd_head_evar_slow sigma c else c
+  | _ -> c
 
 (**********************)
 (* Creating new metas *)
@@ -526,6 +554,10 @@ let rec check_and_clear_in_constr cache env evdref err ids ~global c =
      (ie the hypotheses ids have been removed from the contexts of
      evars). [global] should be true iff there is some variable of [ids] which
      is a section variable *)
+    (* Without section variable among [ids], only variables and evars matter:
+       a subterm with neither is left alone. *)
+    let raw = EConstr.Unsafe.to_constr c in
+    if not global && not (Constr.may_have_var raw || Constr.may_have_evar raw) then c else
     match EConstr.kind !evdref c with
       | Var id' ->
       if Id.Set.mem id' ids then raise (ClearDependencyError (id', err, None)) else c
@@ -680,14 +712,17 @@ let reachable_from_evars sigma evars =
     [nf_evar]. *)
 
 let undefined_evars_of_term evd t =
-  let rec evrec acc c =
-    match EConstr.kind evd c with
-      | Evar (n, l) ->
-        let acc = Evar.Set.add n acc in
-        SList.Skip.fold evrec acc l
-      | _ -> EConstr.fold evd evrec acc c
-  in
-  evrec Evar.Set.empty t
+  if not (Constr.may_have_evar (EConstr.Unsafe.to_constr t)) then Evar.Set.empty
+  else
+    let rec evrec acc c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then acc else
+      match EConstr.kind evd c with
+        | Evar (n, l) ->
+          let acc = Evar.Set.add n acc in
+          SList.Skip.fold evrec acc l
+        | _ -> EConstr.fold evd evrec acc c
+    in
+    evrec Evar.Set.empty t
 
 let undefined_evars_of_named_context evd nc =
   Context.Named.fold_outside
@@ -744,11 +779,15 @@ let filtered_undefined_evars_of_evar_info (type a) ?cache sigma (evi : a evar_in
    [evar_map]. If unification only need to check superficially, tactics
    do not have this luxury, and need the more complete version. *)
 let occur_evar_upto sigma n c =
-  let rec occur_rec c = match EConstr.kind sigma c with
-    | Evar (evk, _) -> if Evar.equal evk n then raise Occur
-    | _ -> EConstr.iter sigma occur_rec c
-  in
-  try occur_rec c; false with Occur -> true
+  if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then false
+  else
+    let rec occur_rec c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then () else
+      match EConstr.kind sigma c with
+      | Evar (evk, _) -> if Evar.equal evk n then raise Occur
+      | _ -> EConstr.iter sigma occur_rec c
+    in
+    try occur_rec c; false with Occur -> true
 
 (* We don't try to guess in which sort the type should be defined, since
    any type has type Type. May cause some trouble, but not so far... *)
@@ -813,6 +852,11 @@ let eq_constr_univs_test ~evd ~extended_evd t u =
   (* spiwack: mild code duplication with {!Evd.eq_constr_univs}. *)
   let t = EConstr.Unsafe.to_constr t
   and u = EConstr.Unsafe.to_constr u in
+  (* The two sides are read under different evar maps, so even [t == u] says
+     nothing when an evar occurs. *)
+  if t == u && not (Constr.may_have_evar t) then true
+  else if Constr.hash_differs_noevar t u then false
+  else
   let eq_universes _ u1 u2 =
     EConstr.EInstance.(equal extended_evd (make u1) (make u2))
   in

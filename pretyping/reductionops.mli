@@ -140,6 +140,11 @@ type stack_reduction_function =
 
 (** {6 Generic Optimized Reduction Function using Closures } *)
 
+(** [is_inert flags t]: [t] has no evar and no beta, iota, zeta, fix or cast
+    redex anywhere, and [flags] unfold no constant or variable, so that every
+    reduction restricted to [flags] leaves [t] unchanged. Constant time. *)
+val is_inert : RedFlags.reds -> constr -> bool
+
 val clos_norm_flags : RedFlags.reds -> reduction_function
 val clos_whd_flags : RedFlags.reds -> reduction_function
 

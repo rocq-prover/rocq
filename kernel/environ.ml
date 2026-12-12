@@ -290,6 +290,28 @@ let record_global_hyps add kn hyps acc =
   if CList.is_empty hyps then acc
   else add kn (Context.Named.to_vars hyps) acc
 
+
+(* Direct-mapped cache of the last constant lookups.  An entry is only used
+   for the very same map and the very same name, both compared physically. *)
+type const_cache_entry = {
+  cc_map : constant_key Cmap.t;
+  cc_kn : Constant.t;
+  cc_res : constant_key option;
+}
+
+let const_cache_bits = 8
+let const_cache : const_cache_entry option array = Array.make (1 lsl const_cache_bits) None
+
+let find_constant_opt kn env =
+  let m = env.env_constants in
+  let i = Constant.UserOrd.hash kn land ((1 lsl const_cache_bits) - 1) in
+  match Array.unsafe_get const_cache i with
+  | Some e when e.cc_kn == kn && e.cc_map == m -> e.cc_res
+  | _ ->
+    let res = Cmap.find_opt kn m in
+    Array.unsafe_set const_cache i (Some { cc_map = m; cc_kn = kn; cc_res = res });
+    res
+
 let fold_constants f env acc =
   Cmap.fold (fun c (body,_,_) acc -> f c body acc) env.env_constants acc
 
@@ -299,22 +321,22 @@ let fold_inductives f env acc =
 (* Global constants *)
 
 let lookup_constant_opt kn env =
-  match Cmap.find_opt kn env.env_constants with
+  match find_constant_opt kn env with
   | None -> None
   | Some (cb, _, _) -> Some cb
 
 let missing_constant kn =
   anomaly Pp.(str "Constant " ++ Constant.print kn ++ str" does not appear in the environment.")
 
-let lookup_constant_key kn env = match Cmap.find_opt kn env.env_constants with
+let lookup_constant_key kn env = match find_constant_opt kn env with
 | None -> missing_constant kn
 | Some (_, key, _) -> key
 
-let lookup_constant kn env = match Cmap.find_opt kn env.env_constants with
+let lookup_constant kn env = match find_constant_opt kn env with
 | None -> missing_constant kn
 | Some (cb, _, _) -> cb
 
-let lookup_constant_canonical kn env = match Cmap.find_opt kn env.env_constants with
+let lookup_constant_canonical kn env = match find_constant_opt kn env with
 | None -> missing_constant kn
 | Some (_, _, can) -> can
 
@@ -338,15 +360,34 @@ let lookup_rewrite_rules cst env =
 let missing_ind kn =
   anomaly Pp.(str "Inductive " ++ MutInd.print kn ++ str" does not appear in the environment.")
 
-let lookup_mind kn env = match Mindmap.find_opt kn env.env_inductives with
+(* Same cache as for constants. *)
+type mind_cache_entry = {
+  mc_map : mind_key Mindmap.t;
+  mc_kn : MutInd.t;
+  mc_res : mind_key option;
+}
+
+let mind_cache : mind_cache_entry option array = Array.make (1 lsl const_cache_bits) None
+
+let find_mind_opt kn env =
+  let m = env.env_inductives in
+  let i = MutInd.UserOrd.hash kn land ((1 lsl const_cache_bits) - 1) in
+  match Array.unsafe_get mind_cache i with
+  | Some e when e.mc_kn == kn && e.mc_map == m -> e.mc_res
+  | _ ->
+    let res = Mindmap.find_opt kn m in
+    Array.unsafe_set mind_cache i (Some { mc_map = m; mc_kn = kn; mc_res = res });
+    res
+
+let lookup_mind kn env = match find_mind_opt kn env with
 | None -> missing_ind kn
 | Some (mib, _, _) -> mib
 
-let lookup_mind_key kn env = match Mindmap.find_opt kn env.env_inductives with
+let lookup_mind_key kn env = match find_mind_opt kn env with
 | None -> missing_ind kn
 | Some (_, key, _) -> key
 
-let lookup_mind_canonical kn env = match Mindmap.find_opt kn env.env_inductives with
+let lookup_mind_canonical kn env = match find_mind_opt kn env with
 | None -> missing_ind kn
 | Some (_, _, can) -> can
 
@@ -1310,7 +1351,7 @@ let rec constant_dependencies_with_cache env cache kn =
   match DepCache.get kn cache with
   | Inl deps -> deps
   | Inr set ->
-    match Cmap.find_opt kn env.env_constants with
+    match find_constant_opt kn env with
     | None -> Cset.empty
     | Some (body, _, _) ->
       let deps = match body.const_body with

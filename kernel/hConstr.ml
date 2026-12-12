@@ -341,11 +341,107 @@ let nonrel_leaf tbl c = match kind c with
     Tbl.raw_find tbl h (fun c' -> eq_leaf c c')
   | _ -> None
 
+(* Syntactic equality of raw terms, sensitive to everything a node is: binder
+   names, relevance marks, casts and universes. Global references are
+   compared as [eq_leaf] does. *)
+let rec deep_equal c1 c2 =
+  c1 == c2
+  || (Int.equal (Constr.fine_hash c1) (Constr.fine_hash c2)
+      && deep_equal_kind (Constr.kind c1) (Constr.kind c2))
+
+and deep_equal_array a1 a2 =
+  a1 == a2 || CArray.equal deep_equal a1 a2
+
+and deep_equal_ctx (nas1, c1) (nas2, c2) =
+  CArray.equal eq_binder nas1 nas2 && deep_equal c1 c2
+
+and eq_binder na1 na2 =
+  na1 == na2 || eq_annot Name.equal Sorts.relevance_equal na1 na2
+
+and deep_equal_kind k1 k2 = match k1, k2 with
+  | Rel n1, Rel n2 -> Int.equal n1 n2
+  | Var i1, Var i2 -> Id.equal i1 i2
+  | Sort s1, Sort s2 -> Sorts.equal s1 s2
+  | Cast (c1,k1,t1), Cast (c2,k2,t2) ->
+    k1 == k2 && deep_equal c1 c2 && deep_equal t1 t2
+  | Prod (na1,t1,c1), Prod (na2,t2,c2)
+  | Lambda (na1,t1,c1), Lambda (na2,t2,c2) ->
+    eq_binder na1 na2 && deep_equal t1 t2 && deep_equal c1 c2
+  | LetIn (na1,b1,t1,c1), LetIn (na2,b2,t2,c2) ->
+    eq_binder na1 na2 && deep_equal b1 b2 && deep_equal t1 t2 && deep_equal c1 c2
+  | App (h1,args1), App (h2,args2) ->
+    Int.equal (Array.length args1) (Array.length args2)
+    && deep_equal h1 h2 && deep_equal_array args1 args2
+  | Const (c1,u1), Const (c2,u2) ->
+    Constant.UserOrd.equal c1 c2 && UVars.Instance.equal u1 u2
+  | Ind (i1,u1), Ind (i2,u2) ->
+    Ind.UserOrd.equal i1 i2 && UVars.Instance.equal u1 u2
+  | Construct (c1,u1), Construct (c2,u2) ->
+    Construct.UserOrd.equal c1 c2 && UVars.Instance.equal u1 u2
+  | Case (ci1,u1,pms1,(p1,r1),iv1,c1,bl1), Case (ci2,u2,pms2,(p2,r2),iv2,c2,bl2) ->
+    (ci1 == ci2
+     || (Ind.UserOrd.equal ci1.ci_ind ci2.ci_ind
+         && Int.equal ci1.ci_npar ci2.ci_npar
+         && CArray.equal Int.equal ci1.ci_cstr_ndecls ci2.ci_cstr_ndecls
+         && CArray.equal Int.equal ci1.ci_cstr_nargs ci2.ci_cstr_nargs
+         && ci1.ci_pp_info.style == ci2.ci_pp_info.style))
+    && UVars.Instance.equal u1 u2
+    && Sorts.relevance_equal r1 r2
+    && deep_equal c1 c2
+    && deep_equal_array pms1 pms2
+    && deep_equal_ctx p1 p2
+    && (match iv1, iv2 with
+        | NoInvert, NoInvert -> true
+        | CaseInvert {indices=i1}, CaseInvert {indices=i2} -> deep_equal_array i1 i2
+        | (NoInvert | CaseInvert _), _ -> false)
+    && CArray.equal deep_equal_ctx bl1 bl2
+  | Fix ((ln1,i1),(lna1,tl1,bl1)), Fix ((ln2,i2),(lna2,tl2,bl2)) ->
+    Int.equal i1 i2 && CArray.equal Int.equal ln1 ln2
+    && CArray.equal eq_binder lna1 lna2
+    && deep_equal_array tl1 tl2 && deep_equal_array bl1 bl2
+  | CoFix (i1,(lna1,tl1,bl1)), CoFix (i2,(lna2,tl2,bl2)) ->
+    Int.equal i1 i2
+    && CArray.equal eq_binder lna1 lna2
+    && deep_equal_array tl1 tl2 && deep_equal_array bl1 bl2
+  | Proj (p1,r1,c1), Proj (p2,r2,c2) ->
+    Projection.UserOrd.equal p1 p2 && Sorts.relevance_equal r1 r2 && deep_equal c1 c2
+  | Int i1, Int i2 -> Uint63.equal i1 i2
+  | Float f1, Float f2 -> Float64.equal f1 f2
+  | String s1, String s2 -> Pstring.equal s1 s2
+  | Array (u1,t1,def1,ty1), Array (u2,t2,def2,ty2) ->
+    UVars.Instance.equal u1 u2 && deep_equal_array t1 t2
+    && deep_equal def1 def2 && deep_equal ty1 ty2
+  | (Rel _ | Meta _ | Var _ | Sort _ | Cast _ | Prod _ | Lambda _ | LetIn _
+    | App _ | Proj _ | Evar _ | Const _ | Ind _ | Construct _ | Case _
+    | Fix _ | CoFix _ | Int _ | Float _ | String _ | Array _), _ -> false
+
+(* Compound terms without free de Bruijn index do not depend on [henv.rels]:
+   they are looked up before descending, under their stored hash. The global
+   reference leaves keep going through [nonrel_leaf]. *)
+let closed_compound c =
+  Constr.definitely_closedn 0 c
+  && match Constr.kind c with
+  | Var _ | Const _ | Ind _ | Construct _ | Rel _ -> false
+  | _ -> true
+
 let rec of_constr henv c =
   incr henv.steps;
   match nonrel_leaf henv.tbl c with
   | Some v -> v
   | None ->
+    if closed_compound c then
+      let hash = Constr.fine_hash c in
+      match Tbl.raw_find henv.tbl hash (fun c' -> c'.isRel == 0 && deep_equal c'.self c) with
+      | Some c' -> c'.refcount <- c'.refcount + 1; c'
+      | None ->
+        let kind = of_constr_aux henv c in
+        let c =
+          let self = kind_to_constr kind in
+          let self = if hasheq_kind (Constr.kind self) (Constr.kind c) then c else self in
+          { self; kind; hash; isRel = 0; refcount = 1 }
+        in
+        Tbl.add henv.tbl c c; c
+    else
     let kind = of_constr_aux henv c in
     let hash = hash_kind kind in
     let isRel, hash = match kind with

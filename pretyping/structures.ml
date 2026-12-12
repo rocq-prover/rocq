@@ -174,13 +174,26 @@ let register p c =
   let open Summary.Ref in
   prim_table := Cmap.add c p !prim_table
 
-let mem c =
-  let open Summary.Ref in
-  Cmap.mem c !prim_table
+(* This is queried for the head constant of every term that unification
+   looks at: keep the last answers, for the very same table and name. *)
+type cache_entry = { ce_tab : data Cmap.t; ce_cst : Constant.t; ce_res : data option }
+
+let cache : cache_entry option array = Array.make 256 None
 
 let find_opt c =
   let open Summary.Ref in
-  try Some (Cmap.find c !prim_table) with Not_found -> None
+  let tab = !prim_table in
+  if Cmap.is_empty tab then None
+  else
+    let i = Constant.UserOrd.hash c land 255 in
+    match Array.unsafe_get cache i with
+    | Some e when e.ce_cst == c && e.ce_tab == tab -> e.ce_res
+    | _ ->
+      let res = Cmap.find_opt c tab in
+      Array.unsafe_set cache i (Some { ce_tab = tab; ce_cst = c; ce_res = res });
+      res
+
+let mem c = match find_opt c with None -> false | Some _ -> true
 
 let find_opt_with_relevance (c,u) =
   find_opt c |>
@@ -567,11 +580,27 @@ let is_open_canonical_projection ?metas env sigma c =
   let open EConstr in
   try
     let arg = decompose_projection ?metas env sigma c [] in
-    try
-      let arg = whd_all ?metas env sigma arg in
-      let hd = match EConstr.kind sigma arg with App (hd, _) -> hd | _ -> arg in
-      not (isConstruct sigma hd)
-    with Failure _ -> false
+    let slow () =
+      try
+        let arg = whd_all ?metas env sigma arg in
+        let hd = match EConstr.kind sigma arg with App (hd, _) -> hd | _ -> arg in
+        not (isConstruct sigma hd)
+      with Failure _ -> false
+    in
+    let raw = EConstr.Unsafe.to_constr arg in
+    if Constr.may_have_meta raw then slow ()
+    else
+      (* Only the head of the weak-head normal form is looked at: run the lazy
+         machine and do not read the normal form back. Without metas in the
+         term the meta handler is irrelevant. *)
+      match
+        let infos = Evarutil.create_clos_infos env sigma RedFlags.all in
+        let hd, _ = CClosure.whd_stack infos (CClosure.create_tab ()) (CClosure.inject raw) [] in
+        CClosure.fterm_of hd
+      with
+      | CClosure.FConstruct _ -> false
+      | _ -> true
+      | exception e when CErrors.noncritical e -> slow ()
   with Not_found -> false
 
 let print env sigma s =

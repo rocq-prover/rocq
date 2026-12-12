@@ -57,6 +57,84 @@ type constr = t
 
 type types = constr
 
+type closedn_status = Closed | Open | Unknown
+(** A conservative answer derived from cached relative-index metadata. *)
+
+val closedn_status : int -> constr -> closedn_status
+(** [closedn_status n t] determines whether [t] is closed under [n] binders
+    when its cached metadata is precise, and returns [Unknown] otherwise. *)
+
+val may_have_evar : constr -> bool
+(** [may_have_evar t] is true exactly when [t] contains a syntactic Evar.
+    It does not inspect the evar map. *)
+
+val may_have_meta : constr -> bool
+(** [may_have_meta t] is true exactly when [t] contains a syntactic Meta.
+    It does not inspect evar bodies. *)
+
+val may_have_univ : constr -> bool
+(** [may_have_univ t] is false only when a substitution of universes, sort
+    qualities or relevances leaves [t] unchanged: [t] then contains no
+    non-empty universe instance, no sort other than [SProp], [Prop] and
+    [Set], and no relevance variable. *)
+
+val may_have_var : constr -> bool
+(** [may_have_var t] is true exactly when [t] contains a syntactic Var. *)
+
+val hash : constr -> int
+(** Constant-time hash, stored in the term. It ignores binder names,
+    relevance marks, casts, universe instances, the contents of sorts, the
+    types of let-ins and the inversion data of matches; global references
+    are hashed through their canonical names. It is thus compatible with
+    [equal] and with every coarser syntactic equality which ignores at most
+    those components, such as [Termops.ConstrData.equal]. *)
+
+val fine_hash : constr -> int
+(** Constant-time hash, stored in the term. Unlike [hash] it also depends on
+    binder names, universe instances and the contents of sorts: a function
+    of the term up to the canonical names of global references, relevance
+    marks and casts. Used as a key for hash-consing. *)
+
+val hash_differs : constr -> constr -> bool
+(** If [hash_differs t1 t2] then [t1] and [t2] are different for [equal] and
+    for every syntactic equality coarser than it: up to binder names,
+    relevance marks, universes and sorts.  Constant time. *)
+
+val hash_differs_noevar : constr -> constr -> bool
+(** Same as [hash_differs] but only holds when neither term contains an
+    evar, so that the conclusion extends to the equalities which see through
+    defined evars. *)
+
+val hash_differs_noevar_noproj : constr -> constr -> bool
+(** Same as [hash_differs_noevar] but only holds when neither term contains
+    a primitive projection node either, so that the conclusion extends to the
+    equalities which identify a primitive projection with its constant. *)
+
+val may_have_proj : constr -> bool
+(** [may_have_proj t] is true exactly when [t] contains a [Proj] node. *)
+
+val may_have_const : constr -> bool
+(** [may_have_const t] is true exactly when [t] contains a [Const] node. *)
+
+val no_redex : constr -> bool
+(** If [no_redex t] then [t] contains no evar, no cast, and nothing that
+    beta, iota (match, fix, cofix, primitive projections) or zeta reduction
+    could act on, so that strong normalisation for any subset of these is
+    the identity on [t], in any evar map. Conservative, constant time. *)
+
+val is_closed_normal : constr -> bool
+(** If [is_closed_normal t] then [t] is closed and contains no redex, cast,
+    evar, meta, variable, constant nor projection: it is its own normal form
+    for every reduction strategy, in every environment. *)
+
+val definitely_closedn : int -> constr -> bool
+(** [definitely_closedn n t] is [closedn_status n t = Closed]: if it holds,
+    [t] has no free de Bruijn index greater than [n]. *)
+
+val max_rel : constr -> int
+(** The greatest free de Bruijn index of the term ([0] if it is closed) when
+    the cached metadata is precise, and [-1] otherwise. Constant time. *)
+
 (** {5 Functions for dealing with constr terms. }
   The following functions are intended to simplify and to uniform the
   manipulation of terms. Some of these functions may be overlapped with
@@ -297,6 +375,37 @@ type ('constr, 'types, 'sort, 'univs, 'r) kind_of_term =
    term *)
 
 val kind : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term
+
+(** The nodes of terms themselves: the constructors of {!kind_of_term} with
+    one more, opaque, field.  Matching on [repr_node c] does not allocate, unlike
+    matching on [kind c].  Nodes cannot be built outside of this module. *)
+module Node : sig
+type hash
+type ('constr, 'types, 'sort, 'univs, 'r) t = private
+  | Rel       of hash * int
+  | Var       of hash * Id.t
+  | Meta      of hash * metavariable
+  | Evar      of hash * 'constr pexistential
+  | Sort      of hash * 'sort
+  | Cast      of hash * 'constr * cast_kind * 'types
+  | Prod      of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'types
+  | Lambda    of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'constr
+  | LetIn     of hash * (Name.t,'r) Context.pbinder_annot * 'constr * 'types * 'constr
+  | App       of hash * 'constr * 'constr array
+  | Const     of hash * (Constant.t * 'univs)
+  | Ind       of hash * (inductive * 'univs)
+  | Construct of hash * (constructor * 'univs)
+  | Case      of hash * case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array
+  | Fix       of hash * ('constr, 'types, 'r) pfixpoint
+  | CoFix     of hash * ('constr, 'types, 'r) pcofixpoint
+  | Proj      of hash * Projection.t * 'r * 'constr
+  | Int       of hash * Uint63.t
+  | Float     of hash * Float64.t
+  | String    of hash * Pstring.t
+  | Array     of hash * 'univs * 'constr array * 'constr * 'types
+end
+
+val repr_node : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) Node.t
 val of_kind : (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term -> constr
 
 val kind_nocast_gen : ('v -> ('v, 'v, 'sort, 'univs, 'r) kind_of_term) ->
@@ -563,6 +672,20 @@ val compare_head_gen_leq_with :
   'v constr_compare_fn ->
   'v constr_compare_fn
 
+(** The same, on nodes: see {!repr_node}. *)
+val compare_head_nodes_leq_with :
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  'univs instance_compare_fn ->
+  ('sort -> 'sort -> bool) ->
+  ('v pexistential -> 'v pexistential -> bool) ->
+  'v constr_compare_fn ->
+  'v constr_compare_fn ->
+  'v constr_compare_fn
+
+val node_nocast_gen : ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t)
+
 val eq_invert : ('a -> 'a -> bool)
   -> 'a pcase_invert -> 'a pcase_invert -> bool
 
@@ -579,8 +702,8 @@ module GenHCons(C:sig
     val via_hconstr : bool
 
     module Tbl : sig
-      val find_opt : t -> (int * constr) option
-      val add : t -> int * constr -> unit
+      val find_opt : t -> constr option
+      val add : t -> constr -> unit
     end
   end) : sig
   val hcons : C.t -> int * constr

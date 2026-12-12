@@ -70,10 +70,14 @@ type ('a, 'b) testing_function = {
    (b,l), b=true means no occurrence except the ones in l and b=false,
    means all occurrences except the ones in l *)
 
-let replace_term_occ_gen_modulo env sigma like_first test bywhat cl count t =
+(* [no_prefix t h n], for [t] the application of [h] to [n] arguments, must
+   imply that [test] fails on [h a1 .. ai] for all [0 < i < n]: these partial
+   applications are then not built. *)
+let replace_term_occ_gen_modulo ?(prune = fun _ _ -> false) ?(no_prefix = fun _ _ _ -> false) env sigma like_first test bywhat cl count t =
   let count = ref count in
   let rec substrec (nested, k) t =
-    if Locusops.occurrences_done !count then t else
+    if Locusops.occurrences_done !count then t
+    else if prune k t then t else
     match test.match_fun k test.testing_state t with
     | Result.Ok subst ->
       let selected, count' = Locusops.update_occurrence_counter !count in
@@ -105,16 +109,27 @@ let replace_term_occ_gen_modulo env sigma like_first test bywhat cl count t =
     | Result.Error () ->
       subst_below (nested, k) t
   and subst_below k t =
-    map_constr_with_binders_left_to_right env sigma (fun d (nested, k) -> (nested, k + 1)) substrec k t
+    match EConstr.kind sigma t with
+    | App (h, al) when no_prefix t h (Array.length al) ->
+      (* Same visits, in the same order, as the general case below, except
+         for the partial applications of [h], which cannot match. *)
+      let h' = substrec k h in
+      let al' = CArray.map_left (fun a -> substrec k a) al in
+      if h' == h && CArray.for_all2 (==) al al' then t else mkApp (h', al')
+    | _ ->
+      map_constr_with_binders_left_to_right env sigma (fun d (nested, k) -> (nested, k + 1)) substrec k t
   in
   let t' = substrec (false, 0) t in
   (!count, t')
 
-let replace_term_occ_modulo env evd occs test bywhat t =
+let replace_term_occ_modulo_prune ?prune ?no_prefix env evd occs test bywhat t =
   let occs',like_first =
     match occs with AtOccs occs -> occs,false | LikeFirst -> AllOccurrences,true in
   proceed_with_occurrences
-    (replace_term_occ_gen_modulo env evd like_first test bywhat None) occs' t
+    (replace_term_occ_gen_modulo ?prune ?no_prefix env evd like_first test bywhat None) occs' t
+
+let replace_term_occ_modulo env evd occs test bywhat t =
+  replace_term_occ_modulo_prune env evd occs test bywhat t
 
 let replace_term_occ_decl_modulo env evd occs test bywhat d =
   let (plocs,hyploc),like_first =
@@ -140,10 +155,30 @@ let make_eq_univs_test env evd c =
   last_found = None
 }
 
+(* For the syntactic test against [c]: in a term without evar and without
+   projection node, an application of [h] to fewer than [n] arguments can
+   only equal [c] when [c] is itself the application of a head with the hash
+   of [h] to fewer than [n] arguments. *)
+let no_prefix_of_closed c =
+  let c = EConstr.Unsafe.to_constr c in
+  let plain t = not (Constr.may_have_evar t || Constr.may_have_proj t) in
+  if not (plain c) then fun _ _ _ -> false
+  else match Constr.kind c with
+  | Cast _ -> fun _ _ _ -> false
+  | App (hc, cl) ->
+    let nc = Array.length cl in
+    fun t h n ->
+      plain (EConstr.Unsafe.to_constr t)
+      && (nc >= n || Constr.hash_differs hc (EConstr.Unsafe.to_constr h))
+  | _ -> fun t _ _ -> plain (EConstr.Unsafe.to_constr t)
+
 let subst_closed_term_occ env evd occs c t =
   let test = make_eq_univs_test env evd c in
   let bywhat () = mkRel 1 in
-  let t' = replace_term_occ_modulo env evd occs test bywhat t in
+  (* [c] is compared as is under the binders of [t] *)
+  let prune _ t = Termops.cannot_occur_upto_proj 0 c t in
+  let no_prefix = no_prefix_of_closed c in
+  let t' = replace_term_occ_modulo_prune ~prune ~no_prefix env evd occs test bywhat t in
     t', test.testing_state
 
 let subst_closed_term_occ_decl env evd occs c d =
@@ -151,8 +186,10 @@ let subst_closed_term_occ_decl env evd occs c d =
   let (plocs,hyploc),like_first =
     match occs with AtOccs occs -> occs,false | LikeFirst -> (AllOccurrences,InHyp),true in
   let bywhat () = mkRel 1 in
+  let prune _ t = Termops.cannot_occur_upto_proj 0 c t in
+  let no_prefix = no_prefix_of_closed c in
   proceed_with_occurrences
     (map_named_declaration_with_hyploc
-       (fun _ -> replace_term_occ_gen_modulo env evd like_first test bywhat None)
+       (fun _ -> replace_term_occ_gen_modulo ~prune ~no_prefix env evd like_first test bywhat None)
        hyploc) plocs d,
   test.testing_state

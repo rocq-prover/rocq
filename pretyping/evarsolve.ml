@@ -155,22 +155,22 @@ let refresh_universes ?(allowed_evars=AllowedEvars.all) ?(status=univ_rigid) ?(o
   in
   (* Refresh the types of evars under template polymorphic references *)
   let rec refresh_term_evars ~onevars ~top t =
-    match EConstr.kind !evdref t with
-    | App (f, args) when Termops.is_template_polymorphic_ref env !evdref f ->
+    match EConstr.repr_node !evdref t with
+    | Constr.Node.App (_, f, args) when Termops.is_template_polymorphic_ref env !evdref f ->
       let pos = get_polymorphic_positions env !evdref f in
         refresh_polymorphic_positions args pos; t
-    | App (f, args) when top && isEvar !evdref f ->
+    | Constr.Node.App (_, f, args) when top && isEvar !evdref f ->
        let f' = refresh_term_evars ~onevars:true ~top:false f in
        let args' = Array.map (refresh_term_evars ~onevars ~top:false) args in
        if f' == f && args' == args then t
        else mkApp (f', args')
-    | Evar (ev, a) when onevars && AllowedEvars.mem allowed_evars !evdref ev ->
+    | Constr.Node.Evar (_, (ev, a)) when onevars && AllowedEvars.mem allowed_evars !evdref ev ->
       let evi = Evd.find_undefined !evdref ev in
       let ty = Evd.evar_concl evi in
       let ty' = refresh ~onlyalg univ_flexible ~direction:true ty in
       if ty == ty' then t
       else (evdref := Evd.downcast ev ty' !evdref; t)
-    | Sort s ->
+    | Constr.Node.Sort (_, s) ->
        (match ESorts.kind !evdref s with
         | Type u when not (Univ.Universe.is_levels u) ->
            refresh_sort Evd.univ_flexible ~direction:false s
@@ -282,6 +282,9 @@ open Context.Rel.Declaration
 let noccur_evar env evd evk c =
   let cache = ref Int.Set.empty (* cache for let-ins *) in
   let rec occur_rec check_types (k, env as acc) c =
+  (* Neither an evar nor a variable of [env] to look through *)
+  let raw = EConstr.Unsafe.to_constr c in
+  if not (Constr.may_have_evar raw) && Constr.definitely_closedn k raw then () else
   match EConstr.kind evd c with
   | Evar (evk',args' as ev') ->
     if Evar.equal evk evk' then raise Occur
@@ -518,7 +521,13 @@ let expansion_of_var sigma aliases x =
   | Some (VarAliasChain (l, x)) -> (true, Some x, l)
   | Some (NonVarAliasChain (l, a)) -> (true, Alias.repr sigma a, l)
 
-let rec expand_vars_in_term_using env sigma aliases t = match EConstr.kind sigma t with
+let rec expand_vars_in_term_using env sigma aliases t =
+  (* No variable to expand, and no let-in which could introduce an alias *)
+  let raw = EConstr.Unsafe.to_constr t in
+  if Constr.no_redex raw && not (Constr.may_have_var raw)
+     && Constr.definitely_closedn 0 raw
+  then t else
+  match EConstr.kind sigma t with
   | Rel n -> of_alias (normalize_alias aliases (RelAlias n))
   | Var id -> of_alias (normalize_alias aliases (VarAlias id))
   | _ ->
@@ -1590,18 +1599,22 @@ let solve_candidates unify flags env evd (evk,argsv) rhs =
       | l, [] -> evd
 
 let occur_evar_upto_types sigma n c =
-  let seen = ref Evar.Set.empty in
-  let rec occur_rec c = match EConstr.kind sigma c with
-    | Evar (sp,_) when Evar.equal sp n -> raise Occur
-    | Evar (sp,args as e) ->
-       if Evar.Set.mem sp !seen then
-         SList.Skip.iter occur_rec args
-       else (
-         seen := Evar.Set.add sp !seen;
-         occur_rec (Evd.existential_type sigma e))
-    | _ -> EConstr.iter sigma occur_rec c
-  in
-  try occur_rec c; false with Occur -> true
+  if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then false
+  else
+    let seen = ref Evar.Set.empty in
+    let rec occur_rec c =
+      if not (Constr.may_have_evar (EConstr.Unsafe.to_constr c)) then () else
+      match EConstr.kind sigma c with
+      | Evar (sp,_) when Evar.equal sp n -> raise Occur
+      | Evar (sp,args as e) ->
+         if Evar.Set.mem sp !seen then
+           SList.Skip.iter occur_rec args
+         else (
+           seen := Evar.Set.add sp !seen;
+           occur_rec (Evd.existential_type sigma e))
+      | _ -> EConstr.iter sigma occur_rec c
+    in
+    try occur_rec c; false with Occur -> true
 
 let instantiate_evar unify flags env evd evk body =
   (* Check instance freezing the evar to be defined, as
@@ -1714,7 +1727,16 @@ let rec invert_definition unify flags choose imitate_defs
 
   let sigma0 = evd in
 
-  let rec imitate (env', k as envk) (progress, sigma) t = match EConstr.kind sigma t with
+  let no_cstr_subst = Constrmap.is_empty cstr_subst in
+
+  let rec imitate (env', k as envk) (progress, sigma) t =
+  (* A subterm without evar, variable, free de Bruijn index, let-in or
+     beta-redex is imitated by itself *)
+  let raw = EConstr.Unsafe.to_constr t in
+  if no_cstr_subst && Constr.no_redex raw && not (Constr.may_have_var raw)
+     && Constr.definitely_closedn k raw
+  then (true, sigma), t
+  else match EConstr.kind sigma t with
   | Rel i when i > k ->
     let open Context.Rel.Declaration in
     begin match Environ.lookup_rel i env' with

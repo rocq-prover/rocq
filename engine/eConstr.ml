@@ -79,6 +79,9 @@ val repr : Evd.evar_map -> handle -> t -> Evd.econstr
 val liftn_handle : int -> handle -> handle
 val kind : Evd.evar_map -> handle -> t -> handle * kind
 val expand_instance : skip:bool -> Evd.undefined Evd.evar_info -> handle -> t SList.t -> t SList.t
+val no_evar : handle -> t -> bool
+val no_evar_no_meta : handle -> t -> bool
+val inert_closed : handle -> t -> bool
 val iter : Evd.evar_map -> (handle -> t -> unit) -> handle -> kind -> unit
 val iter_with_binders : Evd.evar_map -> ('a -> 'a) -> ('a -> handle -> t -> unit) -> 'a -> handle -> kind -> unit
 
@@ -88,6 +91,9 @@ struct
   include Evd.Expand
   type t = Evd.econstr
   type kind = (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.kind_of_term
+
+  let inert_closed h c =
+    Constr.definitely_closedn 0 (Evd.MiniEConstr.unsafe_to_constr c) && no_evar h c
 
   let make c = (empty_handle, c)
   let repr = expand
@@ -187,30 +193,32 @@ let mkSProp = of_kind (Sort (ESorts.make Sorts.sprop))
 let mkProp = of_kind (Sort (ESorts.make Sorts.prop))
 let mkSet = of_kind (Sort (ESorts.make Sorts.set))
 let mkType u = of_kind (Sort (ESorts.make (Sorts.sort_of_univ u)))
-let mkRel n = of_kind (Rel n)
-let mkVar id = of_kind (Var id)
-let mkMeta n = of_kind (Meta n)
-let mkEvar e = of_kind (Evar e)
-let mkSort s = of_kind (Sort s)
-let mkCast (b, k, t) = of_kind (Cast (b, k, t))
-let mkProd (na, t, u) = of_kind (Prod (na, t, u))
-let mkLambda (na, t, c) = of_kind (Lambda (na, t, c))
-let mkLetIn (na, b, t, c) = of_kind (LetIn (na, b, t, c))
-let mkApp (f, arg) = of_kind (App (f, arg))
-let mkConstU pc = of_kind (Const pc)
-let mkIndU pi = of_kind (Ind pi)
-let mkConstructU pc = of_kind (Construct pc)
-let mkConstructUi ((ind,u),i) = of_kind (Construct ((ind,i),u))
-let mkCase (ci, u, pms, c, iv, r, p) = of_kind (Case (ci, u, pms, c, iv, r, p))
-let mkFix f = of_kind (Fix f)
-let mkCoFix f = of_kind (CoFix f)
-let mkProj (p, r, c) = of_kind (Proj (p, r, c))
-let mkArrow t1 r t2 = of_kind (Prod (make_annot Anonymous r, t1, t2))
+(* These build the node directly: [of_kind] would allocate an intermediate
+   [kind_of_term] block and dispatch on it. *)
+let mkRel = Evd.MiniEConstr.mkRel
+let mkVar = Evd.MiniEConstr.mkVar
+let mkMeta = Evd.MiniEConstr.mkMeta
+let mkEvar = Evd.MiniEConstr.mkEvar
+let mkSort = Evd.MiniEConstr.mkSort
+let mkCast = Evd.MiniEConstr.mkCast
+let mkProd = Evd.MiniEConstr.mkProd
+let mkLambda = Evd.MiniEConstr.mkLambda
+let mkLetIn = Evd.MiniEConstr.mkLetIn
+let mkApp = Evd.MiniEConstr.mkApp
+let mkConstU = Evd.MiniEConstr.mkConstU
+let mkIndU = Evd.MiniEConstr.mkIndU
+let mkConstructU = Evd.MiniEConstr.mkConstructU
+let mkConstructUi ((ind,u),i) = mkConstructU ((ind,i),u)
+let mkCase = Evd.MiniEConstr.mkCase
+let mkFix = Evd.MiniEConstr.mkFix
+let mkCoFix = Evd.MiniEConstr.mkCoFix
+let mkProj = Evd.MiniEConstr.mkProj
+let mkArrow t1 r t2 = mkProd (make_annot Anonymous r, t1, t2)
 let mkArrowR t1 t2 = mkArrow t1 ERelevance.relevant t2
-let mkInt i = of_kind (Int i)
-let mkFloat f = of_kind (Float f)
-let mkString s = of_kind (String s)
-let mkArray (u,t,def,ty) = of_kind (Array (u,t,def,ty))
+let mkInt = Evd.MiniEConstr.mkInt
+let mkFloat = Evd.MiniEConstr.mkFloat
+let mkString = Evd.MiniEConstr.mkString
+let mkArray = Evd.MiniEConstr.mkArray
 
 let mkRef (gr,u) = let open GlobRef in match gr with
   | ConstRef c -> mkConstU (c,u)
@@ -225,47 +233,47 @@ let type1 = mkSort ESorts.type1
 let applist (f, arg) = mkApp (f, Array.of_list arg)
 let applistc f arg = mkApp (f, Array.of_list arg)
 
-let isRel sigma c = match kind sigma c with Rel _ -> true | _ -> false
-let isVar sigma c = match kind sigma c with Var _ -> true | _ -> false
-let isInd sigma c = match kind sigma c with Ind _ -> true | _ -> false
-let isEvar sigma c = match kind sigma c with Evar _ -> true | _ -> false
-let isMeta sigma c = match kind sigma c with Meta _ -> true | _ -> false
-let isSort sigma c = match kind sigma c with Sort _ -> true | _ -> false
-let isCast sigma c = match kind sigma c with Cast _ -> true | _ -> false
-let isApp sigma c = match kind sigma c with App _ -> true | _ -> false
-let isLambda sigma c = match kind sigma c with Lambda _ -> true | _ -> false
-let isLetIn sigma c = match kind sigma c with LetIn _ -> true | _ -> false
-let isProd sigma c = match kind sigma c with Prod _ -> true | _ -> false
-let isConst sigma c = match kind sigma c with Const _ -> true | _ -> false
-let isConstruct sigma c = match kind sigma c with Construct _ -> true | _ -> false
-let isFix sigma c = match kind sigma c with Fix _ -> true | _ -> false
-let isCoFix sigma c = match kind sigma c with CoFix _ -> true | _ -> false
-let isCase sigma c = match kind sigma c with Case _ -> true | _ -> false
-let isProj sigma c = match kind sigma c with Proj _ -> true | _ -> false
+let isRel sigma c = match repr_node sigma c with Constr.Node.Rel _ -> true | _ -> false
+let isVar sigma c = match repr_node sigma c with Constr.Node.Var _ -> true | _ -> false
+let isInd sigma c = match repr_node sigma c with Constr.Node.Ind _ -> true | _ -> false
+let isEvar sigma c = match repr_node sigma c with Constr.Node.Evar _ -> true | _ -> false
+let isMeta sigma c = match repr_node sigma c with Constr.Node.Meta _ -> true | _ -> false
+let isSort sigma c = match repr_node sigma c with Constr.Node.Sort _ -> true | _ -> false
+let isCast sigma c = match repr_node sigma c with Constr.Node.Cast _ -> true | _ -> false
+let isApp sigma c = match repr_node sigma c with Constr.Node.App _ -> true | _ -> false
+let isLambda sigma c = match repr_node sigma c with Constr.Node.Lambda _ -> true | _ -> false
+let isLetIn sigma c = match repr_node sigma c with Constr.Node.LetIn _ -> true | _ -> false
+let isProd sigma c = match repr_node sigma c with Constr.Node.Prod _ -> true | _ -> false
+let isConst sigma c = match repr_node sigma c with Constr.Node.Const _ -> true | _ -> false
+let isConstruct sigma c = match repr_node sigma c with Constr.Node.Construct _ -> true | _ -> false
+let isFix sigma c = match repr_node sigma c with Constr.Node.Fix _ -> true | _ -> false
+let isCoFix sigma c = match repr_node sigma c with Constr.Node.CoFix _ -> true | _ -> false
+let isCase sigma c = match repr_node sigma c with Constr.Node.Case _ -> true | _ -> false
+let isProj sigma c = match repr_node sigma c with Constr.Node.Proj _ -> true | _ -> false
 
-let rec isType sigma c = match kind sigma c with
-  | Sort s -> (match ESorts.kind sigma s with
+let rec isType sigma c = match repr_node sigma c with
+  | Constr.Node.Sort (_, s) -> (match ESorts.kind sigma s with
       | Sorts.Type _ -> true
       | _ -> false )
-  | Cast (c,_,_) -> isType sigma c
+  | Constr.Node.Cast (_, c,_,_) -> isType sigma c
   | _ -> false
 
 let isVarId sigma id c =
-  match kind sigma c with Var id' -> Id.equal id id' | _ -> false
+  match repr_node sigma c with Constr.Node.Var (_, id') -> Id.equal id id' | _ -> false
 let isRelN sigma n c =
-  match kind sigma c with Rel n' -> Int.equal n n' | _ -> false
+  match repr_node sigma c with Constr.Node.Rel (_, n') -> Int.equal n n' | _ -> false
 
-let isRef sigma c = match kind sigma c with
-  | Const _ | Ind _ | Construct _ | Var _ -> true
+let isRef sigma c = match repr_node sigma c with
+  | Constr.Node.Const _ | Constr.Node.Ind _ | Constr.Node.Construct _ | Constr.Node.Var _ -> true
   | _ -> false
 
 let isRefX env sigma x c =
   let open GlobRef in
-  match x, kind sigma c with
-  | ConstRef c, Const (c', _) -> Environ.QConstant.equal env c c'
-  | IndRef i, Ind (i', _) -> Environ.QInd.equal env i i'
-  | ConstructRef i, Construct (i', _) -> Environ.QConstruct.equal env i i'
-  | VarRef id, Var id' -> Id.equal id id'
+  match x, repr_node sigma c with
+  | ConstRef c, Constr.Node.Const (_, (c', _)) -> Environ.QConstant.equal env c c'
+  | IndRef i, Constr.Node.Ind (_, (i', _)) -> Environ.QInd.equal env i i'
+  | ConstructRef i, Constr.Node.Construct (_, (i', _)) -> Environ.QConstruct.equal env i i'
+  | VarRef id, Constr.Node.Var (_, id') -> Id.equal id id'
   | _ -> false
 
 let is_lib_ref env sigma x c =
@@ -273,95 +281,95 @@ let is_lib_ref env sigma x c =
   | Some x -> isRefX env sigma x c
   | None -> false
 
-let destRel sigma c = match kind sigma c with
-| Rel p -> p
+let destRel sigma c = match repr_node sigma c with
+| Constr.Node.Rel (_, p) -> p
 | _ -> raise DestKO
 
-let destVar sigma c = match kind sigma c with
-| Var p -> p
+let destVar sigma c = match repr_node sigma c with
+| Constr.Node.Var (_, p) -> p
 | _ -> raise DestKO
 
-let destInd sigma c = match kind sigma c with
-| Ind p -> p
+let destInd sigma c = match repr_node sigma c with
+| Constr.Node.Ind (_, p) -> p
 | _ -> raise DestKO
 
-let destEvar sigma c = match kind sigma c with
-| Evar p -> p
+let destEvar sigma c = match repr_node sigma c with
+| Constr.Node.Evar (_, p) -> p
 | _ -> raise DestKO
 
-let destMeta sigma c = match kind sigma c with
-| Meta p -> p
+let destMeta sigma c = match repr_node sigma c with
+| Constr.Node.Meta (_, p) -> p
 | _ -> raise DestKO
 
-let destSort sigma c = match kind sigma c with
-| Sort p -> p
+let destSort sigma c = match repr_node sigma c with
+| Constr.Node.Sort (_, p) -> p
 | _ -> raise DestKO
 
-let destCast sigma c = match kind sigma c with
-| Cast (c, k, t) -> (c, k, t)
+let destCast sigma c = match repr_node sigma c with
+| Constr.Node.Cast (_, c, k, t) -> (c, k, t)
 | _ -> raise DestKO
 
-let destApp sigma c = match kind sigma c with
-| App (f, a) -> (f, a)
+let destApp sigma c = match repr_node sigma c with
+| Constr.Node.App (_, f, a) -> (f, a)
 | _ -> raise DestKO
 
-let destLambda sigma c = match kind sigma c with
-| Lambda (na, t, c) -> (na, t, c)
+let destLambda sigma c = match repr_node sigma c with
+| Constr.Node.Lambda (_, na, t, c) -> (na, t, c)
 | _ -> raise DestKO
 
-let destLetIn sigma c = match kind sigma c with
-| LetIn (na, b, t, c) -> (na, b, t, c)
+let destLetIn sigma c = match repr_node sigma c with
+| Constr.Node.LetIn (_, na, b, t, c) -> (na, b, t, c)
 | _ -> raise DestKO
 
-let destProd sigma c = match kind sigma c with
-| Prod (na, t, c) -> (na, t, c)
+let destProd sigma c = match repr_node sigma c with
+| Constr.Node.Prod (_, na, t, c) -> (na, t, c)
 | _ -> raise DestKO
 
-let destConst sigma c = match kind sigma c with
-| Const p -> p
+let destConst sigma c = match repr_node sigma c with
+| Constr.Node.Const (_, p) -> p
 | _ -> raise DestKO
 
-let destConstruct sigma c = match kind sigma c with
-| Construct p -> p
+let destConstruct sigma c = match repr_node sigma c with
+| Constr.Node.Construct (_, p) -> p
 | _ -> raise DestKO
 
-let destFix sigma c = match kind sigma c with
-| Fix p -> p
+let destFix sigma c = match repr_node sigma c with
+| Constr.Node.Fix (_, p) -> p
 | _ -> raise DestKO
 
-let destCoFix sigma c = match kind sigma c with
-| CoFix p -> p
+let destCoFix sigma c = match repr_node sigma c with
+| Constr.Node.CoFix (_, p) -> p
 | _ -> raise DestKO
 
-let destCase sigma c = match kind sigma c with
-| Case (ci, u, pms, t, iv, c, p) -> (ci, u, pms, t, iv, c, p)
+let destCase sigma c = match repr_node sigma c with
+| Constr.Node.Case (_, ci, u, pms, t, iv, c, p) -> (ci, u, pms, t, iv, c, p)
 | _ -> raise DestKO
 
-let destProj sigma c = match kind sigma c with
-| Proj (p, r, c) -> (p, r, c)
+let destProj sigma c = match repr_node sigma c with
+| Constr.Node.Proj (_, p, r, c) -> (p, r, c)
 | _ -> raise DestKO
 
-let destRef sigma c = let open GlobRef in match kind sigma c with
-  | Var x -> VarRef x, EInstance.empty
-  | Const (c,u) -> ConstRef c, u
-  | Ind (ind,u) -> IndRef ind, u
-  | Construct (c,u) -> ConstructRef c, u
+let destRef sigma c = let open GlobRef in match repr_node sigma c with
+  | Constr.Node.Var (_, x) -> VarRef x, EInstance.empty
+  | Constr.Node.Const (_, (c,u)) -> ConstRef c, u
+  | Constr.Node.Ind (_, (ind,u)) -> IndRef ind, u
+  | Constr.Node.Construct (_, (c,u)) -> ConstructRef c, u
   | _ -> raise DestKO
 
 let decompose_app sigma c =
-  match kind sigma c with
-  | App (f,cl) -> (f, cl)
+  match repr_node sigma c with
+  | Constr.Node.App (_, f,cl) -> (f, cl)
   | _ -> (c,[||])
 
 let decompose_app_list sigma c =
-  match kind sigma c with
-    | App (f,cl) -> (f, Array.to_list cl)
+  match repr_node sigma c with
+    | Constr.Node.App (_, f,cl) -> (f, Array.to_list cl)
     | _ -> (c,[])
 
 let decompose_lambda sigma c =
-  let rec lamdec_rec l c = match kind sigma c with
-    | Lambda (x,t,c) -> lamdec_rec ((x,t)::l) c
-    | Cast (c,_,_)     -> lamdec_rec l c
+  let rec lamdec_rec l c = match repr_node sigma c with
+    | Constr.Node.Lambda (_, x,t,c) -> lamdec_rec ((x,t)::l) c
+    | Constr.Node.Cast (_, c,_,_)     -> lamdec_rec l c
     | _                -> l,c
   in
   lamdec_rec [] c
@@ -369,10 +377,10 @@ let decompose_lambda sigma c =
 let decompose_lambda_decls sigma c =
   let open Rel.Declaration in
   let rec lamdec_rec l c =
-    match kind sigma c with
-    | Lambda (x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | LetIn (x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Cast (c,_,_)    -> lamdec_rec l c
+    match repr_node sigma c with
+    | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l c
     | _               -> l,c
   in
   lamdec_rec Context.Rel.empty c
@@ -383,9 +391,9 @@ let decompose_lambda_n sigma n =
   let rec lamdec_rec l n c =
     if Int.equal n 0 then (l, c)
     else
-      match kind sigma c with
-      | Lambda (x, t, c) -> lamdec_rec ((x, t) :: l) (n - 1) c
-      | Cast (c, _, _) -> lamdec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Lambda (_, x, t, c) -> lamdec_rec ((x, t) :: l) (n - 1) c
+      | Constr.Node.Cast (_, c, _, _) -> lamdec_rec l n c
       | _ ->
         anomaly Pp.(str "decompose_lambda_n: not enough abstractions")
   in
@@ -398,10 +406,10 @@ let decompose_lambda_n_assum sigma n c =
   let rec lamdec_rec l n c =
     if Int.equal n 0 then l,c
     else
-      match kind sigma c with
-      | Lambda (x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
-      | Cast (c,_,_)    -> lamdec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
+      | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l n c
       | c -> anomaly Pp.(str "decompose_lambda_n_assum: not enough abstractions.")
   in
   lamdec_rec Context.Rel.empty n c
@@ -413,10 +421,10 @@ let decompose_lambda_n_decls sigma n =
   let rec lamdec_rec l n c =
     if Int.equal n 0 then l,c
     else
-      match kind sigma c with
-      | Lambda (x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (c,_,_)    -> lamdec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l n c
       | c -> anomaly Pp.(str "decompose_lambda_n_decls: not enough abstractions.")
   in
   lamdec_rec Context.Rel.empty n
@@ -428,10 +436,10 @@ let decompose_lambda_n_decls_opt sigma n c =
   let rec lamdec_rec l n c =
     if Int.equal n 0 then Some (l, c)
     else
-      match kind sigma c with
-      | Lambda (x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (c,_,_)    -> lamdec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l n c
       | _ -> None
   in
   lamdec_rec Context.Rel.empty n c
@@ -440,15 +448,15 @@ let rec to_lambda sigma n prod =
   if Int.equal n 0 then
     prod
   else
-    match kind sigma prod with
-      | Prod (na,ty,bd) -> mkLambda (na,ty,to_lambda sigma (n-1) bd)
-      | Cast (c,_,_) -> to_lambda sigma n c
+    match repr_node sigma prod with
+      | Constr.Node.Prod (_, na,ty,bd) -> mkLambda (na,ty,to_lambda sigma (n-1) bd)
+      | Constr.Node.Cast (_, c,_,_) -> to_lambda sigma n c
       | _   -> anomaly Pp.(str "Not enough products.")
 
 let decompose_prod sigma c =
-  let rec proddec_rec l c = match kind sigma c with
-    | Prod (x,t,c) -> proddec_rec ((x,t)::l) c
-    | Cast (c,_,_) -> proddec_rec l c
+  let rec proddec_rec l c = match repr_node sigma c with
+    | Constr.Node.Prod (_, x,t,c) -> proddec_rec ((x,t)::l) c
+    | Constr.Node.Cast (_, c,_,_) -> proddec_rec l c
     | _            -> l,c
   in
   proddec_rec [] c
@@ -459,9 +467,9 @@ let decompose_prod_n sigma n =
   let rec proddec_rec l n c =
     if Int.equal n 0 then (l, c)
     else
-      match kind sigma c with
-      | Prod (x, t, c) -> proddec_rec ((x, t) :: l) (n - 1) c
-      | Cast (c, _, _) -> proddec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Prod (_, x, t, c) -> proddec_rec ((x, t) :: l) (n - 1) c
+      | Constr.Node.Cast (_, c, _, _) -> proddec_rec l n c
       | _ ->
         anomaly Pp.(str "decompose_prod_n: not enough products")
   in
@@ -470,10 +478,10 @@ let decompose_prod_n sigma n =
 let decompose_prod_decls sigma c =
   let open Rel.Declaration in
   let rec proddec_rec l c =
-    match kind sigma c with
-    | Prod (x,t,c)    -> proddec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | LetIn (x,b,t,c) -> proddec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Cast (c,_,_)    -> proddec_rec l c
+    match repr_node sigma c with
+    | Constr.Node.Prod (_, x,t,c)    -> proddec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | Constr.Node.LetIn (_, x,b,t,c) -> proddec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Constr.Node.Cast (_, c,_,_)    -> proddec_rec l c
     | _               -> l,c
   in
   proddec_rec Context.Rel.empty c
@@ -485,10 +493,10 @@ let decompose_prod_n_decls sigma n c =
   let rec prodec_rec l n c =
     if Int.equal n 0 then l,c
     else
-      match kind sigma c with
-      | Prod (x,t,c)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (x,b,t,c) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (c,_,_)    -> prodec_rec l n c
+      match repr_node sigma c with
+      | Constr.Node.Prod (_, x,t,c)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)    -> prodec_rec l n c
       | c -> anomaly Pp.(str "decompose_prod_n_decls: not enough assumptions.")
   in
   prodec_rec Context.Rel.empty n c
@@ -574,8 +582,8 @@ let map_instance sigma f evk args =
 let map sigma f c =
   let f c = unsafe_to_constr (f (of_constr c)) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar (evk, args) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, (evk, args)) ->
     let args' = map_instance sigma f evk args in
     if args' == args then of_constr c else of_constr @@ Constr.mkEvar (evk, args')
   | _ -> of_constr (Constr.map f c)
@@ -583,8 +591,8 @@ let map sigma f c =
 let map_with_binders sigma g f l c =
   let f l c = unsafe_to_constr (f l (of_constr c)) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar (evk, args) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, (evk, args)) ->
     let args' = map_instance sigma (fun c -> f l c) evk args in
     if args' == args then of_constr c else of_constr @@ Constr.mkEvar (evk, args')
   | _ -> of_constr (Constr.map_with_binders g f l c)
@@ -601,8 +609,8 @@ let map_existential sigma f ((evk, args) as ev : existential) =
 let iter sigma f c =
   let f c = f (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar ((evk, _) as ev) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, ((evk, _) as ev)) ->
     let args = Evd.expand_existential0 sigma ev in
     List.iter (fun c -> f c) args
   | _ -> Constr.iter f c
@@ -731,8 +739,8 @@ let iter_with_full_binders env sigma g f n c =
 let iter_with_binders sigma g f n c =
   let f l c = f l (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar ((evk, _) as ev) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, ((evk, _) as ev)) ->
     let args = Evd.expand_existential0 sigma ev in
     List.iter (fun c -> f n c) args
   | _ -> Constr.iter_with_binders g f n c
@@ -740,8 +748,8 @@ let iter_with_binders sigma g f n c =
 let fold sigma f acc c =
   let f acc c = f acc (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar ((evk, _) as ev) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, ((evk, _) as ev)) ->
     let args = Evd.expand_existential0 sigma ev in
     List.fold_left f acc args
   | _ -> Constr.fold f acc c
@@ -749,15 +757,16 @@ let fold sigma f acc c =
 let fold_with_binders sigma g f e acc c =
   let f e acc c = f e acc (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
-  match Constr.kind c with
-  | Evar ((evk, _) as ev) ->
+  match Constr.repr_node c with
+  | Constr.Node.Evar (_, ((evk, _) as ev)) ->
     let args = Evd.expand_existential0 sigma ev in
     List.fold_left (fun acc c -> f e acc c) acc args
   | _ -> Constr.fold_constr_with_binders g f e acc c
 
 let compare_gen k eq_inst eq_sort eq_evars eq_constr nargs c1 c2 =
-  let k c = Constr.kind_nocast_gen k c in
-  (c1 == c2) || Constr.compare_head_gen_leq_with k k eq_inst eq_sort eq_evars eq_constr eq_constr nargs c1 c2
+  let k c = Constr.node_nocast_gen k c in
+  (c1 == c2) || Constr.compare_head_nodes_leq_with k k eq_inst eq_sort eq_evars eq_constr eq_constr nargs c1 c2
+
 
 let eq_existential sigma eq (evk1, args1) (evk2, args2) =
   if Evar.equal evk1 evk2 then
@@ -767,25 +776,25 @@ let eq_existential sigma eq (evk1, args1) (evk2, args2) =
   else false
 
 let eq_constr sigma c1 c2 =
-  let kind c = kind sigma c in
+  let kind c = repr_node sigma c in
   let eq_inst _ i1 i2 = EInstance.equal sigma i1 i2 in
   let eq_sorts s1 s2 = ESorts.equal sigma s1 s2 in
   let eq_existential eq e1 e2 = eq_existential sigma (eq 0) e1 e2 in
   let rec eq_constr nargs c1 c2 =
     compare_gen kind eq_inst eq_sorts (eq_existential eq_constr) eq_constr nargs c1 c2
   in
-  eq_constr 0 c1 c2
+  c1 == c2 || (not (Constr.hash_differs_noevar (unsafe_to_constr c1) (unsafe_to_constr c2)) && eq_constr 0 c1 c2)
 
 let eq_constr_nounivs sigma c1 c2 =
-  let kind c = kind sigma c in
+  let kind c = repr_node sigma c in
   let eq_existential eq e1 e2 = eq_existential sigma (eq 0) e1 e2 in
   let rec eq_constr nargs c1 c2 =
     compare_gen kind (fun _ _ _ -> true) (fun _ _ -> true) (eq_existential eq_constr) eq_constr nargs c1 c2
   in
-  eq_constr 0 c1 c2
+  c1 == c2 || (not (Constr.hash_differs_noevar (unsafe_to_constr c1) (unsafe_to_constr c2)) && eq_constr 0 c1 c2)
 
 let compare_constr sigma cmp c1 c2 =
-  let kind c = kind sigma c in
+  let kind c = repr_node sigma c in
   let eq_inst _ i1 i2 = EInstance.equal sigma i1 i2 in
   let eq_sorts s1 s2 = ESorts.equal sigma s1 s2 in
   let eq_existential eq e1 e2 = eq_existential sigma (eq 0) e1 e2 in
@@ -841,8 +850,8 @@ let eq_universes env sigma cstrs cv_pb refargs l l' =
 
 let test_constr_universes env sigma leq ?(nargs=0) m n =
   let open UnivProblem in
-  let kind c = kind sigma c in
   if m == n then Some Set.empty
+  else if Constr.hash_differs_noevar (unsafe_to_constr m) (unsafe_to_constr n) then None
   else
     let cstrs = ref Set.empty in
     let cv_pb = if leq then Conversion.CUMUL else Conversion.CONV in
@@ -866,17 +875,18 @@ let test_constr_universes env sigma leq ?(nargs=0) m n =
          true)
     in
     let eq_existential eq e1 e2 = eq_existential sigma (eq 0) e1 e2 in
-    let rec eq_constr' nargs m n = compare_gen kind eq_universes eq_sorts (eq_existential eq_constr') eq_constr' nargs m n in
-    let kind c = Constr.kind_nocast_gen kind c in
+    let node c = repr_node sigma c in
+    let rec eq_constr' nargs m n = compare_gen node eq_universes eq_sorts (eq_existential eq_constr') eq_constr' nargs m n in
+    let kind c = Constr.node_nocast_gen node c in
     let res =
       if leq then
         let rec compare_leq nargs m n =
-          Constr.compare_head_gen_leq_with kind kind leq_universes leq_sorts (eq_existential eq_constr')
+          Constr.compare_head_nodes_leq_with kind kind leq_universes leq_sorts (eq_existential eq_constr')
             eq_constr' leq_constr' nargs m n
         and leq_constr' nargs m n = m == n || compare_leq nargs m n in
         compare_leq nargs m n
       else
-        Constr.compare_head_gen_leq_with kind kind eq_universes eq_sorts (eq_existential eq_constr') eq_constr' eq_constr' nargs m n
+        Constr.compare_head_nodes_leq_with kind kind eq_universes eq_sorts (eq_existential eq_constr') eq_constr' eq_constr' nargs m n
     in
     if res then Some !cstrs else None
 
@@ -898,12 +908,15 @@ let compare_head_gen_proj env sigma equ eqs eqev eqc' nargs m n =
           else false
       | _ -> false)
   | _ ->
-    let kind c = Constr.kind_nocast_gen kind c in
-    Constr.compare_head_gen_leq_with kind kind equ eqs eqev eqc' eqc' nargs m n
+    let node c = Constr.node_nocast_gen (fun c -> repr_node sigma c) c in
+    Constr.compare_head_nodes_leq_with node node equ eqs eqev eqc' eqc' nargs m n
 
 let eq_constr_universes_proj env sigma m n =
   let open UnivProblem in
   if m == n then Some Set.empty
+  (* Tested first: this is called on every subterm of a term when looking for
+     occurrences, and nearly always fails here, before anything is allocated. *)
+  else if Constr.hash_differs_noevar_noproj (unsafe_to_constr m) (unsafe_to_constr n) then None
   else
     let cstrs = ref Set.empty in
     let eq_universes ref l l' = eq_universes env sigma cstrs Conversion.CONV ref l l' in
@@ -920,8 +933,7 @@ let eq_constr_universes_proj env sigma m n =
     let rec eq_constr' nargs m n =
       m == n || compare_head_gen_proj env sigma eq_universes eq_sorts (eq_existential eq_constr') eq_constr' nargs m n
     in
-    let res = eq_constr' 0 m n in
-    if res then Some !cstrs else None
+    if eq_constr' 0 m n then Some !cstrs else None
 
 let add_universes_of_instance sigma (qs,us) u =
   let u = EInstance.kind sigma u in
@@ -958,6 +970,8 @@ let univs_and_qvars_visitor sigma =
 let universes_of_constr ?(init=Sorts.Quality.Set.empty,Univ.Level.Set.empty) sigma c =
   let visit = univs_and_qvars_visitor sigma in
   let rec aux s c =
+    let raw = unsafe_to_constr c in
+    if not (Constr.may_have_univ raw || Constr.may_have_evar raw) then s else
     let kc = kind sigma c in
     let s = Vars.visit_kind_univs visit s kc in
     match kc with
@@ -1056,8 +1070,16 @@ let subst_instance_relevance subst r =
   ERelevance.make r
 
 (** Operations that dot NOT commute with evar-normalization *)
+(* Without evars these are the kernel functions, which answer from the bound
+   stored in the term whenever it is precise.  With evars, a subterm which is
+   closed and whose expansion is itself has nothing to report. *)
+let inert_closed = Expand.inert_closed
+
 let noccurn sigma n term =
+  let raw = unsafe_to_constr term in
+  if not (Constr.may_have_evar raw) then Vars.noccurn n raw else
   let rec occur_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel m -> if Int.equal m n then raise LocalOccur
@@ -1071,7 +1093,10 @@ let noccurn sigma n term =
   try occur_rec n h term; true with LocalOccur -> false
 
 let noccur_between sigma n m term =
+  let raw = unsafe_to_constr term in
+  if not (Constr.may_have_evar raw) then Vars.noccur_between n m raw else
   let rec occur_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel p -> if n<=p && p<n+m then raise LocalOccur
@@ -1085,7 +1110,10 @@ let noccur_between sigma n m term =
   try occur_rec n h term; true with LocalOccur -> false
 
 let closedn sigma n c =
+  let raw = unsafe_to_constr c in
+  if not (Constr.may_have_evar raw) then Vars.closedn n raw else
   let rec closed_rec n h c =
+    if inert_closed h c then () else
     let (h, knd) = Expand.kind sigma h c in
     match knd with
     | Rel m -> if m>n then raise LocalOccur

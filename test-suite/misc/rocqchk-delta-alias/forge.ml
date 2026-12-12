@@ -53,8 +53,10 @@ let find_field name structure =
     else
       let item = field cell 0 in
       let label = field item 0 in
-      if not (Obj.is_int label) && Obj.tag label = Obj.string_tag
-         && String.equal (Obj.obj label) name
+      (* a label is an identifier: a pair of a hash and a string *)
+      if not (Obj.is_int label) && Obj.tag label = 0 && Obj.size label = 2
+         && Obj.tag (field label 1) = Obj.string_tag
+         && String.equal (Obj.obj (field label 1)) name
       then field item 1
       else loop (field cell 1)
   in

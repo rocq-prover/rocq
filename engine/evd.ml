@@ -508,8 +508,8 @@ let find d e =
 let rec thin_val = function
   | [] -> []
   | (id, c) :: tl ->
-    match Constr.kind c with
-    | Constr.Var v ->
+    match Constr.repr_node c with
+    | Constr.Node.Var (_, v) ->
       if Id.equal id v then thin_val tl
       else (id, make_substituend c) :: (thin_val tl)
     | _ -> (id, make_substituend c) :: (thin_val tl)
@@ -525,13 +525,13 @@ let replace_vars sigma var_alist x =
   match var_alist with
   | [] -> x
   | _ ->
-    let rec substrec n c = match Constr.kind c with
-    | Constr.Var id ->
+    let rec substrec n c = match Constr.repr_node c with
+    | Constr.Node.Var (_, id) ->
       begin match find_var id var_alist with
       | var -> (lift_substituend n var)
       | exception Not_found -> c
       end
-    | Constr.Evar (evk, args) ->
+    | Constr.Node.Evar (_, (evk, args)) ->
       let EvarInfo evi = find sigma evk in
       let args' = substrec_instance n (evar_filtered_context evi) args in
       if args' == args then c
@@ -823,6 +823,17 @@ let evar_handler sigma =
   let qual_equal q1 q2 = UState.check_eq_quality sigma.universes q1 q2 in
   { CClosure.evar_expand; evar_irrelevant; evar_repack; qvar_irrelevant; qual_equal; abstr_const }
 
+(* The handler is requested for every conversion and reduction, most of the
+   time for the evar map of the previous request. *)
+let evar_handler_cache = ref None
+
+let evar_handler sigma = match !evar_handler_cache with
+| Some (sigma', h) when sigma' == sigma -> h
+| _ ->
+  let h = evar_handler sigma in
+  evar_handler_cache := Some (sigma, h);
+  h
+
 let existential_type_opt d (n, args) =
   match find_undefined d n with
   | exception Not_found -> None
@@ -840,7 +851,10 @@ let add_poly_constraints ?src d c =
   { d with universes = UState.add_poly_constraints ?src d.universes c }
 
 let add_constraints d c =
-  { d with universes = UState.add_constraints d.universes c }
+  (* Syntactic equality tests report their universe constraints this way and
+     most often have none. *)
+  if UnivProblem.Set.is_empty c then d
+  else { d with universes = UState.add_constraints d.universes c }
 
 (*** /Lifting... ***)
 
@@ -1555,6 +1569,8 @@ sig
     handle * (constr, constr, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term
   val expand : evar_map -> handle -> constr -> constr
   val expand_instance : skip: bool -> undefined evar_info -> handle -> econstr SList.t -> econstr SList.t
+  val no_evar : handle -> constr -> bool
+  val no_evar_no_meta : handle -> constr -> bool
 end =
 struct
 
@@ -1648,20 +1664,32 @@ let rec kind sigma h c = match Constr.kind c with
 | Int _ | Float _ | String _ | Array _ as c0 ->
   (h, c0)
 
+(* If the term has no evar, and no variable when the handle carries a
+   substitution, its expansion only differs from it by the lifting. *)
+let[@inline] no_evar h c =
+  not (Constr.may_have_evar c)
+  && (Id.Map.is_empty h.h_clos.evc_map || not (Constr.may_have_var c))
+
+let[@inline] no_evar_no_meta h c =
+  not (Constr.may_have_evar c || Constr.may_have_meta c)
+  && (Id.Map.is_empty h.h_clos.evc_map || not (Constr.may_have_var c))
+
 let expand0 sigma h c =
   let lift h = liftn_handle 1 h in
-  let rec aux h c = match Constr.kind c with
-  | Rel n ->
+  let rec aux h c =
+    if Constr.definitely_closedn 0 c && no_evar h c then c else
+    match Constr.repr_node c with
+  | Constr.Node.Rel (_, n) ->
     let n' = Esubst.reloc_rel n h.h_lift in
     if Int.equal n n' then c else mkRel n'
-  | Var id ->
+  | Constr.Node.Var (_, id) ->
     begin match find_clos h.h_clos id with
     | None -> c
     | Some (k, clos, v) ->
       let h = { h_clos = clos; h_lift = Esubst.el_shft k h.h_lift } in
       aux h v
     end
-  | Evar (evk, args) ->
+  | Constr.Node.Evar (_, (evk, args)) ->
     (* for efficiency do not expand evars, just their instance *)
     let EvarInfo evi = find sigma evk in
     let push decl c args =
@@ -1744,32 +1772,69 @@ module MiniEConstr = struct
 
   type t = econstr
 
-  let rec whd_evar sigma c =
-    match Constr.kind c with
-    | Evar ev ->
+  let rec whd_evar_slow sigma c =
+    (* [same ev knd]: [knd] is the view of the undefined evar [ev] itself *)
+    let same (evk, args) knd = match knd with
+      | Evar (evk', args') -> Evar.equal evk evk' && args == args'
+      | _ -> false
+    in
+    match Constr.repr_node c with
+    | Constr.Node.Evar (_, (evk, _ as ev)) ->
+      (* an undefined evar is its own head normal form *)
+      if Option.is_empty (EvMap.find_opt evk sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
-      if Constr.kind c == knd then c
+      if same ev knd then c
       else whd_kind sigma h knd
-    | App (f, args) when isEvar f ->
+    | Constr.Node.App (_, f, args) when isEvar f ->
       (* Enforce smart constructor invariant on applications *)
+      if Option.is_empty (EvMap.find_opt (fst (destEvar f)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle f in
-      if Constr.kind f == knd then c
+      if same (destEvar f) knd then c
       else mkApp (whd_kind sigma h knd, args)
-    | Cast (c0, k, t) when isEvar c0 ->
+    | Constr.Node.Cast (_, c0, k, t) when isEvar c0 ->
       (* Enforce smart constructor invariant on casts. *)
+      if Option.is_empty (EvMap.find_opt (fst (destEvar c0)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c0 in
-      if Constr.kind c0 == knd then c
+      if same (destEvar c0) knd then c
       else mkCast (whd_kind sigma h knd, k, t)
     | _ -> c
   and whd_kind sigma h knd =
     (* we need to force the head as Expand.expand does not expand evar subterms *)
-    whd_evar sigma (Expand.expand sigma h (Constr.of_kind knd))
+    whd_evar_slow sigma (Expand.expand sigma h (Constr.of_kind knd))
+
+  (* A node without evar is its own evar-head-normal form: skip the call. *)
+  let[@inline] whd_evar sigma c =
+    if Constr.may_have_evar c then whd_evar_slow sigma c else c
 
   let mkLEvar = mkLEvar
   let replace_vars = replace_vars
-  let kind sigma c = Constr.kind (whd_evar sigma c)
+  let[@inline] kind sigma c = Constr.kind (whd_evar sigma c)
+  let[@inline] repr_node sigma c = Constr.repr_node (whd_evar sigma c)
   let kind_upto = kind
   let of_kind = Constr.of_kind
+  (* The specialized constructors build the node directly, without the
+     intermediate [kind_of_term] block of [of_kind]. *)
+  let mkRel = Constr.mkRel
+  let mkVar = Constr.mkVar
+  let mkMeta = Constr.mkMeta
+  let mkEvar = Constr.mkEvar
+  let mkSort = Constr.mkSort
+  let mkCast = Constr.mkCast
+  let mkProd = Constr.mkProd
+  let mkLambda = Constr.mkLambda
+  let mkLetIn = Constr.mkLetIn
+  let mkApp = Constr.mkApp
+  let mkConstU = Constr.mkConstU
+  let mkIndU = Constr.mkIndU
+  let mkConstructU = Constr.mkConstructU
+  let mkCase = Constr.mkCase
+  let mkFix = Constr.mkFix
+  let mkCoFix = Constr.mkCoFix
+  let mkProj = Constr.mkProj
+  let mkInt = Constr.mkInt
+  let mkFloat = Constr.mkFloat
+  let mkString = Constr.mkString
+  let mkArray = Constr.mkArray
   let of_constr c = c
   let of_constr_array v = v
   let unsafe_to_constr c = c
@@ -1815,13 +1880,20 @@ module MiniEConstr = struct
       let k = clos.evc_lift + ans in
       Some (lift_substituend k v)
     in
-    let rec self clos c = match Constr.kind c with
-    | Var id ->
+    let no_evar_next () = () in
+    let rec self clos c =
+      (* Without evars, only the variables bound by an enclosing evar instance
+         and the universes are left to substitute. *)
+      if not (Constr.may_have_evar c)
+         && (Id.Map.is_empty clos.evc_map || not (Constr.may_have_var c))
+      then map_no_evars () c
+      else match Constr.repr_node c with
+    | Constr.Node.Var (_, id) ->
       begin match find clos id with
       | None -> c
       | Some v -> v
       end
-    | Evar (evk, args) ->
+    | Constr.Node.Evar (_, (evk, args)) ->
       begin match EvMap.find_opt evk sigma.defn_evars with
       | None ->
         let () = saw_evar := true in
@@ -1866,6 +1938,11 @@ module MiniEConstr = struct
       end
     | _ ->
       UnivSubst.map_universes_opt_subst_with_binders next self relevance_value qvar_value univ_value clos c
+    and map_no_evars () c =
+      if not (Constr.may_have_univ c) then c
+      else
+        UnivSubst.map_universes_opt_subst_with_binders
+          no_evar_next map_no_evars relevance_value qvar_value univ_value () c
     in
     let clos = {
       evc_lift = 0;
@@ -1874,16 +1951,16 @@ module MiniEConstr = struct
       evc_map = Id.Map.empty;
       evc_cache = ref Int.Map.empty;
     } in
-    let c = self clos c in
+    (* No evar can occur in a term whose exact syntactic summary is negative.
+       With the initially empty closure, conversion then only needs universe
+       normalization.  In particular, [map_no_evars] avoids the evar dispatch
+       at every node. *)
+    let c =
+      if Constr.may_have_evar c then self clos c else map_no_evars () c
+    in
     !saw_evar, c
 
-  let check_evar c =
-    let exception SawEvar in
-    let rec iter c = match Constr.kind c with
-      | Evar _ -> raise SawEvar
-      | _ -> Constr.iter iter c
-    in
-    try iter c; false with SawEvar -> true
+  let check_evar = Constr.may_have_evar
 
   let to_constr ?(abort_on_undefined_evars=true) sigma c =
     let saw_evar, c = to_constr_gen ~expand:true ~ignore_missing:false sigma c in
@@ -1919,13 +1996,16 @@ end
 (* excluding defined evars *)
 
 let evars_of_term evd c =
-  let rec evrec acc c =
-    let c = MiniEConstr.whd_evar evd c in
-    match kind c with
-    | Evar (n, l) -> Evar.Set.add n (SList.Skip.fold evrec acc l)
-    | _ -> Constr.fold evrec acc c
-  in
-  evrec Evar.Set.empty c
+  if not (Constr.may_have_evar c) then Evar.Set.empty
+  else
+    let rec evrec acc c =
+      if not (Constr.may_have_evar c) then acc else
+      let c = MiniEConstr.whd_evar evd c in
+      match kind c with
+      | Evar (n, l) -> Evar.Set.add n (SList.Skip.fold evrec acc l)
+      | _ -> Constr.fold evrec acc c
+    in
+    evrec Evar.Set.empty c
 
 let evars_of_named_context evd nc =
   Context.Named.fold_outside
