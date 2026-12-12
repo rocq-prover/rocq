@@ -672,6 +672,20 @@ val compare_head_gen_leq_with :
   'v constr_compare_fn ->
   'v constr_compare_fn
 
+(** The same, on nodes: see {!repr_node}. *)
+val compare_head_nodes_leq_with :
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  'univs instance_compare_fn ->
+  ('sort -> 'sort -> bool) ->
+  ('v pexistential -> 'v pexistential -> bool) ->
+  'v constr_compare_fn ->
+  'v constr_compare_fn ->
+  'v constr_compare_fn
+
+val node_nocast_gen : ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t) ->
+  ('v -> ('v, 'v, 'sort, 'univs, 'r) Node.t)
+
 val eq_invert : ('a -> 'a -> bool)
   -> 'a pcase_invert -> 'a pcase_invert -> bool
 
