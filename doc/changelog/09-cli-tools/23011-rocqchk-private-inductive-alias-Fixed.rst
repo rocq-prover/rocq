@@ -4,4 +4,7 @@
   of the inductive type. ``rocqchk`` now accepts such aliases. It still
   refuses any other difference in privacy between an inductive type and its
   alias, and it still refuses pattern matching on a private inductive type
-  outside its module.
+  outside its module
+  (`#23011 <https://github.com/rocq-prover/rocq/pull/23011>`_,
+  fixes `#23010 <https://github.com/rocq-prover/rocq/issues/23010>`_,
+  by Sami Jawhar).
