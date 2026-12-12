@@ -104,9 +104,6 @@ let parse arglist : t =
         (* Non deprecated options *)
         | "-output-context" ->
           { oval with output_context = true }
-        | "-position-free-library" ->
-          Library.position_free_library := true;
-          oval
         |"-beautify" -> { oval with beautify = true }
         (* Output filename *)
         | "-o" ->
