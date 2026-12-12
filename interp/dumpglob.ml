@@ -180,7 +180,7 @@ let remove_sections dir =
 
 let interval loc =
   let loc1,loc2 = Loc.unloc loc in
-  loc1, loc2-1
+  Loc.offset_to_source loc1, Loc.offset_to_source loc2 - 1
 
 let dump_ref ?loc filepath modpath ident ty =
   match get_output () with

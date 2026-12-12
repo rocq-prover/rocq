@@ -51,12 +51,14 @@ let contents x = x
 
 let empty_aux_file = H.empty
 
-let get ?loc aux key = M.find key (H.find (Option.cata Loc.unloc (0,0) loc) aux)
+let unloc loc = Loc.unloc (Loc.to_source loc)
+
+let get ?loc aux key = M.find key (H.find (Option.cata unloc (0,0) loc) aux)
 
 let record_in_aux_at ?loc key v =
   Option.iter (fun oc ->
       match loc with
-      | Some loc -> let i, j = Loc.unloc loc in
+      | Some loc -> let i, j = unloc loc in
                     Printf.fprintf oc "%d %d %s %S\n" i j key v
       | None     -> Printf.fprintf oc "0 0 %s %S\n" key v
     ) !oc

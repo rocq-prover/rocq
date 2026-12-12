@@ -31,6 +31,14 @@ val max_peek_loc : ('e,'a) t -> Loc.t
     be positive. *)
 val get_relative_loc : int -> ('e,'a) t -> Loc.t
 
+(** [reset_loc e strm] makes the next element the origin of the
+    locations: from then on, the locations of [strm] are counted from
+    the start of that element ({!Loc.relative_to}), and so is the
+    location before it, which {!current_loc} returns until it is
+    consumed. Returns the origin, in the coordinates of the input, or
+    [None] at the end of the stream. *)
+val reset_loc : 'e -> ('e,'a) t -> Loc.origin option
+
 (** Lifted usual function on streams *)
 
 val count : ('e,'a) t -> int

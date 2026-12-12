@@ -31,6 +31,10 @@ rocq compile specific options:\
 \n  -vos                   process statements but ignore opaque proofs, and produce a .vos file\
 \n  -vok                   process the file by loading .vos instead of .vo files for\
 \n                         dependencies, and produce an empty .vok file on success\
+\n  -command-relative-locations\
+\n                         record the source locations of each command relative to\
+\n                         the start of that command, so that editing earlier text\
+\n                         does not change the library\
 \n"
 }
 
