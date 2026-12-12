@@ -640,22 +640,22 @@ let destFLambda clos_fun t =
    Makes variable access much faster *)
 let mk_clos (e:usubs) t =
   match Constr.repr_node t with
-    | Constr.Node.Rel (i, _) ->
+    | Constr.Node.Rel (_, i) ->
       begin match clos_rel (fst e) i with
       | Regular v -> v
       | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
       end
-    | Constr.Node.Var (x, _) -> {fid=default_fid; mark = Red; term = FFlex (VarKey x) }
-    | Constr.Node.Const (c, _) -> {fid=default_fid; mark = Red; term = FFlex (ConstKey (usubst_punivs e c)) }
-    | Constr.Node.Sort (s, _) ->
+    | Constr.Node.Var (_, x) -> {fid=default_fid; mark = Red; term = FFlex (VarKey x) }
+    | Constr.Node.Const (_, c) -> {fid=default_fid; mark = Red; term = FFlex (ConstKey (usubst_punivs e c)) }
+    | Constr.Node.Sort (_, s) ->
       let s = usubst_sort e s in
       {fid=default_fid; mark = Ntrl; term = FAtom (mkSort s) }
     | Constr.Node.Meta _ -> {fid=default_fid; mark = Ntrl; term = FAtom t }
-    | Constr.Node.Ind (kn, _) -> {fid=default_fid; mark = Ntrl; term = FInd (usubst_punivs e kn) }
-    | Constr.Node.Construct (kn, _) -> {fid=default_fid; mark = Cstr; term = FConstruct (usubst_punivs e kn,[||]) }
-    | Constr.Node.Int (i, _) -> {fid=default_fid; mark = Cstr; term = FInt i}
-    | Constr.Node.Float (f, _) -> {fid=default_fid; mark = Cstr; term = FFloat f}
-    | Constr.Node.String (s, _) -> {fid=default_fid; mark = Cstr; term = FString s}
+    | Constr.Node.Ind (_, kn) -> {fid=default_fid; mark = Ntrl; term = FInd (usubst_punivs e kn) }
+    | Constr.Node.Construct (_, kn) -> {fid=default_fid; mark = Cstr; term = FConstruct (usubst_punivs e kn,[||]) }
+    | Constr.Node.Int (_, i) -> {fid=default_fid; mark = Cstr; term = FInt i}
+    | Constr.Node.Float (_, f) -> {fid=default_fid; mark = Cstr; term = FFloat f}
+    | Constr.Node.String (_, s) -> {fid=default_fid; mark = Cstr; term = FString s}
     | (Constr.Node.CoFix _|Constr.Node.Lambda _|Constr.Node.Fix _|Constr.Node.Prod _|Constr.Node.Evar _|Constr.Node.App _|Constr.Node.Case _|Constr.Node.Cast _|Constr.Node.LetIn _|Constr.Node.Proj _|Constr.Node.Array _) ->
         {fid=default_fid; mark = Red; term = FCLOS(t,e)}
   (* Invariant, pattern variables under apps are deferred to knht by being wrapped in FCLOS *)
@@ -801,10 +801,10 @@ let rec subst_constr (subst,usubst as e) c =
   then c else
   let c = Vars.map_constr_relevance (usubst_relevance e) c in
   match [@ocaml.warning "-4"] Constr.repr_node c with
-| Constr.Node.App (f, args, _) ->
+| Constr.Node.App (_, f, args) ->
   let args = Array.Fun1.map subst_constr e args in
   begin match [@ocaml.warning "-4"] Constr.repr_node f with
-  | Constr.Node.Rel (i, _) ->
+  | Constr.Node.Rel (_, i) ->
     begin match expand_rel i subst with
     | Inl (k, Inl lazy v) -> mkApp (Vars.lift_substituend k v, args)
     | Inr (m, _) -> mkApp (mkRel m, args)
@@ -816,18 +816,18 @@ let rec subst_constr (subst,usubst as e) c =
     end
   | _ -> mkApp (subst_constr e f, args)
   end
-| Constr.Node.Rel (i, _) ->
+| Constr.Node.Rel (_, i) ->
   begin match expand_rel i subst with
   | Inl (k, Inl lazy v) -> Vars.lift_substituend k v
   | Inl (k, Inr (nargs, term)) -> assert (Int.equal nargs 0); Vars.lift k term
   | Inr (m, _) -> mkRel m
   end
 | Constr.Node.Const _ | Constr.Node.Ind _ | Constr.Node.Construct _ | Constr.Node.Sort _ -> subst_instance_constr usubst c
-| Constr.Node.Case (ci, u, pms, p, iv, discr, br, _) ->
+| Constr.Node.Case (_, ci, u, pms, p, iv, discr, br) ->
   let u' = usubst_instance e u in
   let c = if u == u' then c else mkCase (ci, u', pms, p, iv, discr, br) in
   Constr.map_with_binders usubs_lift subst_constr e c
-| Constr.Node.Array (u,elems,def,ty, _) ->
+| Constr.Node.Array (_, u,elems,def,ty) ->
   let u' = usubst_instance e u in
   let c = if u == u' then c else mkArray (u',elems,def,ty) in
   Constr.map_with_binders usubs_lift subst_constr e c
@@ -1873,14 +1873,14 @@ let rec knh info m stk =
 (* The same for pure terms *)
 and knht info e t stk =
   match Constr.repr_node t with
-  | Constr.Node.Rel (n, _) ->
+  | Constr.Node.Rel (_, n) ->
     begin match clos_rel (fst e) n with
     | Regular v -> knh info v stk
     | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
     end
-  | Constr.Node.App (f, args, _) ->
+  | Constr.Node.App (_, f, args) ->
     begin match [@ocaml.warning "-4"] Constr.repr_node f with
-    | Constr.Node.Rel (n, _) ->
+    | Constr.Node.Rel (_, n) ->
       let args = mk_clos_vect e args in
       begin match clos_rel (fst e) n with
       | Regular t -> knh info t (append_stack args stk)
@@ -1893,24 +1893,24 @@ and knht info e t stk =
       end
     | _ -> knht info e f (append_stack (mk_clos_vect e args) stk)
     end
-    | Constr.Node.Case (ci,u,pms,(_,r as p),NoInvert,t,br, _) ->
+    | Constr.Node.Case (_, ci,u,pms,(_,r as p),NoInvert,t,br) ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         knht info e t (ZcaseT(ci, u, pms, p, br, e)::stk)
-    | Constr.Node.Case (ci,u,pms,(_,r as p),CaseInvert{indices},t,br, _) ->
+    | Constr.Node.Case (_, ci,u,pms,(_,r as p),CaseInvert{indices},t,br) ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         let term = FCaseInvert (ci, u, pms, p, (Array.map (mk_clos e) indices), mk_clos e t, br, e) in
         { fid=default_fid; mark = Red; term }, stk
-    | Constr.Node.Fix ((((_, n), (lna, _, _)) as fx), _) ->
+    | Constr.Node.Fix (_, (((_, n), (lna, _, _)) as fx)) ->
       if is_irrelevant info (usubst_relevance e (lna.(n)).binder_relevance) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         knh info { fid=default_fid; mark = Cstr; term = FFix (fx, e) } stk
-    | Constr.Node.Cast (a,_,_, _) -> knht info e a stk
-    | Constr.Node.Proj (p, r, c, _) ->
+    | Constr.Node.Cast (_, a,_,_) -> knht info e a stk
+    | Constr.Node.Proj (_, p, r, c) ->
       let r = usubst_relevance e r in
       if is_irrelevant info r then
         (mk_irrelevant, skip_irrelevant_stack info stk)
@@ -1920,14 +1920,14 @@ and knht info e t stk =
       end
     | Constr.Node.Construct _ -> knh info (mk_clos e t) stk
     | (Constr.Node.Ind _|Constr.Node.Const _|Constr.Node.Var _|Constr.Node.Meta _ | Constr.Node.Sort _ | Constr.Node.Int _|Constr.Node.Float _|Constr.Node.String _) -> (mk_clos e t, stk)
-    | Constr.Node.CoFix (cfx, _) ->
+    | Constr.Node.CoFix (_, cfx) ->
       { fid=default_fid; mark = Cstr; term = FCoFix (cfx,e) }, stk
     | Constr.Node.Lambda _ -> { fid=default_fid; mark = Cstr ; term = mk_lambda e t }, stk
-    | Constr.Node.Prod (n, t, c, _) ->
+    | Constr.Node.Prod (_, n, t, c) ->
       { fid=default_fid; mark = Ntrl; term = FProd (n, mk_clos e t, c, e) }, stk
-    | Constr.Node.LetIn (n,b,t,c, _) ->
+    | Constr.Node.LetIn (_, n,b,t,c) ->
       { fid=default_fid; mark = Red; term = FLetIn (n, mk_clos e b, mk_clos e t, c, e) }, stk
-    | Constr.Node.Evar (ev, _) ->
+    | Constr.Node.Evar (_, ev) ->
       begin match info.i_cache.i_sigma.evar_expand ev with
       | EvarDefined c -> knht info e c stk
       | EvarUndefined (evk, args) ->
@@ -1938,7 +1938,7 @@ and knht info e t stk =
           let repack = info.i_cache.i_sigma.evar_repack in
           { fid=default_fid; mark = Ntrl; term = FEvar (evk, args, e, repack) }, stk
       end
-    | Constr.Node.Array (u,t,def,ty, _) ->
+    | Constr.Node.Array (_, u,t,def,ty) ->
       let u = usubst_instance e u in
       let len = Array.length t in
       let ty = mk_clos e ty in
@@ -2237,7 +2237,7 @@ and match_head red info tab ~pat_state next depth states patterns t stack =
     let loc = LocStart { elims; depth; stack=append_stack args stack; next=Continue next } in
     match_main red info tab ~pat_state states loc
   | FAtom t' -> begin match [@ocaml.warning "-4"] Constr.repr_node t' with
-    | Constr.Node.Sort (s, _) ->
+    | Constr.Node.Sort (_, s) ->
       let elims, states = extract_or_kill2 (function [@ocaml.warning "-4"]
       | (PHSort ps, elims), psubst ->
         let subst = Sorts.pattern_match ps s psubst.subst in
@@ -2558,24 +2558,24 @@ and klt info tab e t =
   else klt_kind info tab e t
 
 and klt_kind info tab e t = match Constr.repr_node t with
-| Constr.Node.Rel (i, _) ->
+| Constr.Node.Rel (_, i) ->
   begin match expand_rel i (fst e) with
   | Inl (n, Regular mt) -> kl info tab @@ lift_fconstr n mt
   | Inl (n, HigherOrder (nargs, term)) -> assert (Int.equal nargs 0); kl info tab @@ lift_fconstr n term
   | Inr (k, None) -> if Int.equal k i then t else mkRel k
   | Inr (k, Some p) -> kl info tab @@ lift_fconstr (k-p) {fid=default_fid; mark=Red;term=FFlex(RelKey p)}
   end
-| Constr.Node.App (hd, args, _) ->
+| Constr.Node.App (_, hd, args) ->
   let is_stuck = match Constr.repr_node hd with
   | Constr.Node.Rel _ -> false (* For AppRel, in case of a higher-order substitution, knit correctly deals with it *)
   | Constr.Node.Ind _ | Constr.Node.Construct _ -> true
   | Constr.Node.CoFix _ | Constr.Node.Lambda _ | Constr.Node.Fix _ | Constr.Node.Prod _ | Constr.Node.Evar _ | Constr.Node.Case _
   | Constr.Node.Cast _ | Constr.Node.LetIn _ | Constr.Node.Proj _ | Constr.Node.Array _ | Constr.Node.Meta _ | Constr.Node.Sort _ | Constr.Node.Int _
   | Constr.Node.Float _ | Constr.Node.String _ -> false
-  | Constr.Node.Const ((cst, _), _) ->
+  | Constr.Node.Const (_, (cst, _)) ->
     let ts = RedFlags.red_transparent info.i_flags in
     not @@ TransparentState.is_transparent_constant ts cst
-  | Constr.Node.Var (id, _) ->
+  | Constr.Node.Var (_, id) ->
     let ts = RedFlags.red_transparent info.i_flags in
     not @@ TransparentState.is_transparent_variable ts id
   | Constr.Node.App _ -> assert false
@@ -2590,19 +2590,19 @@ and klt_kind info tab e t = match Constr.repr_node t with
     let (nm,s) = knit info tab e t [] in
     let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
     zip_term info tab (norm_head info tab nm) s
-| Constr.Node.Lambda (na, u, c, _) ->
+| Constr.Node.Lambda (_, na, u, c) ->
   let na' = usubst_binder e na in
   let u' = klt info tab e u in
   let c' = klt (push_relevance info na') tab (usubs_lift e) c in
   if na' == na && u' == u && c' == c then t
   else mkLambda (na', u', c')
-| Constr.Node.Prod (na, u, v, _) ->
+| Constr.Node.Prod (_, na, u, v) ->
   let na' = usubst_binder e na in
   let u' = klt info tab e u in
   let v' = klt (push_relevance info na') tab (usubs_lift e) v in
   if na' == na && u' == u && v' == v then t
   else mkProd (na', u', v')
-| Constr.Node.Cast (t, _, _, _) -> klt info tab e t
+| Constr.Node.Cast (_, t, _, _) -> klt info tab e t
 | Constr.Node.Var _ | Constr.Node.Const _ | Constr.Node.CoFix _ | Constr.Node.Fix _ | Constr.Node.Evar _ | Constr.Node.Case _ | Constr.Node.LetIn _ | Constr.Node.Proj _ | Constr.Node.Array _ ->
   let share = info.i_cache.i_share in
   let (nm,s) = knit info tab e t [] in

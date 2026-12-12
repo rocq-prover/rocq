@@ -156,21 +156,21 @@ let refresh_universes ?(allowed_evars=AllowedEvars.all) ?(status=univ_rigid) ?(o
   (* Refresh the types of evars under template polymorphic references *)
   let rec refresh_term_evars ~onevars ~top t =
     match EConstr.repr_node !evdref t with
-    | Constr.Node.App (f, args, _) when Termops.is_template_polymorphic_ref env !evdref f ->
+    | Constr.Node.App (_, f, args) when Termops.is_template_polymorphic_ref env !evdref f ->
       let pos = get_polymorphic_positions env !evdref f in
         refresh_polymorphic_positions args pos; t
-    | Constr.Node.App (f, args, _) when top && isEvar !evdref f ->
+    | Constr.Node.App (_, f, args) when top && isEvar !evdref f ->
        let f' = refresh_term_evars ~onevars:true ~top:false f in
        let args' = Array.map (refresh_term_evars ~onevars ~top:false) args in
        if f' == f && args' == args then t
        else mkApp (f', args')
-    | Constr.Node.Evar ((ev, a), _) when onevars && AllowedEvars.mem allowed_evars !evdref ev ->
+    | Constr.Node.Evar (_, (ev, a)) when onevars && AllowedEvars.mem allowed_evars !evdref ev ->
       let evi = Evd.find_undefined !evdref ev in
       let ty = Evd.evar_concl evi in
       let ty' = refresh ~onlyalg univ_flexible ~direction:true ty in
       if ty == ty' then t
       else (evdref := Evd.downcast ev ty' !evdref; t)
-    | Constr.Node.Sort (s, _) ->
+    | Constr.Node.Sort (_, s) ->
        (match ESorts.kind !evdref s with
         | Type u when not (Univ.Universe.is_levels u) ->
            refresh_sort Evd.univ_flexible ~direction:false s

@@ -112,8 +112,8 @@ let rec to_lambda n prod =
     prod
   else
     match Constr.repr_node prod with
-      | Constr.Node.Prod (na,ty,bd, _) -> mkLambda (na,ty,to_lambda (n-1) bd)
-      | Constr.Node.Cast (c,_,_, _) -> to_lambda n c
+      | Constr.Node.Prod (_, na,ty,bd) -> mkLambda (na,ty,to_lambda (n-1) bd)
+      | Constr.Node.Cast (_, c,_,_) -> to_lambda n c
       | _   -> anomaly Pp.(str "Not enough lambda's.")
 
 let rec to_prod n lam =
@@ -121,8 +121,8 @@ let rec to_prod n lam =
     lam
   else
     match Constr.repr_node lam with
-      | Constr.Node.Lambda (na,ty,bd, _) -> mkProd (na,ty,to_prod (n-1) bd)
-      | Constr.Node.Cast (c,_,_, _) -> to_prod n c
+      | Constr.Node.Lambda (_, na,ty,bd) -> mkProd (na,ty,to_prod (n-1) bd)
+      | Constr.Node.Cast (_, c,_,_) -> to_prod n c
       | _   -> anomaly Pp.(str "Not enough prod's.")
 
 let it_mkProd_or_LetIn   = List.fold_left (fun c d -> mkProd_or_LetIn d c)
@@ -134,7 +134,7 @@ let it_mkLambda_or_LetIn = List.fold_left (fun c d -> mkLambda_or_LetIn d c)
 let lambda_applist c l =
   let rec app subst c l =
     match Constr.repr_node c, l with
-    | Constr.Node.Lambda (_,_,c, _), arg::l -> app (arg::subst) c l
+    | Constr.Node.Lambda (_, _,_,c), arg::l -> app (arg::subst) c l
     | _, [] -> substl subst c
     | _ -> anomaly (Pp.str "Not enough lambda's.") in
   app [] c l
@@ -147,8 +147,8 @@ let lambda_applist_decls n c l =
       if l == [] then substl subst t
       else anomaly (Pp.str "Too many arguments.")
     else match Constr.repr_node t, l with
-    | Constr.Node.Lambda (_,_,c, _), arg::l -> app (n-1) (arg::subst) c l
-    | Constr.Node.LetIn (_,b,_,c, _), _ -> app (n-1) (substl subst b::subst) c l
+    | Constr.Node.Lambda (_, _,_,c), arg::l -> app (n-1) (arg::subst) c l
+    | Constr.Node.LetIn (_, _,b,_,c), _ -> app (n-1) (substl subst b::subst) c l
     | _, [] -> anomaly (Pp.str "Not enough arguments.")
     | _ -> anomaly (Pp.str "Not enough lambda/let's.") in
   app n [] c l
@@ -159,7 +159,7 @@ let lambda_appvect_decls n c v = lambda_applist_decls n c (Array.to_list v)
 let prod_applist c l =
   let rec app subst c l =
     match Constr.repr_node c, l with
-    | Constr.Node.Prod (_,_,c, _), arg::l -> app (arg::subst) c l
+    | Constr.Node.Prod (_, _,_,c), arg::l -> app (arg::subst) c l
     | _, [] -> substl subst c
     | _ -> anomaly (Pp.str "Not enough prod's.") in
   app [] c l
@@ -173,8 +173,8 @@ let prod_applist_decls n c l =
       if l == [] then substl subst t
       else anomaly (Pp.str "Too many arguments.")
     else match Constr.repr_node t, l with
-    | Constr.Node.Prod (_,_,c, _), arg::l -> app (n-1) (arg::subst) c l
-    | Constr.Node.LetIn (_,b,_,c, _), _ -> app (n-1) (substl subst b::subst) c l
+    | Constr.Node.Prod (_, _,_,c), arg::l -> app (n-1) (arg::subst) c l
+    | Constr.Node.LetIn (_, _,b,_,c), _ -> app (n-1) (substl subst b::subst) c l
     | _, [] -> anomaly (Pp.str "Not enough arguments.")
     | _ -> anomaly (Pp.str "Not enough prod/let's.") in
   app n [] c l
@@ -189,8 +189,8 @@ let prod_appvect_decls n c v = prod_applist_decls n c (Array.to_list v)
    ([(xn,Tn);...;(x1,T1)],T), where T is not a product *)
 let decompose_prod =
   let rec prodec_rec l c = match Constr.repr_node c with
-    | Constr.Node.Prod (x,t,c, _) -> prodec_rec ((x,t)::l) c
-    | Constr.Node.Cast (c,_,_, _) -> prodec_rec l c
+    | Constr.Node.Prod (_, x,t,c) -> prodec_rec ((x,t)::l) c
+    | Constr.Node.Cast (_, c,_,_) -> prodec_rec l c
     | _            -> l,c
   in
   prodec_rec []
@@ -199,8 +199,8 @@ let decompose_prod =
    ([(xn,Tn);...;(x1,T1)],T), where T is not a lambda *)
 let decompose_lambda =
   let rec lamdec_rec l c = match Constr.repr_node c with
-    | Constr.Node.Lambda (x,t,c, _) -> lamdec_rec ((x,t)::l) c
-    | Constr.Node.Cast (c,_,_, _)   -> lamdec_rec l c
+    | Constr.Node.Lambda (_, x,t,c) -> lamdec_rec ((x,t)::l) c
+    | Constr.Node.Cast (_, c,_,_)   -> lamdec_rec l c
     | _              -> l,c
   in
   lamdec_rec []
@@ -212,8 +212,8 @@ let decompose_prod_n n =
   let rec prodec_rec l n c =
     if Int.equal n 0 then l,c
     else match Constr.repr_node c with
-      | Constr.Node.Prod (x,t,c, _) -> prodec_rec ((x,t)::l) (n-1) c
-      | Constr.Node.Cast (c,_,_, _) -> prodec_rec l n c
+      | Constr.Node.Prod (_, x,t,c) -> prodec_rec ((x,t)::l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_) -> prodec_rec l n c
       | _ -> anomaly (str "decompose_prod_n: not enough products.")
   in
   prodec_rec [] n
@@ -225,8 +225,8 @@ let decompose_lambda_n n =
   let rec lamdec_rec l n c =
     if Int.equal n 0 then l,c
     else match Constr.repr_node c with
-      | Constr.Node.Lambda (x,t,c, _) -> lamdec_rec ((x,t)::l) (n-1) c
-      | Constr.Node.Cast (c,_,_, _)   -> lamdec_rec l n c
+      | Constr.Node.Lambda (_, x,t,c) -> lamdec_rec ((x,t)::l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)   -> lamdec_rec l n c
       | _ -> anomaly (str "decompose_lambda_n: not enough abstractions.")
   in
   lamdec_rec [] n
@@ -237,9 +237,9 @@ let decompose_prod_decls =
   let open Context.Rel.Declaration in
   let rec prodec_rec l c =
     match Constr.repr_node c with
-    | Constr.Node.Prod (x,t,c, _)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | Constr.Node.LetIn (x,b,t,c, _) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Constr.Node.Cast (c,_,_, _)    -> prodec_rec l c
+    | Constr.Node.Prod (_, x,t,c)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | Constr.Node.LetIn (_, x,b,t,c) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Constr.Node.Cast (_, c,_,_)    -> prodec_rec l c
     | _               -> l,c
   in
   prodec_rec Context.Rel.empty
@@ -250,9 +250,9 @@ let decompose_lambda_decls =
   let rec lamdec_rec l c =
     let open Context.Rel.Declaration in
     match Constr.repr_node c with
-    | Constr.Node.Lambda (x,t,c, _)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | Constr.Node.LetIn (x,b,t,c, _) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Constr.Node.Cast (c,_,_, _)    -> lamdec_rec l c
+    | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l c
     | _               -> l,c
   in
   lamdec_rec Context.Rel.empty
@@ -269,9 +269,9 @@ let decompose_prod_n_decls n =
     else
       let open Context.Rel.Declaration in
       match Constr.repr_node c with
-      | Constr.Node.Prod (x,t,c, _)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | Constr.Node.LetIn (x,b,t,c, _) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Constr.Node.Cast (c,_,_, _)    -> prodec_rec l n c
+      | Constr.Node.Prod (_, x,t,c)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)    -> prodec_rec l n c
       | _ -> anomaly (str  "decompose_prod_n_decls: not enough declarations.")
   in
   prodec_rec Context.Rel.empty n
@@ -284,8 +284,8 @@ let decompose_lambda_prod_n_decls n =
     else
       let open Context.Rel.Declaration in
       match Constr.repr_node c, Constr.repr_node t with
-      | Constr.Node.Lambda (na, u, c, _), Constr.Node.Prod (_, _, t, _) -> lamprodec_rec (LocalAssum (na, u) :: l) (n-1) c t
-      | Constr.Node.LetIn (na, b, u, c, _), Constr.Node.LetIn (_, _, _, t, _) -> lamprodec_rec (LocalDef (na, b, u) :: l) (n-1) c t
+      | Constr.Node.Lambda (_, na, u, c), Constr.Node.Prod (_, _, _, t) -> lamprodec_rec (LocalAssum (na, u) :: l) (n-1) c t
+      | Constr.Node.LetIn (_, na, b, u, c), Constr.Node.LetIn (_, _, _, _, t) -> lamprodec_rec (LocalDef (na, b, u) :: l) (n-1) c t
       | _ -> anomaly (str "decompose_lambda_prod_n_decls: not same form.")
   in
   lamprodec_rec Context.Rel.empty n
@@ -301,9 +301,9 @@ let decompose_lambda_n_assum n =
     else
       let open Context.Rel.Declaration in
       match Constr.repr_node c with
-      | Constr.Node.Lambda (x,t,c, _)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | Constr.Node.LetIn (x,b,t,c, _) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
-      | Constr.Node.Cast (c,_,_, _)    -> lamdec_rec l n c
+      | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
+      | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l n c
       | _c -> anomaly (str "decompose_lambda_n_assum: not enough abstractions.")
   in
   lamdec_rec Context.Rel.empty n
@@ -322,9 +322,9 @@ let decompose_lambda_n_decls_opt n c =
     else
       let open Context.Rel.Declaration in
       match Constr.repr_node c with
-      | Constr.Node.Lambda (x,t,c, _)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | Constr.Node.LetIn (x,b,t,c, _) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Constr.Node.Cast (c,_,_, _)    -> lamdec_rec l n c
+      | Constr.Node.Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | Constr.Node.LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Constr.Node.Cast (_, c,_,_)    -> lamdec_rec l n c
       | _ -> None
   in
   lamdec_rec Context.Rel.empty n c
@@ -359,10 +359,10 @@ let destArity =
   let open Context.Rel.Declaration in
   let rec prodec_rec l c =
     match Constr.repr_node c with
-    | Constr.Node.Prod (x,t,c, _)    -> prodec_rec (LocalAssum (x,t) :: l) c
-    | Constr.Node.LetIn (x,b,t,c, _) -> prodec_rec (LocalDef (x,b,t) :: l) c
-    | Constr.Node.Cast (c,_,_, _)    -> prodec_rec l c
-    | Constr.Node.Sort (s, _)          -> l,s
+    | Constr.Node.Prod (_, x,t,c)    -> prodec_rec (LocalAssum (x,t) :: l) c
+    | Constr.Node.LetIn (_, x,b,t,c) -> prodec_rec (LocalDef (x,b,t) :: l) c
+    | Constr.Node.Cast (_, c,_,_)    -> prodec_rec l c
+    | Constr.Node.Sort (_, s)          -> l,s
     | _               -> anomaly ~label:"destArity" (Pp.str "not an arity.")
   in
   prodec_rec []
@@ -371,8 +371,8 @@ let mkArity (sign,s) = it_mkProd_or_LetIn (mkSort s) sign
 
 let rec isArity c =
   match Constr.repr_node c with
-  | Constr.Node.Prod (_,_,c, _)    -> isArity c
-  | Constr.Node.LetIn (_,_,_,c, _) -> isArity c
-  | Constr.Node.Cast (c,_,_, _)      -> isArity c
+  | Constr.Node.Prod (_, _,_,c)    -> isArity c
+  | Constr.Node.LetIn (_, _,_,_,c) -> isArity c
+  | Constr.Node.Cast (_, c,_,_)      -> isArity c
   | Constr.Node.Sort _          -> true
   | _               -> false

@@ -326,53 +326,53 @@ let rec compare_under inj e1 c1 e2 c2 =
        && (inj || (Constr.definitely_closedn 0 c1 && Constr.definitely_closedn 0 c2)))
   &&
   match Constr.repr_node c1, Constr.repr_node c2 with
-  | Constr.Node.Cast (c1, _, _, _), _ -> compare_under inj e1 c1 e2 c2
-  | _, Constr.Node.Cast (c2, _, _, _) -> compare_under inj e1 c1 e2 c2
-  | Constr.Node.Rel (i, _), Constr.Node.Rel (j, _) -> begin match Esubst.expand_rel i (fst e1) with
+  | Constr.Node.Cast (_, c1, _, _), _ -> compare_under inj e1 c1 e2 c2
+  | _, Constr.Node.Cast (_, c2, _, _) -> compare_under inj e1 c1 e2 c2
+  | Constr.Node.Rel (_, i), Constr.Node.Rel (_, j) -> begin match Esubst.expand_rel i (fst e1) with
       | Inl _ -> false
       | Inr (k, _) -> begin match Esubst.expand_rel j (fst e2) with
           | Inl _ -> false
           | Inr (k', _) -> Int.equal k k'
         end
     end
-  | Constr.Node.Meta (m1, _), Constr.Node.Meta (m2, _) -> Int.equal m1 m2
-  | Constr.Node.Var (id1, _), Constr.Node.Var (id2, _) -> Id.equal id1 id2
-  | Constr.Node.Int (i1, _), Constr.Node.Int (i2, _) -> Uint63.equal i1 i2
-  | Constr.Node.Float (f1, _), Constr.Node.Float (f2, _) -> Float64.equal f1 f2
-  | Constr.Node.String (s1, _), Constr.Node.String (s2, _) -> Pstring.equal s1 s2
-  | Constr.Node.Sort (s1, _), Constr.Node.Sort (s2, _) ->
+  | Constr.Node.Meta (_, m1), Constr.Node.Meta (_, m2) -> Int.equal m1 m2
+  | Constr.Node.Var (_, id1), Constr.Node.Var (_, id2) -> Id.equal id1 id2
+  | Constr.Node.Int (_, i1), Constr.Node.Int (_, i2) -> Uint63.equal i1 i2
+  | Constr.Node.Float (_, f1), Constr.Node.Float (_, f2) -> Float64.equal f1 f2
+  | Constr.Node.String (_, s1), Constr.Node.String (_, s2) -> Pstring.equal s1 s2
+  | Constr.Node.Sort (_, s1), Constr.Node.Sort (_, s2) ->
     let subst_instance_sort u s =
       if UVars.Instance.is_empty u then s else UVars.subst_instance_sort u s
     in
     let s1 = subst_instance_sort (snd e1) s1
     and s2 = subst_instance_sort (snd e2) s2 in
     Sorts.equal s1 s2
-  | Constr.Node.Prod (_,t1,c1, _), Constr.Node.Prod (_,t2,c2, _) ->
+  | Constr.Node.Prod (_, _,t1,c1), Constr.Node.Prod (_, _,t2,c2) ->
     compare_under inj e1 t1 e2 t2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | Constr.Node.Lambda (_,t1,c1, _), Constr.Node.Lambda (_,t2,c2, _) ->
+  | Constr.Node.Lambda (_, _,t1,c1), Constr.Node.Lambda (_, _,t2,c2) ->
     compare_under inj e1 t1 e2 t2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | Constr.Node.LetIn (_,b1,_,c1, _), Constr.Node.LetIn (_,b2,_,c2, _) ->
+  | Constr.Node.LetIn (_, _,b1,_,c1), Constr.Node.LetIn (_, _,b2,_,c2) ->
     (* don't care about types when bodies are equal *)
     compare_under inj e1 b1 e2 b2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | Constr.Node.App (c1, l1, _), Constr.Node.App (c2, l2, _) ->
+  | Constr.Node.App (_, c1, l1), Constr.Node.App (_, c2, l2) ->
     let len = Array.length l1 in
     Int.equal len (Array.length l2)
     && compare_under inj e1 c1 e2 c2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) l1 l2
-  | Constr.Node.Proj (p1,_,c1, _), Constr.Node.Proj (p2,_,c2, _) ->
+  | Constr.Node.Proj (_, p1,_,c1), Constr.Node.Proj (_, p2,_,c2) ->
     Projection.UserOrd.equal p1 p2 && compare_under inj e1 c1 e2 c2
   | Constr.Node.Evar _, Constr.Node.Evar _ -> false
-  | Constr.Node.Const ((c1,u1), _), Constr.Node.Const ((c2,u2), _) ->
+  | Constr.Node.Const (_, (c1,u1)), Constr.Node.Const (_, (c2,u2)) ->
     (* The args length currently isn't used but may as well pass it. *)
     Constant.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Constr.Node.Ind ((c1,u1), _), Constr.Node.Ind ((c2,u2), _) -> Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Constr.Node.Construct ((c1,u1), _), Constr.Node.Construct ((c2,u2), _) ->
+  | Constr.Node.Ind (_, (c1,u1)), Constr.Node.Ind (_, (c2,u2)) -> Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
+  | Constr.Node.Construct (_, (c1,u1)), Constr.Node.Construct (_, (c2,u2)) ->
     Construct.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Constr.Node.Case (ci1, u1, pms1, ((nas1, p1), _), _, s1, br1, _),
-    Constr.Node.Case (ci2, u2, pms2, ((nas2, p2), _), _, s2, br2, _) ->
+  | Constr.Node.Case (_, ci1, u1, pms1, ((nas1, p1), _), _, s1, br1),
+    Constr.Node.Case (_, ci2, u2, pms2, ((nas2, p2), _), _, s2, br2) ->
     Ind.UserOrd.equal ci1.ci_ind ci2.ci_ind
     && eq_universes e1 e2 u1 u2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) pms1 pms2
@@ -384,19 +384,19 @@ let rec compare_under inj e1 c1 e2 c2 =
          Int.equal (Array.length nas1) (Array.length nas2)
          && compare_under inj (usubs_liftn (Array.length nas1) e1) b1
               (usubs_liftn (Array.length nas2) e2) b2) br1 br2
-  | Constr.Node.Fix (((ln1, i1), (_, tl1, bl1)), _), Constr.Node.Fix (((ln2, i2), (_, tl2, bl2)), _) ->
+  | Constr.Node.Fix (_, ((ln1, i1), (_, tl1, bl1))), Constr.Node.Fix (_, ((ln2, i2), (_, tl2, bl2))) ->
     Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
           compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | Constr.Node.CoFix ((i1, (_, tl1, bl1)), _), Constr.Node.CoFix ((i2, (_, tl2, bl2)), _) ->
+  | Constr.Node.CoFix (_, (i1, (_, tl1, bl1))), Constr.Node.CoFix (_, (i2, (_, tl2, bl2))) ->
     Int.equal i1 i2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
           compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | Constr.Node.Array (_,t1,def1,ty1, _), Constr.Node.Array (_,t2,def2,ty2, _) ->
+  | Constr.Node.Array (_, _,t1,def1,ty1), Constr.Node.Array (_, _,t2,def2,ty2) ->
     Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) t1 t2
     && compare_under inj e1 def1 e2 def2
     && compare_under inj e1 ty1 e2 ty2

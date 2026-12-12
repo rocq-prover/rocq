@@ -382,27 +382,27 @@ val kind : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance)
 module Node : sig
 type hash
 type ('constr, 'types, 'sort, 'univs, 'r) t = private
-  | Rel       of int * hash
-  | Var       of Id.t * hash
-  | Meta      of metavariable * hash
-  | Evar      of 'constr pexistential * hash
-  | Sort      of 'sort * hash
-  | Cast      of 'constr * cast_kind * 'types * hash
-  | Prod      of (Name.t,'r) Context.pbinder_annot * 'types * 'types * hash
-  | Lambda    of (Name.t,'r) Context.pbinder_annot * 'types * 'constr * hash
-  | LetIn     of (Name.t,'r) Context.pbinder_annot * 'constr * 'types * 'constr * hash
-  | App       of 'constr * 'constr array * hash
-  | Const     of (Constant.t * 'univs) * hash
-  | Ind       of (inductive * 'univs) * hash
-  | Construct of (constructor * 'univs) * hash
-  | Case      of case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array * hash
-  | Fix       of ('constr, 'types, 'r) pfixpoint * hash
-  | CoFix     of ('constr, 'types, 'r) pcofixpoint * hash
-  | Proj      of Projection.t * 'r * 'constr * hash
-  | Int       of Uint63.t * hash
-  | Float     of Float64.t * hash
-  | String    of Pstring.t * hash
-  | Array     of 'univs * 'constr array * 'constr * 'types * hash
+  | Rel       of hash * int
+  | Var       of hash * Id.t
+  | Meta      of hash * metavariable
+  | Evar      of hash * 'constr pexistential
+  | Sort      of hash * 'sort
+  | Cast      of hash * 'constr * cast_kind * 'types
+  | Prod      of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'types
+  | Lambda    of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'constr
+  | LetIn     of hash * (Name.t,'r) Context.pbinder_annot * 'constr * 'types * 'constr
+  | App       of hash * 'constr * 'constr array
+  | Const     of hash * (Constant.t * 'univs)
+  | Ind       of hash * (inductive * 'univs)
+  | Construct of hash * (constructor * 'univs)
+  | Case      of hash * case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array
+  | Fix       of hash * ('constr, 'types, 'r) pfixpoint
+  | CoFix     of hash * ('constr, 'types, 'r) pcofixpoint
+  | Proj      of hash * Projection.t * 'r * 'constr
+  | Int       of hash * Uint63.t
+  | Float     of hash * Float64.t
+  | String    of hash * Pstring.t
+  | Array     of hash * 'univs * 'constr array * 'constr * 'types
 end
 
 val repr_node : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) Node.t
