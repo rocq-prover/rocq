@@ -21,7 +21,12 @@ val check_subtypes : ('a, Conversion.graph_inconsistency) Conversion.universe_st
     A constant alias must be a definition: every alias that coqc records is
     on a field whose body is [Def]. *)
 val check_constant_alias : env -> KerName.t -> Declarations.constant_body -> unit
-val check_inductive_alias : env -> KerName.t -> Declarations.mutual_inductive_body -> unit
+
+(** The same check for an inductive. With [allow_closed_private] (default
+    [false]), an inductive alias marked unlocked private ([Some false]) is
+    accepted for a canonical inductive marked locked private ([Some true]);
+    only use it for module aliases. *)
+val check_inductive_alias : ?allow_closed_private:bool -> env -> KerName.t -> Declarations.mutual_inductive_body -> unit
 
 val check_polymorphic_universes :
   Environ.env ->

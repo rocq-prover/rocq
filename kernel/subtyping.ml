@@ -391,7 +391,7 @@ let check_constant_alias env kn cb =
     in
     ()
 
-let check_inductive_alias env kn mib =
+let check_inductive_alias ?(allow_closed_private=false) env kn mib =
   match mib.mind_aliasing with
   | None -> ()
   | Some canonical ->
@@ -406,6 +406,20 @@ let check_inductive_alias env kn mib =
     let target_body = Environ.lookup_mind target env in
     (* As for constants, refuse a target that is itself an alias. *)
     let () = if not (Option.is_empty target_body.mind_aliasing) then refuse () in
+    (* Modops.add_structure locks the private inductives of a closed module
+       when it adds them to [env] (Some true), but the signature of a module
+       alias keeps the unlocked flag (Some false). Callers set
+       [allow_closed_private] only for module aliases: the checker then checks
+       the alias's whole signature against the aliased module's
+       (check_subtypes), so each field typed against the unlocked copy must
+       match a field of the aliased module. An Include inside a structure
+       types the definitions that follow it against the unlocked copy, and no
+       such check bounds them. *)
+    let target_body =
+      match allow_closed_private, target_body.mind_private, mib.mind_private with
+      | true, Some true, Some false -> { target_body with mind_private = Some false }
+      | _ -> target_body
+    in
     let target_mp, target_label = KerName.repr canonical in
     let user_mp = KerName.modpath kn in
     let state = Environ.universes env, Conversion.checked_universes in
