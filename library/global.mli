@@ -79,7 +79,7 @@ val add_modtype :
   Id.t -> Entries.module_type_entry -> inline -> ModPath.t
 val add_include :
   Entries.module_struct_entry -> bool -> inline ->
-    Mod_subst.mod_type Mod_subst.delta_resolver
+  Mod_subst.noinline Mod_subst.delta_resolver
 
 (** Sections *)
 

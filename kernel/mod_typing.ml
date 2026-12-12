@@ -43,7 +43,7 @@ let split_struc k m struc =
     | h::tail -> split (h::rev_before) tail
   in split [] struc
 
-let discr_resolver mp mtb = match infer_delta mp mtb with
+let discr_resolver mp (mb:module_body) = match infer_delta mp mb with
   | Some delta -> delta
   | None -> empty_delta_resolver mp
 
@@ -201,10 +201,10 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
       let subreso = discr_resolver mp' new_mb in
       (* we propagate the new equality in the rest of the signature
          with the identity substitution accompanied by the new resolver*)
-      let id_subst = map_mp mp' mp' (of_body_delta_resolver subreso) in
+      let id_subst = map_mp mp' mp' subreso in
       let new_after = subst_structure id_subst mp after in
       before @ (lab, SFBmodule new_mb') :: new_after,
-      of_body_delta_resolver subreso, cst
+      cst
     else
       (* Module definition of a sub-module *)
       let mp' = MPdot (mp,lab) in
@@ -215,16 +215,14 @@ let rec check_with_mod (cst, ustate) env struc (idl,new_mp) mp =
       begin match Mod_declarations.mod_expr old with
       | Abstract ->
         let struc = destr_nofunctor mp' (mod_type old) in
-        let struc', subreso, cst =
+        let struc', cst =
           check_with_mod (cst, ustate) env' struc (idl,new_mp) mp'
         in
-        let reso' = add_delta_resolver (of_body_delta_resolver (discr_resolver mp' old))
-          (upcast_delta_resolver mp' subreso) in
-        (* [old] is a submodule, so [reso'] carries no inlining declaration. *)
         let new_mb = replace_module_body struc' old in
-        let id_subst = map_mp mp' mp' (forget_inline_delta_resolver reso') in
+        let reso' = discr_resolver mp' new_mb in
+        let id_subst = map_mp mp' mp' reso' in
         let new_after = subst_structure id_subst mp after in
-        before @ (lab, SFBmodule new_mb) :: new_after, subreso, cst
+        before @ (lab, SFBmodule new_mb) :: new_after, cst
       | _ -> error_abstract_module_expected lab
       end
   with
@@ -243,7 +241,7 @@ let check_with ustate vmstate env mp (sign,cst,vm) = function
     NoFunctor struc', cst, vm
   | WithMod(idl,new_mp) ->
     let struc = destr_nofunctor mp sign in
-    let struc', _subreso, cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
+    let struc', cst = check_with_mod (cst, ustate) env struc (idl, new_mp) mp in
     NoFunctor struc', cst, vm
 
 let check_with_alg ustate vmstate env mp (sign, cst, vm) wd =
@@ -262,7 +260,7 @@ let rec translate_apply ustate env inl mp subst (sign, cst) args = match args wi
   in
   let cst = Subtyping.check_subtypes (cst, ustate) env mp1 (MPbound farg_id) farg_b in
   let mp_delta = discr_resolver mp1 (lookup_module mp1 env) in
-  let mp_delta = inline_delta_resolver env inl mp1 farg_b mp_delta in
+  let mp_delta = inline_delta_resolver env inl mp1 farg_b (start_inline_delta_resolver mp_delta) in
   let nsubst = map_mbid farg_id mp1 mp_delta in
   let subst = join subst nsubst in
   translate_apply ustate env inl mp subst (sign, cst) args
@@ -456,7 +454,7 @@ let translate_mse_include is_mod (cst, ustate) (vm, vmstate) env mp self inl me 
   let rec instantiate sign reso cst = match sign with
   | MoreFunctor (mbid, mtb, str) ->
     let cst = Subtyping.check_subtypes (cst, ustate) env_self mp (MPbound mbid) mtb in
-    let delta = inline_delta_resolver env inl mp mtb self_reso in
+    let delta = inline_delta_resolver env inl mp mtb (start_inline_delta_resolver self_reso) in
     let subst = map_mbid mbid mp delta in
     let reso = subst_codom_delta_resolver subst reso in
     instantiate (subst_signature subst mp str) reso cst
@@ -467,7 +465,6 @@ let translate_mse_include is_mod (cst, ustate) (vm, vmstate) env mp self inl me 
   let str = match origin with
   | None -> str
   | Some mp_f ->
-    let reso = forget_inline_delta_resolver reso in
     let str = include_applied_structure mp_f str reso mp in
     str
   in

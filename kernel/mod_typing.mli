@@ -59,4 +59,4 @@ val finalize_module :
 val translate_mse_include :
   bool -> ('a, Conversion.graph_inconsistency) Conversion.universe_state -> 'b vm_state ->
   Environ.env -> ModPath.t -> module_body -> inline ->
-  module_struct_entry -> structure_body * mod_type delta_resolver * 'a * 'b
+  module_struct_entry -> structure_body * noinline delta_resolver * 'a * 'b

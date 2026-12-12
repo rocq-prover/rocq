@@ -254,7 +254,7 @@ let rec check_mexpr env mse mp_mse = match mse with
       | None -> Mod_subst.empty_delta_resolver mp
     in
     let subst =
-      Mod_subst.map_mbid farg_id mp (Mod_subst.of_body_delta_resolver mp_delta)
+      Mod_subst.map_mbid farg_id mp mp_delta
     in
     Modops.subst_signature subst mp_mse fbody_b
   | MEwith _ -> CErrors.user_err Pp.(str "Unsupported 'with' constraint in module implementation")

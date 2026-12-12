@@ -19,14 +19,11 @@ open Constr
     Objects on which the resolver acts non-trivially must share a common modpath
     prefix called the root of the resolver.
 
-    Resolvers come in three flavours, statically distinguished by their
+    Resolvers come in two flavours, statically distinguished by their
     parameter. All of them map names to other names; they differ in the
     inlining information they may carry.
 
-    - Resolvers from module bodies. They contain no inlining data.
-    - Resolvers from module types. They may contain inlining declarations, i.e.
-      the level of a [Parameter Inline]. Only a module type may declare
-      parameters, hence only a module type resolver may carry such information.
+    - Resolvers without inlining information.
     - Resolvers from module substitutions. They may contain inlining payloads,
       which are terms inserted in lieu of the original constant when
       applying the substitution.
@@ -36,22 +33,15 @@ open Constr
     former in full. *)
 type 'a delta_resolver
 
-type mod_body = [ `ModBody ]
-type mod_type = [ `ModType ]
-type mod_subst = [ `ModSubst ]
+type noinline = [ `NoInline ]
+type withinline = [ `WithInline ]
 
-(** Turn a resolver of any kind into a resolver of any other kind by dropping
-    all inlining information. *)
-val forget_inline_delta_resolver : 'a delta_resolver -> 'b delta_resolver
-
-(** A module body's resolver carries no inlining information by construction,
-    so it can be read at any other kind without losing anything. *)
-val of_body_delta_resolver : mod_body delta_resolver -> 'a delta_resolver
+(** A resolver without inlining information can be seen as a resolver
+    with empty inlining information. *)
+val start_inline_delta_resolver : noinline delta_resolver -> withinline delta_resolver
 
 (** Given a root, build a resolver. *)
 val empty_delta_resolver : ModPath.t -> 'a delta_resolver
-
-val has_root_delta_resolver : ModPath.t -> 'a delta_resolver -> bool
 
 (** [add_mp_delta_resolver mp v reso] assumes that root(reso) ⊆ mp and mp ≠ v. *)
 val add_mp_delta_resolver :
@@ -70,16 +60,12 @@ val add_kn_delta_resolver :
 (** [add_inline_body_delta_resolver kn v reso] assumes that root(reso) ⊆ modpath(kn). *)
 val add_inline_body_delta_resolver :
   KerName.t -> constr UVars.univ_abstracted ->
-  mod_subst delta_resolver -> mod_subst delta_resolver
+  withinline delta_resolver -> withinline delta_resolver
 
 (** [add_delta_resolver reso1 reso2] merges two renamings, assuming that
     root(reso2) ⊆ root(reso1). Note that this is asymmetrical. The root of the
     result is root(reso2). *)
 val add_delta_resolver : 'a delta_resolver -> 'a delta_resolver -> 'a delta_resolver
-
-(** Assuming mp ⊆ root(delta), [upcast_delta_resolver mp delta] allows seeing
-    [delta] as a resolver with root = mp. *)
-val upcast_delta_resolver : ModPath.t -> 'a delta_resolver -> 'a delta_resolver
 
 (** Effect of a [delta_resolver] on a module path, on a kernel name *)
 
@@ -92,17 +78,9 @@ val kn_of_delta : 'a delta_resolver -> KerName.t -> KerName.t
     ancestors is. *)
 val mp_is_alias : 'a delta_resolver -> ModPath.t -> bool
 
-(** Build a constant whose canonical part is obtained via a resolver *)
-
-val constant_of_delta_kn : 'a delta_resolver -> KerName.t -> Constant.t
-
-(** Same for inductive names *)
-
-val mind_of_delta_kn : 'a delta_resolver -> KerName.t -> MutInd.t
-
 val fold_inline_body_delta_resolver :
   (KerName.t -> constr UVars.univ_abstracted -> 'b -> 'b) ->
-  mod_subst delta_resolver -> 'b -> 'b
+  withinline delta_resolver -> 'b -> 'b
 
 (** {6 Substitution} *)
 
@@ -116,15 +94,15 @@ val is_empty_subst : substitution -> bool
    composition. Most often this is not what you want. For sequential
    composition, try [join (map_mbid mp delta) subs] **)
 val add_mbid :
-  MBId.t -> ModPath.t -> mod_subst delta_resolver -> substitution -> substitution
+  MBId.t -> ModPath.t -> _ delta_resolver -> substitution -> substitution
 val add_mp :
-  ModPath.t -> ModPath.t -> mod_subst delta_resolver -> substitution -> substitution
+  ModPath.t -> ModPath.t -> _ delta_resolver -> substitution -> substitution
 
 (** map_* create a new substitution [arg2/arg1]\{arg3\} *)
 val map_mbid :
-  MBId.t -> ModPath.t -> mod_subst delta_resolver -> substitution
+  MBId.t -> ModPath.t -> _ delta_resolver -> substitution
 val map_mp :
-  ModPath.t -> ModPath.t -> mod_subst delta_resolver -> substitution
+  ModPath.t -> ModPath.t -> _ delta_resolver -> substitution
 
 (** sequential composition:
    [substitute (join sub1 sub2) t = substitute sub2 (substitute sub1 t)]
@@ -139,17 +117,15 @@ val subst_dom_delta_resolver :
 
 (** Apply the substitution on the codomain of the resolver  *)
 val subst_codom_delta_resolver :
-  substitution -> 'a delta_resolver -> 'a delta_resolver
+  substitution -> noinline delta_resolver -> noinline delta_resolver
 
 val subst_dom_codom_delta_resolver :
-  substitution -> 'a delta_resolver -> 'a delta_resolver
+  substitution -> noinline delta_resolver -> noinline delta_resolver
 
 
 (**/**)
 (* debugging *)
-val debug_string_of_subst : substitution -> string
-val debug_pr_subst : substitution -> Pp.t
-val debug_string_of_delta : 'a delta_resolver -> string
+val debug_pr_subst : (Constr.constr UVars.univ_abstracted -> Pp.t) -> substitution -> Pp.t
 val debug_pr_delta :
   (Constr.constr UVars.univ_abstracted -> Pp.t) -> 'a delta_resolver -> Pp.t
 (**/**)

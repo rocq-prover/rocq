@@ -233,7 +233,7 @@ val end_modtype : Id.t -> (ModPath.t * MBId.t list) safe_transformer
 
 val add_include :
   Entries.module_struct_entry -> bool -> Declarations.inline ->
-   Mod_subst.mod_type Mod_subst.delta_resolver safe_transformer
+   Mod_subst.noinline Mod_subst.delta_resolver safe_transformer
 
 val current_modpath : safe_environment -> ModPath.t
 
