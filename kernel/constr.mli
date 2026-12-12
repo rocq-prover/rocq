@@ -375,6 +375,37 @@ type ('constr, 'types, 'sort, 'univs, 'r) kind_of_term =
    term *)
 
 val kind : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term
+
+(** The nodes of terms themselves: the constructors of {!kind_of_term} with
+    one more, opaque, field.  Matching on [repr_node c] does not allocate, unlike
+    matching on [kind c].  Nodes cannot be built outside of this module. *)
+module Node : sig
+type hash
+type ('constr, 'types, 'sort, 'univs, 'r) t = private
+  | Rel       of int * hash
+  | Var       of Id.t * hash
+  | Meta      of metavariable * hash
+  | Evar      of 'constr pexistential * hash
+  | Sort      of 'sort * hash
+  | Cast      of 'constr * cast_kind * 'types * hash
+  | Prod      of (Name.t,'r) Context.pbinder_annot * 'types * 'types * hash
+  | Lambda    of (Name.t,'r) Context.pbinder_annot * 'types * 'constr * hash
+  | LetIn     of (Name.t,'r) Context.pbinder_annot * 'constr * 'types * 'constr * hash
+  | App       of 'constr * 'constr array * hash
+  | Const     of (Constant.t * 'univs) * hash
+  | Ind       of (inductive * 'univs) * hash
+  | Construct of (constructor * 'univs) * hash
+  | Case      of case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array * hash
+  | Fix       of ('constr, 'types, 'r) pfixpoint * hash
+  | CoFix     of ('constr, 'types, 'r) pcofixpoint * hash
+  | Proj      of Projection.t * 'r * 'constr * hash
+  | Int       of Uint63.t * hash
+  | Float     of Float64.t * hash
+  | String    of Pstring.t * hash
+  | Array     of 'univs * 'constr array * 'constr * 'types * hash
+end
+
+val repr_node : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) Node.t
 val of_kind : (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term -> constr
 
 val kind_nocast_gen : ('v -> ('v, 'v, 'sort, 'univs, 'r) kind_of_term) ->

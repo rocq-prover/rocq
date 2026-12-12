@@ -756,6 +756,7 @@ module MiniEConstr : sig
   type t = econstr
 
   val kind : evar_map -> t -> (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.kind_of_term
+  val repr_node : evar_map -> t -> (t, t, ESorts.t, EInstance.t, ERelevance.t) Constr.Node.t
   val kind_upto : evar_map -> constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) Constr.kind_of_term
 
   val whd_evar : evar_map -> t -> t

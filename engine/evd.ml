@@ -1805,6 +1805,7 @@ module MiniEConstr = struct
   let mkLEvar = mkLEvar
   let replace_vars = replace_vars
   let[@inline] kind sigma c = Constr.kind (whd_evar sigma c)
+  let[@inline] repr_node sigma c = Constr.repr_node (whd_evar sigma c)
   let kind_upto = kind
   let of_kind = Constr.of_kind
   (* The specialized constructors build the node directly, without the

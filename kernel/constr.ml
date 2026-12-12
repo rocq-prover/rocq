@@ -659,6 +659,9 @@ let[@inline always] kind (T c) = match c with
    as not to allocate the view that [kind] builds. *)
 let[@inline] unT (T k) = k
 
+module Node = Wrap
+let repr_node = unT
+
 let rec kind_nocast_gen kind c =
   match kind c with
   | Cast (c, _, _) -> kind_nocast_gen kind c
