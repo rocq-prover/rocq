@@ -43,6 +43,7 @@ This file recollects knowledge about critical bugs found in Coq since version 8.
       - [incorrect variance inference for a constructor applied in a letin of a constructor type](#incorrect-variance-inference-for-a-constructor-applied-in-a-letin-of-a-constructor-type)
       - [array literals longer than max_length not rejected by the typechecker](#array-literals-longer-than-max_length-not-rejected-by-the-typechecker)
       - [guard checker computes recursive argument type in the wrong environment](#guard-checker-computes-recursive-argument-type-in-the-wrong-environment)
+      - [guard checker computes commutative cuts in the wrong environment and breaks propositional extensionality](#guard-checker-computes-commutative-cuts-in-the-wrong-environment-and-breaks-propositional-extensionality)
       - [wrong binder relevance on SProp inductive types during constructor typechecking](#wrong-binder-relevance-on-sprop-inductive-types-during-constructor-typechecking)
       - [impredicative Set inductive with sort-polymorphic large argument not always squashed](#impredicative-set-inductive-with-sort-polymorphic-large-argument-not-always-squashed)
     - [Module system](#module-system)
