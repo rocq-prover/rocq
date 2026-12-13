@@ -1184,6 +1184,27 @@ type prim_aux =
   | PAprim of string * pconstant * CPrimitives.t * prim_aux array
   | PAml of mllambda
 
+(* Whether [no_check_<p>] is guaranteed to return a closed (non-accumulator)
+   value whenever its checked arguments are closed.
+   Array lookups ([Arrayget], [Arraydefault]) extract elements stored inside
+   a closed array, which may themselves be accumulators. *)
+let prim_result_is_closed = function
+  | CPrimitives.(
+    Int63head0 | Int63tail0 | Int63add | Int63sub | Int63mul
+    | Int63div | Int63mod | Int63divs | Int63mods | Int63lsr | Int63lsl | Int63asr
+    | Int63land | Int63lor | Int63lxor | Int63addc | Int63subc
+    | Int63addCarryC | Int63subCarryC | Int63mulc | Int63diveucl
+    | Int63div21 | Int63addMulDiv | Int63eq | Int63lt | Int63le
+    | Int63lts | Int63les | Int63compare | Int63compares
+    | Float64opp | Float64abs | Float64eq | Float64lt | Float64le
+    | Float64compare | Float64equal | Float64classify | Float64add
+    | Float64sub | Float64mul | Float64div | Float64sqrt
+    | Float64ofUint63 | Float64normfr_mantissa | Float64frshiftexp
+    | Float64ldshiftexp | Float64next_up | Float64next_down
+    | Arraymake | Arrayset | Arraycopy | Arraylength
+    | Stringmake | Stringlength | Stringget | Stringsub | Stringcat | Stringcompare) -> true
+  | CPrimitives.(Arrayget | Arraydefault) -> false
+
 let add_check cond targs args =
   let aux cond t a =
     match t, a with
@@ -1194,7 +1215,10 @@ let add_check cond targs args =
        (* FIXME: use explicit equality function *)
        let c = (CPrimitives.PTE prim_ty, ml) in
        if List.mem c cond then cond else c::cond
-    | _ -> cond
+    | CPrimitives.(PITT_type _), PAprim (_, _, p, _) ->
+       assert (prim_result_is_closed p);
+       cond
+    | CPrimitives.(PITT_ind _ | PITT_param _), (PAml _ | PAprim _) -> cond
   in
   Array.fold_left2 aux cond targs args
 
@@ -1204,12 +1228,12 @@ let extract_prim env ml_of l =
   let type_args p =
     let params, args_ty, _ = CPrimitives.types p in
     List.length params, Array.of_list args_ty in
-  let rec aux l =
+  let rec aux ~top l =
     match node l with
-    | Lprim (kn, p, args) ->
+    | Lprim (kn, p, args) when top || prim_result_is_closed p ->
       let prefix = env.env_const_prefix (fst kn) in
       let nparams, targs = type_args p in
-      let args = Array.map aux args in
+      let args = Array.map (aux ~top:false) args in
       let checked_args = Array.init (Array.length args - nparams) (fun i -> args.(i+nparams)) in
       cond := add_check !cond targs checked_args;
       PAprim (prefix, kn, p, args)
@@ -1218,7 +1242,7 @@ let extract_prim env ml_of l =
       let x = fresh_lname env.env_cenv Anonymous in
       decl := (x,ml_of l)::!decl;
       PAml (MLlocal x) in
-  let res = aux l in
+  let res = aux ~top:true l in
   (!decl, !cond, res)
 
 let cast_to_int v =
@@ -1298,18 +1322,18 @@ let compile_prim env decl cond paux =
             (fun ml (_, c) -> app_prim MLland [| ml; cast_to_int c|])
             (MLint 0) ci in
         app_prim MLmagic [|cond|] in
+      let check_of_ty = function
+        | CPrimitives.PTE CPrimitives.PT_float64 -> Is_float
+        | CPrimitives.PTE CPrimitives.PT_array -> Is_parray
+        | CPrimitives.PTE CPrimitives.PT_int63 -> assert false
+        | CPrimitives.PTE CPrimitives.PT_string -> Is_string
+      in
       let condo = match co with
         | [] -> MLint 0
-        | (CPrimitives.PTE ty, c1) :: condo ->
-          let check = match ty with
-          | CPrimitives.PT_float64 -> Is_float
-          | CPrimitives.PT_array -> Is_parray
-          | CPrimitives.PT_int63 -> assert false
-          | CPrimitives.PT_string -> Is_string
-          in
+        | (ty, c1) :: condo ->
            List.fold_left
-             (fun ml (_, c) -> app_prim MLand [| ml; app_prim check [|c|]|])
-             (app_prim check [|c1|]) condo in
+             (fun ml (ty, c) -> app_prim MLand [| ml; app_prim (check_of_ty ty) [|c|]|])
+             (app_prim (check_of_ty ty) [|c1|]) condo in
       match ci, co with
       | [], [] -> opt_prim_aux paux
       | _ :: _, [] ->
