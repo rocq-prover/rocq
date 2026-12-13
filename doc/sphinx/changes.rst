@@ -116,6 +116,156 @@ This release is the result of 437 merged PRs, closing 65 issues.
 | Sophia-Antipolis, September 2026
 | Enrico Tassi for the Rocq development team
 
+Changes in 9.3.1
+~~~~~~~~~~~~~~~~
+
+Rocq 9.3.1 fixes several soundness issues in guard checking, module subtyping
+and substitution, variance inference of cumulative inductives, relevance and
+elimination of inductive types, kernel reduction of primitive arrays, and VM
+and native computation. It also fixes memory corruption and divergence when
+the VM allocates large closures.
+
+Compiled libraries must be rebuilt for this release: the ``.vo`` magic number
+has changed from 90300 in 9.3.0 to 90301 in 9.3.1.
+
+.. contents::
+   :local:
+
+Kernel
+^^^^^^
+
+- **Fixed:**
+  Compute cofixpoint recursive tree in the right enviroment
+  (`#22388 <https://github.com/rocq-prover/rocq/pull/22388>`_,
+  fixes `#22386 <https://github.com/rocq-prover/rocq/issues/22386>`_,
+  by Yann Leray).
+- **Fixed:**
+  On mutual cofixpoints nested in another, only the main branch of the mutual may do a recursive call of the outer cofixpoint
+  (`#22392 <https://github.com/rocq-prover/rocq/pull/22392>`_,
+  fixes `#22389 <https://github.com/rocq-prover/rocq/issues/22389>`_,
+  by Yann Leray).
+- **Fixed:**
+  module subtyping of inductives with letins in constructor types
+  (`#22394 <https://github.com/rocq-prover/rocq/pull/22394>`_,
+  fixes `#22387 <https://github.com/rocq-prover/rocq/issues/22387>`_,
+  by Gaëtan Gilbert).
+- **Fixed:**
+  module subtyping of inductive types now requires both inductives to have the
+  same recursivity (inductive, coinductive or non-recursive), subtyping between
+  them could break subject reduction
+  (`#22493 <https://github.com/rocq-prover/rocq/pull/22493>`_,
+  fixes `#22424 <https://github.com/rocq-prover/rocq/issues/22424>`_,
+  by Pierre-Marie Pédrot).
+- **Fixed:**
+  missing substitution of the δ-resolvers of module implementations
+  (`#22556 <https://github.com/rocq-prover/rocq/pull/22556>`_,
+  fixes `#22555 <https://github.com/rocq-prover/rocq/issues/22555>`_,
+  by Pierre-Marie Pédrot).
+- **Fixed:**
+  Uniform parameters of a nested fixpoint were computed in the wrong environment
+  during guard checking, which could lead to inconsistencies
+  (`#22645 <https://github.com/rocq-prover/rocq/pull/22645>`_,
+  by Sami Jawhar).
+- **Fixed:**
+  VM conversion compared the wrong component of a mutual fixpoint when eta-expanding it, which could lead to a proof of False
+  (`#22652 <https://github.com/rocq-prover/rocq/pull/22652>`_,
+  fixes `#22651 <https://github.com/rocq-prover/rocq/issues/22651>`_,
+  by Sami Jawhar).
+- **Fixed:**
+  variance inference of a constructor applied in the body of a let-in of a
+  constructor type, which could infer a universe irrelevant and give a proof
+  of False. The type of a let-in of a constructor type or of an inductive
+  arity is now inferred as the type of an argument is, so a universe which
+  occurs only there is no longer irrelevant
+  (`#22681 <https://github.com/rocq-prover/rocq/pull/22681>`_,
+  fixes `#22675 <https://github.com/rocq-prover/rocq/issues/22675>`_,
+  by Sami Jawhar).
+- **Fixed:**
+  double substitution in case-inversion indices
+  (`#22701 <https://github.com/rocq-prover/rocq/pull/22701>`_,
+  fixes `#22683 <https://github.com/rocq-prover/rocq/issues/22683>`_,
+  by Gaëtan Gilbert).
+- **Fixed:**
+  acceptance of array literals larger than the maximum supported length
+  by the kernel and pretyping
+  (`#22720 <https://github.com/rocq-prover/rocq/pull/22720>`_,
+  fixes `#22716 <https://github.com/rocq-prover/rocq/issues/22716>`_,
+  by Gaëtan Gilbert).
+- **Fixed:**
+  Compute fixpoint recursive argument type in the right environment
+  (`#22762 <https://github.com/rocq-prover/rocq/pull/22762>`_,
+  fixes `#22759 <https://github.com/rocq-prover/rocq/issues/22759>`_,
+  by Yann Leray).
+- **Fixed:**
+  a wrong environment in the commutative cut check of the guard condition,
+  leading to the negation of propext
+  (`#22763 <https://github.com/rocq-prover/rocq/pull/22763>`_,
+  by Pierre-Marie Pédrot).
+- **Fixed:**
+  kernel reduction of primitive arrays under binders, which could drop lifts
+  and accept ill-typed terms
+  (`#22776 <https://github.com/rocq-prover/rocq/pull/22776>`_,
+  fixes `#22772 <https://github.com/rocq-prover/rocq/issues/22772>`_,
+  by Gaëtan Gilbert).
+- **Fixed:**
+  VM allocation of large closures by the ``GRAB``, ``GRABREC``, ``CLOSURE``,
+  ``CLOSUREREC`` and ``CLOSURECOFIX`` instructions, which could corrupt memory
+  with OCaml 4 and loop forever with OCaml 5
+  (`#22793 <https://github.com/rocq-prover/rocq/pull/22793>`_,
+  fixes `#13439 <https://github.com/rocq-prover/rocq/issues/13439>`_
+  and `#22775 <https://github.com/rocq-prover/rocq/issues/22775>`_,
+  by Pierre-Marie Pédrot).
+- **Fixed:**
+  VM conversion of stuck matches over inductives with extended constructor
+  tags, which could confuse branch arguments with later binders
+  (`#22811 <https://github.com/rocq-prover/rocq/pull/22811>`_,
+  fixes `#22760 <https://github.com/rocq-prover/rocq/issues/22760>`_,
+  by Pierre-Marie Pédrot).
+- **Fixed:**
+  write-barrier handling of cofixpoint code pointers in the VM
+  (`#22869 <https://github.com/rocq-prover/rocq/pull/22869>`_,
+  fixes `#22868 <https://github.com/rocq-prover/rocq/issues/22868>`_,
+  by Sami Jawhar).
+- **Fixed:**
+  module substitution inside primitive array literals, which could leave
+  references to a functor parameter unchanged and lead to a proof of ``False``
+  (`#22922 <https://github.com/rocq-prover/rocq/pull/22922>`_,
+  fixes `#22921 <https://github.com/rocq-prover/rocq/issues/22921>`_,
+  by Gregory Nisbet).
+- **Fixed:**
+  relevance annotations on inductive type binders during constructor
+  typechecking, positivity checking, and guard checking. Incorrect annotations
+  could equate distinct or differently indexed ``SProp`` inductives and lead
+  to a proof of ``False``
+  (`#22925 <https://github.com/rocq-prover/rocq/pull/22925>`_,
+  fixes `#22924 <https://github.com/rocq-prover/rocq/issues/22924>`_,
+  by Gregory Nisbet).
+- **Fixed:**
+  overlapping stack copies in the VM's ``PUSHACCMANY`` instruction, which
+  could corrupt evaluation results and lead to a proof of ``False``
+  (`#22931 <https://github.com/rocq-prover/rocq/pull/22931>`_,
+  fixes `#22930 <https://github.com/rocq-prover/rocq/issues/22930>`_,
+  by Gregory Nisbet and Guillaume Melquiond).
+- **Fixed:**
+  impredicative ``Set`` sort-polymorphic inductives with a large argument were
+  not always squashed, allowing unsound eliminations with ``-impredicative-set``
+  (`#22933 <https://github.com/rocq-prover/rocq/pull/22933>`_,
+  fixes `#22932 <https://github.com/rocq-prover/rocq/issues/22932>`_,
+  by Gregory Nisbet).
+- **Fixed:**
+  native compilation of primitive array literals, whose shared backing
+  storage could be mutated across evaluations and lead to a proof of ``False``
+  (`#22937 <https://github.com/rocq-prover/rocq/pull/22937>`_,
+  fixes `#22935 <https://github.com/rocq-prover/rocq/issues/22935>`_,
+  by Gregory Nisbet).
+- **Fixed:**
+  missing accumulator checks on the results of nested primitive array
+  lookups in native compilation, which could lead to a proof of ``False``.
+  Mixed primitive checks now also use the appropriate check for each type
+  (`#22940 <https://github.com/rocq-prover/rocq/pull/22940>`_,
+  fixes `#22936 <https://github.com/rocq-prover/rocq/issues/22936>`_,
+  by Gregory Nisbet).
+
 Changes in 9.3.0
 ~~~~~~~~~~~~~~~~
 
