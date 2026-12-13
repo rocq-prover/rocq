@@ -46,6 +46,9 @@ let unif env evd t1 t2=
     Queue.add (t1,t2) bige;
     try while true do
       let t1,t2=Queue.take bige in
+      (* Syntactically equal terms trivially unify without extending sigma:
+         skip them, as they would otherwise be traversed in full. *)
+      if not (eq_constr_nounivs evd t1 t2) then
       let nt1=head_reduce (whd_betaiotazeta env evd t1)
       and nt2=head_reduce (whd_betaiotazeta env evd t2) in
         match (EConstr.kind evd nt1),(EConstr.kind evd nt2) with
