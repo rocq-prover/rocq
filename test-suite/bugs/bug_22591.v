@@ -7,7 +7,7 @@ Inductive list {A}  :=
 Arguments list : clear implicits.
 
 #[universes(polymorphic=no)] Sort Exceptional.
-#[universes(polymorphic)] Axiom raise@{s;u | Exceptional -> s} : forall (A : Univ@{s;u}), A.
+#[universes(polymorphic)] Axiom raise@{s;u | Exceptional -> s} : forall (A : Type@{s;u}), A.
 
 Definition head {A} (l : list A) : A :=
   match l with
