@@ -1135,6 +1135,11 @@ plugin:ci-lean_importer:
   needs:
   - build:edge+flambda
   - library:ci-stdlib+flambda
+  artifacts:
+    exclude:
+      - saved_build_ci/**/.git
+      - saved_build_ci/**/.git/**/*
+      - saved_build_ci/lean_importer/dumps/*.ndjson.zip
 
 plugin:ci-ltac2_compiler:
   extends: .ci-template
