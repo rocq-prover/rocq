@@ -486,6 +486,8 @@ let intro_lock ipats =
         match kind_of_type sigma c with
         | AtomicType(hd, args) when
             Array.length args >= 2 && is_app_evar sigma (Array.last args) &&
+            (* Under_rel is Prop-only *)
+            ESorts.is_prop sigma (Retyping.get_sort_of env sigma c) &&
             Ssrequality.ssr_is_setoid env sigma hd args
             (* if the last condition above [ssr_is_setoid ...] holds
             then [Corelib.Classes.RelationClasses] has been required *)
