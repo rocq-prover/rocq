@@ -23,3 +23,15 @@ Proof.
   rw -H1 in H2.
   exact H2.
 Qed.
+
+Require Setoid.
+From Corelib Require Import ssrbool.
+
+Axiom f g : nat -> bool.
+Axiom fg : forall n, iffT (f n) (g n).
+
+Goal g 0 -> f 0.
+Proof.
+  move=> h.
+  rw fg //.
+Qed.

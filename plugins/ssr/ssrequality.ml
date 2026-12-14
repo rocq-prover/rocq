@@ -650,7 +650,9 @@ let rwprocess_rule env dir rule =
           let d' = if Array.length a = 1 then d else converse_dir d in
           d', r, lhs, rhs in
         sigma, rdesc :: rs
-      | App (s_eq, a) when is_setoid sigma s_eq a ->
+      | App (s_eq, a) when
+          (red = 1 || EConstr.ESorts.is_prop sigma (Retyping.get_sort_of env sigma t)) &&
+          is_setoid sigma s_eq a ->
         let np = Array.length a and i = 3 - dir_org d in
         let lhs = a.(np - i) and rhs = a.(np + i - 3) in
         let a' = Array.copy a in let _ = a'.(np - i) <- EConstr.mkVar pattern_id in
