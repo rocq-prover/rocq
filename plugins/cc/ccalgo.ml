@@ -814,8 +814,9 @@ let update t state = (* update 1 and 2 *)
         Not_found -> ST.enter t sign state.sigtable
 
 let process_function_mark t rep paf state  =
+  let is_new = not (PafMap.mem paf rep.functions) in
   add_paf rep paf t;
-  state.terms<-Int.Set.union rep.lfathers state.terms
+  if is_new then state.terms<-Int.Set.union rep.lfathers state.terms
 
 let process_constructor_mark t i rep pac state =
      add_pac state.uf.map.(i) pac t;
