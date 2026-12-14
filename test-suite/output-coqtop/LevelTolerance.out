@@ -452,7 +452,7 @@ Rocq < Rocq < Entry ltac_expr is
   | "pre21"; NEXT
   | "pre22"; SELF
   | "atom2"
-  | IDENT "tryif"; SELF; "then"; SELF; "else"; SELF ]
+  | IDENT "tryif"; ltac_expr; "then"; ltac_expr; "else"; SELF ]
 | "1l"
   [  ]
 | "1"
@@ -466,13 +466,13 @@ Rocq < Rocq < Entry ltac_expr is
   | match_key; IDENT "goal"; "with"; match_context_list; "end"
   | match_key; IDENT "reverse"; IDENT "goal"; "with"; match_context_list;
     "end"
-  | match_key; SELF; "with"; match_list; "end"
+  | match_key; ltac_expr; "with"; match_list; "end"
   | failkw; [ nat_or_var |  ]; LIST0 message_token
   | simple_tactic
   | tactic_value
   | reference; LIST0 tactic_arg ]
 | "0"
-  [ "("; SELF; ")"
+  [ "("; ltac_expr; ")"
   | "["; ">"; for_each_goal; "]"
   | tactic_atom ] ]
 

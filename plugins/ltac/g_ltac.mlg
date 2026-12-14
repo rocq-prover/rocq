@@ -107,30 +107,30 @@ GRAMMAR EXTEND Gram
     [ "5"
       [ ]
     | "4"
-      [ ta0 = ltac_expr; ";"; ta1 = NEXT -> { CAst.make ~loc (TacThen (ta0,ta1)) }
-      | ta0 = ltac_expr; ";"; l = tactic_then_locality; tg = for_each_goal; "]" -> {
+      [ ta0 = SELF; ";"; ta1 = NEXT -> { CAst.make ~loc (TacThen (ta0,ta1)) }
+      | ta0 = SELF; ";"; l = tactic_then_locality; tg = for_each_goal; "]" -> {
           mk_tacthen ~loc ta0 l tg } ]
     | "3"
-      [ IDENT "try"; ta = ltac_expr -> { CAst.make ~loc (TacTry ta) }
-      | IDENT "do"; n = nat_or_var; ta = ltac_expr -> { CAst.make ~loc (TacDo (n,ta)) }
-      | IDENT "timeout"; n = nat_or_var; ta = ltac_expr -> { CAst.make ~loc (TacTimeout (n,ta)) }
-      | IDENT "time"; s = OPT string; ta = ltac_expr -> { CAst.make ~loc (TacTime (s,ta)) }
-      | IDENT "repeat"; ta = ltac_expr -> { CAst.make ~loc (TacRepeat ta) }
-      | IDENT "progress"; ta = ltac_expr -> { CAst.make ~loc (TacProgress ta) }
-      | IDENT "once"; ta = ltac_expr -> { CAst.make ~loc (TacOnce  ta) }
-      | IDENT "exactly_once"; ta = ltac_expr -> { CAst.make ~loc (TacExactlyOnce ta) }
+      [ IDENT "try"; ta = SELF -> { CAst.make ~loc (TacTry ta) }
+      | IDENT "do"; n = nat_or_var; ta = SELF -> { CAst.make ~loc (TacDo (n,ta)) }
+      | IDENT "timeout"; n = nat_or_var; ta = SELF -> { CAst.make ~loc (TacTimeout (n,ta)) }
+      | IDENT "time"; s = OPT string; ta = SELF -> { CAst.make ~loc (TacTime (s,ta)) }
+      | IDENT "repeat"; ta = SELF -> { CAst.make ~loc (TacRepeat ta) }
+      | IDENT "progress"; ta = SELF -> { CAst.make ~loc (TacProgress ta) }
+      | IDENT "once"; ta = SELF -> { CAst.make ~loc (TacOnce  ta) }
+      | IDENT "exactly_once"; ta = SELF -> { CAst.make ~loc (TacExactlyOnce ta) }
 (*To do: put Abstract in Refiner*)
       | IDENT "abstract"; tc = NEXT -> { CAst.make ~loc (TacAbstract (tc,None)) }
       | IDENT "abstract"; tc = NEXT; "using";  s = ident ->
         { CAst.make ~loc (TacAbstract (tc,Some s)) }
-      | IDENT "only"; sel = goal_selector; ":"; ta = ltac_expr -> { CAst.make ~loc (TacSelect (sel, ta)) } ]
+      | IDENT "only"; sel = goal_selector; ":"; ta = SELF -> { CAst.make ~loc (TacSelect (sel, ta)) } ]
 (*End of To do*)
     | "2"
-      [ ta0 = ltac_expr; "+"; ta1 = ltac_expr -> { CAst.make ~loc (TacOr (ta0,ta1)) }
+      [ ta0 = SELF; "+"; ta1 = SELF -> { CAst.make ~loc (TacOr (ta0,ta1)) }
       | IDENT "tryif" ; ta = ltac_expr ;
               "then" ; tat = ltac_expr ;
-              "else" ; tae = ltac_expr -> { CAst.make ~loc (TacIfThenCatch (ta,tat,tae)) }
-      | ta0 = ltac_expr; "||"; ta1 = ltac_expr -> { CAst.make ~loc (TacOrelse (ta0,ta1)) } ]
+              "else" ; tae = SELF -> { CAst.make ~loc (TacIfThenCatch (ta,tat,tae)) }
+      | ta0 = SELF; "||"; ta1 = SELF -> { CAst.make ~loc (TacOrelse (ta0,ta1)) } ]
     | "1l"
       [ ]
     | "1"

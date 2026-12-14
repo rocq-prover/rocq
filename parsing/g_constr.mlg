@@ -216,7 +216,7 @@ GRAMMAR EXTEND Gram
     | "99" [ ]
     | "90" [ ]
     | "10"
-      [ f = term; args = LIST1 arg -> { CAst.make ~loc @@ CApp(f,args) }
+      [ f = SELF; args = LIST1 arg -> { CAst.make ~loc @@ CApp(f,args) }
       | "@"; f = global; i = univ_annot; args = LIST0 NEXT -> { CAst.make ~loc @@ CAppExpl((f,i),args) }
       | "@"; lid = pattern_ident; args = LIST1 identref ->
         { let { CAst.loc = locid; v = id } = lid in
@@ -264,17 +264,17 @@ GRAMMAR EXTEND Gram
         { CAst.make ~loc @@ CAppExpl ((qualid_of_ident ~loc ldots_var, None),[c]) } ]
     | "8" [ ]
     | "1"
-      [ c = term; ".("; f = global; i = univ_annot; args = LIST0 arg; ")" ->
+      [ c = SELF; ".("; f = global; i = univ_annot; args = LIST0 arg; ")" ->
         { CAst.make ~loc @@ CProj(false, (f,i), args, c) }
-      | c = term; ".("; "@"; f = global; i = univ_annot;
+      | c = SELF; ".("; "@"; f = global; i = univ_annot;
         args = LIST0 (term LEVEL "9"); ")" ->
         { CAst.make ~loc @@ CProj(true, (f,i), List.map (fun a -> (a,None)) args, c) }
-      | c = term; "%"; key = IDENT ->
+      | c = SELF; "%"; key = IDENT ->
         { (* we'd like to use `scope_delimiter` here but that would break left factoring
              with potential user defined notations
              (e.g., `Reserved Notation "x %" (at level 1).` in CoLoR) *)
           CAst.make ~loc @@ CDelimiters (DelimUnboundedScope,key,c) }
-      | c = term; "%_"; key = IDENT ->
+      | c = SELF; "%_"; key = IDENT ->
         { CAst.make ~loc @@ CDelimiters (DelimOnlyTmpScope,key,c) } ]
     | "0"
       [ c = atomic_constr -> { c }
@@ -448,23 +448,23 @@ GRAMMAR EXTEND Gram
   pattern:
     [ "200" [ ]
     | "100"
-      [ p = pattern; ":"; ty = term LEVEL "200" ->
+      [ p = SELF; ":"; ty = term LEVEL "200" ->
         { CAst.make ~loc @@ CPatCast (p, ty) } ]
     | "99" [ ]
     | "90" [ ]
     | "10"
-      [ p = pattern; "as"; na = name ->
+      [ p = SELF; "as"; na = name ->
         { CAst.make ~loc @@ CPatAlias (p, na) }
-      | p = pattern; lp = LIST1 NEXT -> { mkAppPattern ~loc p lp }
+      | p = SELF; lp = LIST1 NEXT -> { mkAppPattern ~loc p lp }
       | "@"; r = Prim.reference; lp = LIST0 NEXT ->
         { CAst.make ~loc @@ CPatCstr (r, Some lp, []) } ]
     | "1"
-      [ c = pattern; "%"; key = IDENT ->
+      [ c = SELF; "%"; key = IDENT ->
         { (* we'd like to use `scope_delimiter` here but that would break left factoring
              with potential user defined notations
              (e.g., `Reserved Notation "x %" (at level 1).` in CoLoR) *)
           CAst.make ~loc @@ CPatDelimiters (DelimUnboundedScope,key,c) }
-      | c = pattern; "%_"; key = IDENT ->
+      | c = SELF; "%_"; key = IDENT ->
         { CAst.make ~loc @@ CPatDelimiters (DelimOnlyTmpScope,key,c) } ]
     | "0"
       [ r = Prim.reference                -> { CAst.make ~loc @@ CPatAtom (Some r) }

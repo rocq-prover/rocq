@@ -798,7 +798,7 @@ GRAMMAR EXTEND Gram
   (* Module expressions *)
   module_expr:
     [ [ me = module_expr_atom -> { CAst.make ~loc @@ CMident me }
-      | me1 = module_expr; me2 = module_expr_atom -> { CAst.make ~loc @@ CMapply (me1,me2) }
+      | me1 = SELF; me2 = module_expr_atom -> { CAst.make ~loc @@ CMapply (me1,me2) }
       ] ]
   ;
   module_expr_atom:
@@ -814,9 +814,9 @@ GRAMMAR EXTEND Gram
   module_type:
     [ [ qid = qualid -> { CAst.make ~loc @@ CMident qid }
       | "("; mt = module_type; ")" -> { mt }
-      | mty = module_type; me = module_expr_atom ->
+      | mty = SELF; me = module_expr_atom ->
           { CAst.make ~loc @@ CMapply (mty,me) }
-      | mty = module_type; "with"; decl = with_declaration ->
+      | mty = SELF; "with"; decl = with_declaration ->
           { CAst.make ~loc @@ CMwith (mty,decl) }
       ] ]
   ;

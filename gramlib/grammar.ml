@@ -374,14 +374,8 @@ type ('a, 'b, 'c) ty_and_ex =
 type ('a, 'b) ty_mayrec_and_ex =
 | MayRecNR : ('a, 'b, _) ty_and_ex -> ('a, 'b) ty_mayrec_and_ex
 
-type ('s, 'a) ty_mayrec_symbol =
-| MayRecSymbol : ('s, _, 'a) ty_symbol -> ('s, 'a) ty_mayrec_symbol
-
 type ('s, 'a) ty_mayrec_tree =
 | MayRecTree : ('s, 'tr, 'a) ty_tree -> ('s, 'a) ty_mayrec_tree
-
-type ('s, 'a, 'r) ty_mayrec_rule =
-| MayRecRule : ('s, _, 'a, 'r) ty_rule -> ('s, 'a, 'r) ty_mayrec_rule
 
 type ('self, 'trec, _) ty_symbols =
 | TNil : ('self, norec, unit) ty_symbols
@@ -664,22 +658,6 @@ let get_level entry name levs = match name with
         failwith msg
     end
 
-let change_to_self0 (type s) (type trec) (type a) (entry : s ty_entry) : (s, trec, a) ty_symbol -> (s, a) ty_mayrec_symbol =
-  function
-  | Snterm e ->
-      begin match eq_entry e entry with
-      | None -> MayRecSymbol (Snterm e)
-      | Some Refl -> MayRecSymbol (Sself)
-      end
-  | x -> MayRecSymbol x
-
-let rec change_to_self : type s trec a r. s ty_entry -> (s, trec, a, r) ty_rule -> (s, a, r) ty_mayrec_rule = fun e r -> match r with
-| TStop -> MayRecRule TStop
-| TNext (_, r, t) ->
-  let MayRecRule r = change_to_self e r in
-  let MayRecSymbol t = change_to_self0 e t in
-  MayRecRule (TNext (MayRec2, r, t))
-
 type 'a single_extend_statement =
   string option * 'a ty_production list
 
@@ -733,7 +711,6 @@ let add_extend_kws add_kw lstate ext =
   | Fresh (_, ps) -> List.fold_left (fun lstate (_, ps) -> add_ps lstate ps) lstate ps
 
 let add_prod entry lev (TProd (symbols, action)) =
-  let MayRecRule symbols = change_to_self entry symbols in
   let AnyS (symbols, pf) = get_symbols symbols in
   insert_level entry.ename symbols pf action lev
 

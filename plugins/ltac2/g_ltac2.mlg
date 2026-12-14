@@ -147,12 +147,12 @@ GRAMMAR EXTEND Gram
           tac2def_mut tac2expr_in_env ltac2_atom;
   tac2pat:
     [ "3"
-      [ p = tac2pat; "|"; pl = LIST1 tac2pat LEVEL "2" SEP "|" ->
+      [ p = SELF; "|"; pl = LIST1 tac2pat LEVEL "2" SEP "|" ->
         { let pl = p :: pl in
           CAst.make ~loc @@ CPatOr pl }
-      | p = tac2pat; "as"; id = identref -> { CAst.make ~loc @@ CPatAs (p,id) } ]
+      | p = SELF; "as"; id = identref -> { CAst.make ~loc @@ CPatAs (p,id) } ]
     | "2"
-      [ p1 = tac2pat; "::"; p2 = tac2pat ->
+      [ p1 = NEXT; "::"; p2 = SELF ->
         { CAst.make ~loc @@ CPatRef (AbsKn (Other Tac2quote.Refs.c_cons), [p1; p2])}
       ]
     | "1"
@@ -208,11 +208,11 @@ GRAMMAR EXTEND Gram
         { let el = e0 :: el in
           CAst.make ~loc @@ CTacApp (CAst.make ~loc @@ CTacCst (AbsKn (Tuple (List.length el))), el) } ]
     | "2"
-      [ e1 = ltac2_expr; "::"; e2 = ltac2_expr ->
+      [ e1 = NEXT; "::"; e2 = SELF ->
         { CAst.make ~loc @@ CTacApp (CAst.make ~loc @@ CTacCst (AbsKn (Other Tac2quote.Refs.c_cons)), [e1; e2]) }
       ]
     | "1"
-      [ e = ltac2_expr; el = LIST1 ltac2_expr LEVEL "0" ->
+      [ e = SELF; el = LIST1 ltac2_expr LEVEL "0" ->
         { CAst.make ~loc @@ CTacApp (e, el) }
       | e = SELF; ".("; qid = Prim.qualid; ")" ->
         { CAst.make ~loc @@ CTacPrj (e, RelId qid) }
@@ -319,9 +319,9 @@ GRAMMAR EXTEND Gram
   ;
   ltac2_type:
     [ "5"
-      [ t1 = ltac2_type; "->"; t2 = ltac2_type -> { CAst.make ~loc @@ CTypArrow (t1, t2) } ]
+      [ t1 = NEXT; "->"; t2 = SELF -> { CAst.make ~loc @@ CTypArrow (t1, t2) } ]
     | "2"
-      [ t = ltac2_type; "*"; tl = LIST1 ltac2_type LEVEL "1" SEP "*" ->
+      [ t = SELF; "*"; tl = LIST1 ltac2_type LEVEL "1" SEP "*" ->
       { let tl = t :: tl in
         CAst.make ~loc @@ CTypRef (AbsKn (Tuple (List.length tl)), tl) } ]
     | "1"
