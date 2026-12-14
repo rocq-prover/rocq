@@ -1065,6 +1065,15 @@ let rec is_neutral env sigma ts t =
     | Fix _ -> false (* This is an approximation *)
     | App _ -> assert false
 
+let rec is_rigid_neutral env sigma t =
+  let (f, _) = decompose_app sigma t in
+  match EConstr.kind sigma f with
+  | Rel n -> Context.Rel.Declaration.is_local_assum (Environ.lookup_rel n env)
+  | Var id -> Context.Named.Declaration.is_local_assum (Environ.lookup_named id env)
+  | Const (c, _) -> not (Environ.evaluable_constant c env)
+  | Case (_, _, _, _, _, c, _) | Proj (_, _, c) -> is_rigid_neutral env sigma c
+  | _ -> false
+
 let is_eta_constructor_app env sigma ts f l1 term =
   match EConstr.kind sigma f with
   | Construct (((mind, i), j), u) when j == 1 ->
@@ -1868,7 +1877,10 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
         let () = debug_canonical_tactic_unification (fun () -> str "no canonical entry selected") in
         error_cannot_unify env sigma (cM,cN)
     in
-    if Reductionops.Stack.compare_shape ts ts1 then
+    if is_rigid_neutral env sigma c1 then
+      let () = debug_canonical_tactic_unification (fun () -> str "reject canonical projection: rigid record argument") in
+      error_cannot_unify env sigma (cM,cN)
+    else if Reductionops.Stack.compare_shape ts ts1 then
       let substn = push_sigma sigma substn in
       let (substn,ks,_,test) =
         List.fold_left
