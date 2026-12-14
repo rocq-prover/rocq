@@ -500,42 +500,42 @@ let lift_fconstr k f =
 let rec relift_fconstr el v =
   match v.term with
   | FRel i ->
-    { v with term = FRel (reloc_rel i el) }
+    { v with fid=default_fid; term = FRel (reloc_rel i el) }
   | FFlex (RelKey p) ->
     lift_fconstr (reloc_rel p el - p) v
   | FApp (f,ve) ->
-    { v with term =
+    { v with fid=default_fid; term =
         FApp (relift_fconstr el f,
               Array.Fun1.map relift_fconstr el ve) }
   | FCaseT (ci, u, pms, p, c, ve, env) ->
     let env = lift_subs el env in
-    { v with term = FCaseT (ci, u, pms, p, relift_fconstr el c, ve, env) }
+    { v with fid=default_fid; term = FCaseT (ci, u, pms, p, relift_fconstr el c, ve, env) }
   | FCaseInvert (ci, u, pms, p, indices, c, ve, env) ->
     let env = lift_subs el env in
     let indices = Array.Fun1.map relift_fconstr el indices in
-    { v with term = FCaseInvert (ci, u, pms, p, indices, relift_fconstr el c, ve, env) }
+    { v with fid=default_fid; term = FCaseInvert (ci, u, pms, p, indices, relift_fconstr el c, ve, env) }
   | FFix (fx, e) ->
     let e = lift_subs el e in
-    { v with term = FFix (fx, e) }
+    { v with fid=default_fid; term = FFix (fx, e) }
   | FCoFix (cfx, e) ->
     let e = lift_subs el e in
-    { v with term = FCoFix (cfx, e) }
+    { v with fid=default_fid; term = FCoFix (cfx, e) }
   | FProj (p, r, c) ->
-    { v with term =
+    { v with fid=default_fid; term =
       FProj (p, r, relift_fconstr el c) }
   | FLambda (len, tys, f, e) ->
     let e = lift_subs el e in
-    { v with term = FLambda (len, tys, f, e) }
+    { v with fid=default_fid; term = FLambda (len, tys, f, e) }
   | FProd (n, t, c, e) ->
     let e = lift_subs el e in
-    { v with term = FProd (n, relift_fconstr el t, c, e) }
+    { v with fid=default_fid; term = FProd (n, relift_fconstr el t, c, e) }
   | FLetIn (n, b, t, f, e) ->
     let e = lift_subs el e in
-    { v with term =
+    { v with fid=default_fid; term =
       FLetIn (n, relift_fconstr el b, relift_fconstr el t, f, e) }
   | FEvar (ev, args, env, repack) ->
     let env = lift_subs el env in
-    { v with term =
+    { v with fid=default_fid; term =
       FEvar (ev, args, env, repack) }
   | FLIFT (lft, a) ->
     relift_fconstr (el_shft lft el) a
@@ -544,16 +544,16 @@ let rec relift_fconstr el v =
     let el = el_shft lft el in
     let t = Parray.map (relift_fconstr el) t in
     let ty = relift_fconstr el ty in
-    { v with term =
+    { v with fid=default_fid; term =
       FArray (u, t, ty, 0) }
 
   | FConstruct (c, args) ->
-    { v with term =
+    { v with fid=default_fid; term =
       FConstruct (c, Array.Fun1.map relift_fconstr el args) }
 
   | FCLOS (t,env) ->
     let env = lift_subs el env in
-    { v with term =
+    { v with fid=default_fid; term =
       FCLOS (t, env) }
 
   | FFlex (ConstKey _ | VarKey _) | FInd _ | FAtom _ | FInt _ | FFloat _ | FString _ -> v
@@ -1177,7 +1177,8 @@ let strip_update_shift (head, stk) =
     | FFlex (RelKey _) | FLetIn _ | FEvar _ | FCaseInvert _
     | FFix _ | FCoFix _ | FProj _ -> lift_fconstr n h
     | FProd (na, ty, c, e) ->
-      { h with term = FProd (na, lift_fconstr n ty, c, usubs_shft (n, e)) }
+      { h with fid=default_fid; term =
+        FProd (na, lift_fconstr n ty, c, usubs_shft (n, e)) }
     | FArray (u, t, ty, lft) ->
       let n = n + lft in
       if Int.equal n 0 then
@@ -1185,7 +1186,7 @@ let strip_update_shift (head, stk) =
       else
         let t = Parray.map (lft_fconstr n) t in
         let ty = lft_fconstr n ty in
-        { h with term = FArray (u, t, ty, 0) }
+        { h with fid=default_fid; term = FArray (u, t, ty, 0) }
     | FLOCKED | FCLOS _ | FApp _ | FCaseT _ | FLIFT _ -> assert false
   in
   let n, stk = strip_rec head stk in
