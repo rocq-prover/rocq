@@ -402,6 +402,29 @@ let iter_constr_LR sigma f c = match EConstr.kind sigma c with
   | (Rel _ | Meta _ | Var _   | Sort _ | Const _ | Ind _ | Construct _
      | Int _ | Float _ | String _) -> ()
 
+let iter_constr_LR_with_env env sigma f c =
+  let open Context.Rel.Declaration in
+  match EConstr.kind sigma c with
+  | Evar (k, a) -> SList.Skip.iter (f env) a
+  | Cast (cc, _, t) -> f env cc; f env t
+  | Prod (na, t, b) | Lambda (na, t, b) ->
+    f env t; f (EConstr.push_rel (LocalAssum (na, t)) env) b
+  | LetIn (na, v, t, b) ->
+    f env v; f env t; f (EConstr.push_rel (LocalDef (na, v, t)) env) b
+  | App (cf, a) -> f env cf; Array.iter (f env) a
+  | Case (ci, u, pms, p, iv, v, b) ->
+    let (_, _, _, ((pctx, p), _), _, _, b) = EConstr.annotate_case env sigma (ci, u, pms, p, iv, v, b) in
+    f env v; Array.iter (f env) pms; f (EConstr.push_rel_context pctx env) p;
+    iter_invert (f env) iv;
+    Array.iter (fun (ctx, c) -> f (EConstr.push_rel_context ctx env) c) b
+  | Fix (_, (na, t, b)) | CoFix (_, (na, t, b)) ->
+    let env' = EConstr.push_rec_types (na, t, b) env in
+    for i = 0 to Array.length t - 1 do f env t.(i); f env' b.(i) done
+  | Proj (_, _, a) -> f env a
+  | Array (_u, t, def, ty) -> Array.iter (f env) t; f env def; f env ty
+  | (Rel _ | Meta _ | Var _   | Sort _ | Const _ | Ind _ | Construct _
+     | Int _ | Float _ | String _) -> ()
+
 (* The comparison used to determine which subterms matches is KEYED        *)
 (* CONVERSION. This looks for convertible terms that either have the same  *)
 (* same head constant as pat if pat is an application (after beta-iota),   *)
@@ -973,6 +996,7 @@ let match_upats_HO ~on_instance upats env sigma0 ise c =
  let upat_ise = upat_ise ise in
  let it_did_match = ref false in
  let failed_because_of_TC = ref false in
+ let nrels = Environ.nb_rel env in
  let rec aux upats env sigma0 ise c =
   let f, a = splay_app ise c in let i0 = ref (-1) in
   let fpats =
@@ -987,6 +1011,11 @@ let match_upats_HO ~on_instance upats env sigma0 ise c =
         begin if !i0 < np then i0 := np; true end in
       if skip then () else try
         let ise = Option.get (upat_ise u) in
+        let depth = Environ.nb_rel env - nrels in
+        let u =
+          if Int.equal depth 0 then u
+          else { u with up_f = EConstr.Vars.lift depth u.up_f; up_a = Array.map (EConstr.Vars.lift depth) u.up_a }
+        in
         let ise' = match u.up_k with
         | KpatFixed
         | KpatConst -> (* Ensure universe instances are unified *)
@@ -1038,7 +1067,7 @@ let match_upats_HO ~on_instance upats env sigma0 ise c =
       | e when CErrors.noncritical e -> () in
     List.iter one_match fpats
   done;
-  iter_constr_LR ise (aux upats env sigma0 ise) f;
+  iter_constr_LR_with_env env ise (fun env -> aux upats env sigma0 ise) f;
   Array.iter (aux upats env sigma0 ise) a
  in
  aux upats env sigma0 ise c;
