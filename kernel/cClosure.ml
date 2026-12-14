@@ -714,23 +714,23 @@ let mk_lambda env t =
    Makes variable access much faster *)
 let mk_clos ctx (e:usubs) t =
   match Constr.repr_node t with
-    | Rel (_, i) ->
+    | Rel { index = i; _ } ->
       (* shortcut ignores the current ctx to use the one in the subst *)
       begin match clos_rel (fst e) i with
       | Regular v -> v
       | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
       end
-    | Var (_, x) -> mkf ctx Red @@ FFlex (VarKey x)
-    | Const (_, c) -> mkf ctx Red @@ FFlex (ConstKey (usubst_punivs e c))
-    | Sort (_, s) ->
+    | Var { id = x; _ } -> mkf ctx Red @@ FFlex (VarKey x)
+    | Const { constant = c; _ } -> mkf ctx Red @@ FFlex (ConstKey (usubst_punivs e c))
+    | Sort { sort = s; _ } ->
       let s = usubst_sort e s in
       mkf ctx Ntrl @@ FAtom (mkSort s)
     | Meta _ -> mkf ctx Ntrl @@ FAtom t
-    | Ind (_, kn) -> mkf ctx Ntrl @@ FInd (usubst_punivs e kn)
-    | Construct (_, kn) -> mkf ctx Cstr @@ FConstruct (usubst_punivs e kn, [||])
-    | Int (_, i) -> mkf ctx Cstr @@ FInt i
-    | Float (_, f) -> mkf ctx Cstr @@ FFloat f
-    | String (_, s) -> mkf ctx Cstr @@ FString s
+    | Ind { inductive = kn; _ } -> mkf ctx Ntrl @@ FInd (usubst_punivs e kn)
+    | Construct { constructor = kn; _ } -> mkf ctx Cstr @@ FConstruct (usubst_punivs e kn, [||])
+    | Int { value = i; _ } -> mkf ctx Cstr @@ FInt i
+    | Float { value = f; _ } -> mkf ctx Cstr @@ FFloat f
+    | String { value = s; _ } -> mkf ctx Cstr @@ FString s
     | (CoFix _|Lambda _|Fix _|Prod _|Evar _|App _|Case _|Cast _|LetIn _|Proj _|Array _) ->
         mkf ctx Red @@ FCLOS(t,e)
   (* Invariant, pattern variables under apps are deferred to knht by being wrapped in FCLOS *)
@@ -1015,10 +1015,10 @@ let rec subst_constr (subst,usubst as e) c =
   then c else
   let c = Vars.map_constr_relevance (usubst_relevance e) c in
   match [@ocaml.warning "-4"] Constr.repr_node c with
-| App (_, f, args) ->
+| App { head = f; args; _ } ->
   let args = Array.Fun1.map subst_constr e args in
   begin match [@ocaml.warning "-4"] Constr.repr_node f with
-  | Rel (_, i) ->
+  | Rel { index = i; _ } ->
     begin match expand_rel i subst with
     | Inl (k, Inl lazy v) -> mkApp (Vars.lift_substituend k v, args)
     | Inr (m, _) -> mkApp (mkRel m, args)
@@ -1030,18 +1030,19 @@ let rec subst_constr (subst,usubst as e) c =
     end
   | _ -> mkApp (subst_constr e f, args)
   end
-| Rel (_, i) ->
+| Rel { index = i; _ } ->
   begin match expand_rel i subst with
   | Inl (k, Inl lazy v) -> Vars.lift_substituend k v
   | Inl (k, Inr (nargs, term)) -> assert (Int.equal nargs 0); Vars.lift k term
   | Inr (m, _) -> mkRel m
   end
 | Const _ | Ind _ | Construct _ | Sort _ -> subst_instance_constr usubst c
-| Case (_, ci, u, pms, p, iv, discr, br) ->
+| Case { info = ci; instance = u; params = pms; predicate = p;
+    invert = iv; scrutinee = discr; branches = br; _ } ->
   let u' = usubst_instance e u in
   let c = if u == u' then c else mkCase (ci, u', pms, p, iv, discr, br) in
   Constr.map_with_binders usubs_lift subst_constr e c
-| Array (_, u,elems,def,ty) ->
+| Array { instance = u; values = elems; default = def; typ = ty; _ } ->
   let u' = usubst_instance e u in
   let c = if u == u' then c else mkArray (u',elems,def,ty) in
   Constr.map_with_binders usubs_lift subst_constr e c
@@ -2081,14 +2082,14 @@ let rec knh info tab m stk =
 and knht info tab e ctx t stk =
   let () = update_time tab ctx in
   match Constr.repr_node t with
-  | Rel (_, n) ->
+  | Rel { index = n; _ } ->
     begin match clos_rel (fst e) n with
     | Regular v -> knh info tab v stk
     | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
     end
-  | App (_, f, args) ->
+  | App { head = f; args; _ } ->
     begin match [@ocaml.warning "-4"] Constr.repr_node f with
-    | Rel (_, n) ->
+    | Rel { index = n; _ } ->
       let args = mk_clos_vect ctx e args in
       begin match clos_rel (fst e) n with
       | Regular t -> knh info tab t (append_stack args stk)
@@ -2101,24 +2102,26 @@ and knht info tab e ctx t stk =
       end
     | _ -> knht info tab e ctx f (append_stack (mk_clos_vect ctx e args) stk)
     end
-    | Case (_, ci,u,pms,(_,r as p),NoInvert,t,br) ->
+    | Case { info = ci; instance = u; params = pms; predicate = (_,r as p);
+        invert = NoInvert; scrutinee = t; branches = br; _ } ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         knht info tab e ctx t (ZcaseT(mkc ctx ci, u, pms, p, br, e)::stk)
-    | Case (_, ci,u,pms,(_,r as p),CaseInvert{indices},t,br) ->
+    | Case { info = ci; instance = u; params = pms; predicate = (_,r as p);
+        invert = CaseInvert{indices}; scrutinee = t; branches = br; _ } ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         let term = FCaseInvert (ci, u, pms, p, (Array.map (mk_clos ctx e) indices), mk_clos ctx e t, br, e) in
         mkf ctx Red term, stk
-    | Fix (_, (((_, n), (lna, _, _)) as fx)) ->
+    | Fix { fix = (((_, n), (lna, _, _)) as fx); _ } ->
       if is_irrelevant info (usubst_relevance e (lna.(n)).binder_relevance) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         knh info tab (mkf ctx Cstr @@ FFix (fx, e)) stk
-    | Cast (_, a,_,_) -> knht info tab e ctx a stk
-    | Proj (_, p, r, c) ->
+    | Cast { term = a; _ } -> knht info tab e ctx a stk
+    | Proj { proj = p; relevance = r; term = c; _ } ->
       let r = usubst_relevance e r in
       if is_irrelevant info r then
         (mk_irrelevant, skip_irrelevant_stack info stk)
@@ -2128,14 +2131,14 @@ and knht info tab e ctx t stk =
       end
     | Construct _ -> knh info tab (mk_clos ctx e t) stk
     | (Ind _|Const _|Var _|Meta _ | Sort _ | Int _|Float _|String _) -> (mk_clos ctx e t, stk)
-    | CoFix (_, cfx) ->
+    | CoFix { cofix = cfx; _ } ->
       mkf ctx Cstr @@ FCoFix (cfx,e), stk
     | Lambda _ -> mkf ctx Cstr @@ mk_lambda e t, stk
-    | Prod (_, n, t, c) ->
+    | Prod { binder = n; typ = t; body = c; _ } ->
       mkf ctx Ntrl @@ FProd (n, mk_clos ctx e t, c, e), stk
-    | LetIn (_, n,b,t,c) ->
+    | LetIn { binder = n; value = b; typ = t; body = c; _ } ->
       mkf ctx Red @@ FLetIn (n, mk_clos ctx e b, mk_clos ctx e t, c, e), stk
-    | Evar (_, ev) ->
+    | Evar { evar = ev; _ } ->
       begin match info.i_cache.i_sigma.evar_expand ev with
       | EvarDefined c -> knht info tab e ctx c stk
       | EvarUndefined (evk, args) ->
@@ -2146,7 +2149,7 @@ and knht info tab e ctx t stk =
           let repack = info.i_cache.i_sigma.evar_repack in
           mkf ctx Ntrl @@ FEvar (evk, args, e, repack), stk
       end
-    | Array (_, u,t,def,ty) ->
+    | Array { instance = u; values = t; default = def; typ = ty; _ } ->
       let u = usubst_instance e u in
       let len = Array.length t in
       let ty = mk_clos ctx e ty in
@@ -2447,7 +2450,7 @@ and match_head red info tab ~pat_state next depth states patterns t stack =
     let loc = LocStart { elims; depth; stack=append_stack args stack; next=Continue next } in
     match_main red info tab ~pat_state states loc
   | FAtom t' -> begin match [@ocaml.warning "-4"] Constr.repr_node t' with
-    | Sort (_, s) ->
+    | Sort { sort = s; _ } ->
       let elims, states = extract_or_kill2 (function [@ocaml.warning "-4"]
       | (PHSort ps, elims), psubst ->
         let subst = Sorts.pattern_match ps s psubst.subst in
@@ -2867,24 +2870,24 @@ and klt info tab e ctx t =
   else klt_kind info tab e ctx t
 
 and klt_kind info tab e ctx t = match Constr.repr_node t with
-| Rel (_, i) ->
+| Rel { index = i; _ } ->
   begin match expand_rel i (fst e) with
   | Inl (n, Regular mt) -> kl info tab @@ lift_fconstr n mt
   | Inl (n, HigherOrder (nargs, term)) -> assert (Int.equal nargs 0); kl info tab @@ lift_fconstr n term
   | Inr (k, None) -> if Int.equal k i then t else mkRel k
   | Inr (k, Some p) -> kl info tab @@ lift_fconstr (k-p) (mkf None Red @@ FFlex(RelKey p))
   end
-| App (_, hd, args) ->
+| App { head = hd; args; _ } ->
   let is_stuck = match Constr.repr_node hd with
   | Rel _ -> false (* For AppRel, in case of a higher-order substitution, knit correctly deals with it *)
   | Ind _ | Construct _ -> true
   | CoFix _ | Lambda _ | Fix _ | Prod _ | Evar _ | Case _
   | Cast _ | LetIn _ | Proj _ | Array _ | Meta _ | Sort _ | Int _
   | Float _ | String _ -> false
-  | Const (_, (cst, _)) ->
+  | Const { constant = (cst, _); _ } ->
     let ts = RedFlags.red_transparent info.i_flags in
     not @@ TransparentState.is_transparent_constant ts cst
-  | Var (_, id) ->
+  | Var { id; _ } ->
     let ts = RedFlags.red_transparent info.i_flags in
     not @@ TransparentState.is_transparent_variable ts id
   | App _ -> assert false
@@ -2899,19 +2902,19 @@ and klt_kind info tab e ctx t = match Constr.repr_node t with
     let (nm,s) = knit info tab e ctx t [] in
     let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
     zip_term info tab (norm_head info tab nm) s
-| Lambda (_, na, u, c) ->
+| Lambda { binder = na; typ = u; body = c; _ } ->
   let na' = usubst_binder e na in
   let u' = klt info tab e ctx u in
   let c' = klt (push_relevance info na') tab (usubs_lift e) ctx c in
   if na' == na && u' == u && c' == c then t
   else mkLambda (na', u', c')
-| Prod (_, na, u, v) ->
+| Prod { binder = na; typ = u; body = v; _ } ->
   let na' = usubst_binder e na in
   let u' = klt info tab e ctx u in
   let v' = klt (push_relevance info na') tab (usubs_lift e) ctx v in
   if na' == na && u' == u && v' == v then t
   else mkProd (na', u', v')
-| Cast (_, t, _, _) -> klt info tab e ctx t
+| Cast { term = t; _ } -> klt info tab e ctx t
 | Var _ | Const _ | CoFix _ | Fix _ | Evar _ | Case _ | LetIn _ | Proj _ | Array _ ->
   let share = info.i_cache.i_share in
   let (nm,s) = knit info tab e ctx t [] in

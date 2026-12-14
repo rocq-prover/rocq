@@ -380,33 +380,66 @@ type ('constr, 'types, 'sort, 'univs, 'r) kind_of_term =
 
 val kind : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) kind_of_term
 
-(** The nodes of terms themselves: the constructors of {!kind_of_term} with
-    one more, opaque, field.  Matching on [repr_node c] does not allocate, unlike
-    matching on [kind c].  Nodes cannot be built outside of this module. *)
+(** The constructors of {!kind_of_term} with an opaque summary as their
+    first field. Matching on [repr_node c] does not allocate, unlike matching
+    on [kind c]. Nodes cannot be built outside of this module. *)
 module Node : sig
-type hash
+type summary
+(** The packed hash and syntactic information stored in a node. *)
+
 type ('constr, 'types, 'sort, 'univs, 'r) t = private
-  | Rel       of hash * int
-  | Var       of hash * Id.t
-  | Meta      of hash * metavariable
-  | Evar      of hash * 'constr pexistential
-  | Sort      of hash * 'sort
-  | Cast      of hash * 'constr * cast_kind * 'types
-  | Prod      of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'types
-  | Lambda    of hash * (Name.t,'r) Context.pbinder_annot * 'types * 'constr
-  | LetIn     of hash * (Name.t,'r) Context.pbinder_annot * 'constr * 'types * 'constr
-  | App       of hash * 'constr * 'constr array
-  | Const     of hash * (Constant.t * 'univs)
-  | Ind       of hash * (inductive * 'univs)
-  | Construct of hash * (constructor * 'univs)
-  | Case      of hash * case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array
-  | Fix       of hash * ('constr, 'types, 'r) pfixpoint
-  | CoFix     of hash * ('constr, 'types, 'r) pcofixpoint
-  | Proj      of hash * Projection.t * 'r * 'constr
-  | Int       of hash * Uint63.t
-  | Float     of hash * Float64.t
-  | String    of hash * Pstring.t
-  | Array     of hash * 'univs * 'constr array * 'constr * 'types
+  | Rel       of { summary : summary; index : int }
+  | Var       of { summary : summary; id : Id.t }
+  | Meta      of { summary : summary; meta : metavariable }
+  | Evar      of { summary : summary; evar : 'constr pexistential }
+  | Sort      of { summary : summary; sort : 'sort }
+  | Cast      of { summary : summary; term : 'constr; kind : cast_kind; typ : 'types }
+  | Prod      of {
+      summary : summary;
+      binder : (Name.t,'r) Context.pbinder_annot;
+      typ : 'types;
+      body : 'types;
+    }
+  | Lambda    of {
+      summary : summary;
+      binder : (Name.t,'r) Context.pbinder_annot;
+      typ : 'types;
+      body : 'constr;
+    }
+  | LetIn     of {
+      summary : summary;
+      binder : (Name.t,'r) Context.pbinder_annot;
+      value : 'constr;
+      typ : 'types;
+      body : 'constr;
+    }
+  | App       of { summary : summary; head : 'constr; args : 'constr array }
+  | Const     of { summary : summary; constant : (Constant.t * 'univs) }
+  | Ind       of { summary : summary; inductive : (inductive * 'univs) }
+  | Construct of { summary : summary; constructor : (constructor * 'univs) }
+  | Case      of {
+      summary : summary;
+      info : case_info;
+      instance : 'univs;
+      params : 'constr array;
+      predicate : ('types,'r) pcase_return;
+      invert : 'constr pcase_invert;
+      scrutinee : 'constr;
+      branches : ('constr,'r) pcase_branch array;
+    }
+  | Fix       of { summary : summary; fix : ('constr, 'types, 'r) pfixpoint }
+  | CoFix     of { summary : summary; cofix : ('constr, 'types, 'r) pcofixpoint }
+  | Proj      of { summary : summary; proj : Projection.t; relevance : 'r; term : 'constr }
+  | Int       of { summary : summary; value : Uint63.t }
+  | Float     of { summary : summary; value : Float64.t }
+  | String    of { summary : summary; value : Pstring.t }
+  | Array     of {
+      summary : summary;
+      instance : 'univs;
+      values : 'constr array;
+      default : 'constr;
+      typ : 'types;
+    }
 end
 
 val repr_node : constr -> (constr, types, Sorts.t, UVars.Instance.t, Sorts.relevance) Node.t

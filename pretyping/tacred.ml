@@ -114,23 +114,25 @@ let mkEvalRef ref u =
   | EvalEvar ev -> EConstr.mkEvar ev
 
 let isEvalRef env sigma c = match EConstr.repr_node sigma c with
-  | Const (_, (sp,_)) -> is_evaluable env sigma (EvalConstRef sp)
-  | Var (_, id) -> is_evaluable env sigma (EvalVarRef id)
+  | Const { constant = (sp,_); _ } -> is_evaluable env sigma (EvalConstRef sp)
+  | Var { id; _ } -> is_evaluable env sigma (EvalVarRef id)
   | Rel _ | Evar _ -> true
   | _ -> false
 
 let isTransparentEvalRef env sigma ts c = match EConstr.repr_node sigma c with
-  | Const (_, (cst,_)) -> is_evaluable env sigma (EvalConstRef cst) && Structures.PrimitiveProjections.is_transparent_constant ts cst
-  | Var (_, id) -> is_evaluable env sigma (EvalVarRef id) && TransparentState.is_transparent_variable ts id
+  | Const { constant = (cst,_); _ } ->
+    is_evaluable env sigma (EvalConstRef cst) && Structures.PrimitiveProjections.is_transparent_constant ts cst
+  | Var { id; _ } ->
+    is_evaluable env sigma (EvalVarRef id) && TransparentState.is_transparent_variable ts id
   | Rel _ -> true
   | Evar _ -> false (* undefined *)
   | _ -> false
 
 let destEvalRefU sigma c = match EConstr.repr_node sigma c with
-  | Const (_, (cst,u)) ->  EvalConst cst, u
-  | Var (_, id)  -> (EvalVar id, EInstance.empty)
-  | Rel (_, n) -> (EvalRel n, EInstance.empty)
-  | Evar (_, ev) -> (EvalEvar ev, EInstance.empty)
+  | Const { constant = (cst,u); _ } ->  EvalConst cst, u
+  | Var { id; _ }  -> (EvalVar id, EInstance.empty)
+  | Rel { index = n; _ } -> (EvalRel n, EInstance.empty)
+  | Evar { evar = ev; _ } -> (EvalEvar ev, EInstance.empty)
   | _ -> anomaly (Pp.str "Not an unfoldable reference.")
 
 module CacheTable = Hashtbl.Make(struct
@@ -601,7 +603,7 @@ type eval_kind =
 
 let match_eval_ref env sigma constr stack =
   match EConstr.repr_node sigma constr with
-  | Const (_, (sp, u)) ->
+  | Const { constant = (sp, u); _ } ->
     let () = reduction_effect_hook env sigma sp
         (lazy (applist (constr,stack))) in
     let cb = lookup_constant env sigma sp in
@@ -611,32 +613,32 @@ let match_eval_ref env sigma constr stack =
     | Primitive _ -> EvPrim sp
     | Symbol _ -> EvSymbol
     end
-  | Var (_, id) when is_evaluable_var env id -> EvEval (EvalVar id, EInstance.empty)
-  | Rel (_, i) -> EvEval (EvalRel i, EInstance.empty)
-  | Evar (_, ev) -> EvEval (EvalEvar ev, EInstance.empty)
+  | Var { id; _ } when is_evaluable_var env id -> EvEval (EvalVar id, EInstance.empty)
+  | Rel { index = i; _ } -> EvEval (EvalRel i, EInstance.empty)
+  | Evar { evar = ev; _ } -> EvEval (EvalEvar ev, EInstance.empty)
   | _ -> EvNone
 
 let match_eval_ref_value env sigma constr stack =
   match EConstr.repr_node sigma constr with
-  | Const (_, (sp, u)) ->
+  | Const { constant = (sp, u); _ } ->
      reduction_effect_hook env sigma sp
         (lazy (applist (constr,stack)));
     if is_evaluable env sigma (EvalConstRef sp) then
       Some (constant_value_in env sigma (sp, u))
     else
       None
-  | Proj (_, p, r, c) when not (Projection.unfolded p) ->
+  | Proj { proj = p; relevance = r; term = c; _ } when not (Projection.unfolded p) ->
      if is_evaluable env sigma (EvalProjectionRef (Projection.repr p)) then
        Some (mkProj (Projection.unfold p, r, c))
      else None
-  | Var (_, id) when is_evaluable env sigma (EvalVarRef id) ->
+  | Var { id; _ } when is_evaluable env sigma (EvalVarRef id) ->
      env |> lookup_named id |> NamedDecl.get_value
-  | Rel (_, n) ->
+  | Rel { index = n; _ } ->
      env |> lookup_rel n |> RelDecl.get_value |> Option.map (Vars.lift n)
   | _ -> None
 
 let push_app sigma (hd, stk as p) = match EConstr.repr_node sigma hd with
-| App (_, hd, args) ->
+| App { head = hd; args; _ } ->
   (hd, Array.fold_right (fun x accu -> x :: accu) args stk)
 | _ -> p
 
@@ -657,7 +659,7 @@ let contract_projection env sigma f (p,r) ~npars (hd, args) =
   | Construct _ ->
     let proj_narg = npars + Projection.arg p in
     Reduced (List.nth args proj_narg)
-  | CoFix (_, cofix) ->
+  | CoFix { cofix; _ } ->
     let cofix_def = contract_cofix env sigma f cofix in
     (* If the cofix_def does not reduce to a constructor, do we
        really want to say it is Reduced? Consider e.g.:
@@ -668,31 +670,32 @@ let contract_projection env sigma f (p,r) ~npars (hd, args) =
   | _ -> NotReducible
 
 let rec beta_applist sigma accu c stk = match EConstr.repr_node sigma c, stk with
-| Lambda (_, _, _, c), arg :: stk -> beta_applist sigma (arg :: accu) c stk
+| Lambda { body = c; _ }, arg :: stk -> beta_applist sigma (arg :: accu) c stk
 | _ -> Vars.substl accu c, stk
 
 let whd_nothing_for_iota env sigma s =
   let rec whrec (x, stack as s) =
     match EConstr.repr_node sigma x with
-      | Rel (_, n) ->
+      | Rel { index = n; _ } ->
           let open Context.Rel.Declaration in
           (match lookup_rel n env with
              | LocalDef (_,body,_) -> whrec (Vars.lift n body, stack)
              | _ -> s)
-      | Var (_, id) ->
+      | Var { id; _ } ->
           let open Context.Named.Declaration in
           (match lookup_named id env with
              | LocalDef (_,body,_) -> whrec (body, stack)
              | _ -> s)
       | Evar _ | Meta _ -> s
-      | Const (_, (const, u)) ->
+      | Const { constant = (const, u); _ } ->
           (match constant_opt_value_in env sigma (const, u) with
              | Some body -> whrec (body, stack)
              | None -> s)
-      | LetIn (_, _,b,_,c) -> whrec (beta_applist sigma [b] c stack)
-      | Cast (_, c,_,_) -> whrec (c, stack)
-      | App (_, f,cl)  -> whrec (f, Array.fold_right (fun c accu -> c :: accu) cl stack)
-      | Lambda (_, na,t,c) ->
+      | LetIn { value = b; body = c; _ } -> whrec (beta_applist sigma [b] c stack)
+      | Cast { term = c; _ } -> whrec (c, stack)
+      | App { head = f; args = cl; _ } ->
+        whrec (f, Array.fold_right (fun c accu -> c :: accu) cl stack)
+      | Lambda { binder = na; typ = t; body = c; _ } ->
           (match stack with
              | a :: stack -> whrec (beta_applist sigma [a] c stack)
              | _ -> s)
@@ -1006,9 +1009,9 @@ let try_red_product env sigma c =
   let rec redrec env x =
     let x = whd_betaiota env sigma x in
     match EConstr.repr_node sigma x with
-      | App (_, f,l) ->
+      | App { head = f; args = l; _ } ->
           (match EConstr.repr_node sigma f with
-             | Fix (_, fix) ->
+             | Fix { fix; _ } ->
                  (match fix_recarg fix (Array.to_list l) with
                     | None -> NotReducible
                     | Some (recargnum,recarg) ->
@@ -1019,16 +1022,17 @@ let try_red_product env sigma c =
              | _ ->
               let* r = redrec env f in
               Reduced (simpfun (mkApp (r, l))))
-      | Cast (_, c,_,_) -> redrec env c
-      | Prod (_, x,a,b) ->
+      | Cast { term = c; _ } -> redrec env c
+      | Prod { binder = x; typ = a; body = b; _ } ->
           let open Context.Rel.Declaration in
           let* b = redrec (push_rel (LocalAssum (x, a)) env) b in
           Reduced (mkProd (x, a, b))
-      | LetIn (_, x,a,b,t) -> redrec env (Vars.subst1 a t)
-      | Case (_, ci,u,pms,p,iv,d,lf) ->
+      | LetIn { binder = x; value = a; typ = b; body = t; _ } -> redrec env (Vars.subst1 a t)
+      | Case { info = ci; instance = u; params = pms; predicate = p;
+          invert = iv; scrutinee = d; branches = lf; _ } ->
         let* d = redrec env d in
         Reduced (simpfun (mkCase (ci,u,pms,p,iv,d,lf)))
-      | Proj (_, p, r, c) ->
+      | Proj { proj = p; relevance = r; term = c; _ } ->
         let* c' =
           match EConstr.repr_node sigma c with
           | Construct _ | CoFix _ -> Reduced c

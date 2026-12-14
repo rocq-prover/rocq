@@ -115,32 +115,63 @@ type ('constr, 'types, 'sort, 'univs, 'r) kind_of_term =
 
 module Wrap =
 struct
-type hash = int
+type summary = int
 
 (* The nodes of terms: the constructors of [kind_of_term] with the stored
-   hash as an additional first field.  [kind] converts a node to its view. *)
+   summary as an additional first field.  [kind] converts a node to its view. *)
 type ('constr, 'types, 'sort, 'univs, 'r) t =
-  | Rel       of hash * int
-  | Var       of hash * Id.t
-  | Meta      of hash * metavariable
-  | Evar      of hash * 'constr pexistential
-  | Sort      of hash * 'sort
-  | Cast      of hash * 'constr * cast_kind * 'types
-  | Prod      of hash * (Name.t,'r) pbinder_annot * 'types * 'types
-  | Lambda    of hash * (Name.t,'r) pbinder_annot * 'types * 'constr
-  | LetIn     of hash * (Name.t,'r) pbinder_annot * 'constr * 'types * 'constr
-  | App       of hash * 'constr * 'constr array
-  | Const     of hash * (Constant.t * 'univs)
-  | Ind       of hash * (inductive * 'univs)
-  | Construct of hash * (constructor * 'univs)
-  | Case      of hash * case_info * 'univs * 'constr array * ('types,'r) pcase_return * 'constr pcase_invert * 'constr * ('constr,'r) pcase_branch array
-  | Fix       of hash * ('constr, 'types, 'r) pfixpoint
-  | CoFix     of hash * ('constr, 'types, 'r) pcofixpoint
-  | Proj      of hash * Projection.t * 'r * 'constr
-  | Int       of hash * Uint63.t
-  | Float     of hash * Float64.t
-  | String    of hash * Pstring.t
-  | Array     of hash * 'univs * 'constr array * 'constr * 'types
+  | Rel       of { summary : summary; index : int }
+  | Var       of { summary : summary; id : Id.t }
+  | Meta      of { summary : summary; meta : metavariable }
+  | Evar      of { summary : summary; evar : 'constr pexistential }
+  | Sort      of { summary : summary; sort : 'sort }
+  | Cast      of { summary : summary; term : 'constr; kind : cast_kind; typ : 'types }
+  | Prod      of {
+      summary : summary;
+      binder : (Name.t,'r) pbinder_annot;
+      typ : 'types;
+      body : 'types;
+    }
+  | Lambda    of {
+      summary : summary;
+      binder : (Name.t,'r) pbinder_annot;
+      typ : 'types;
+      body : 'constr;
+    }
+  | LetIn     of {
+      summary : summary;
+      binder : (Name.t,'r) pbinder_annot;
+      value : 'constr;
+      typ : 'types;
+      body : 'constr;
+    }
+  | App       of { summary : summary; head : 'constr; args : 'constr array }
+  | Const     of { summary : summary; constant : (Constant.t * 'univs) }
+  | Ind       of { summary : summary; inductive : (inductive * 'univs) }
+  | Construct of { summary : summary; constructor : (constructor * 'univs) }
+  | Case      of {
+      summary : summary;
+      info : case_info;
+      instance : 'univs;
+      params : 'constr array;
+      predicate : ('types,'r) pcase_return;
+      invert : 'constr pcase_invert;
+      scrutinee : 'constr;
+      branches : ('constr,'r) pcase_branch array;
+    }
+  | Fix       of { summary : summary; fix : ('constr, 'types, 'r) pfixpoint }
+  | CoFix     of { summary : summary; cofix : ('constr, 'types, 'r) pcofixpoint }
+  | Proj      of { summary : summary; proj : Projection.t; relevance : 'r; term : 'constr }
+  | Int       of { summary : summary; value : Uint63.t }
+  | Float     of { summary : summary; value : Float64.t }
+  | String    of { summary : summary; value : Pstring.t }
+  | Array     of {
+      summary : summary;
+      instance : 'univs;
+      values : 'constr array;
+      default : 'constr;
+      typ : 'types;
+    }
 end
 
 (* constr is the fixpoint of the previous type. *)
@@ -191,27 +222,27 @@ struct
 open Hashset.Combine
 
 let[@inline always] stored_hash (T k) = match k with
-| Wrap.Rel (h, _) -> h
-| Wrap.Var (h, _) -> h
-| Wrap.Meta (h, _) -> h
-| Wrap.Evar (h, _) -> h
-| Wrap.Sort (h, _) -> h
-| Wrap.Cast (h, _, _, _) -> h
-| Wrap.Prod (h, _, _, _) -> h
-| Wrap.Lambda (h, _, _, _) -> h
-| Wrap.LetIn (h, _, _, _, _) -> h
-| Wrap.App (h, _, _) -> h
-| Wrap.Const (h, _) -> h
-| Wrap.Ind (h, _) -> h
-| Wrap.Construct (h, _) -> h
-| Wrap.Case (h, _, _, _, _, _, _, _) -> h
-| Wrap.Fix (h, _) -> h
-| Wrap.CoFix (h, _) -> h
-| Wrap.Proj (h, _, _, _) -> h
-| Wrap.Int (h, _) -> h
-| Wrap.Float (h, _) -> h
-| Wrap.String (h, _) -> h
-| Wrap.Array (h, _, _, _, _) -> h
+| Wrap.Rel { summary; _ }
+| Wrap.Var { summary; _ }
+| Wrap.Meta { summary; _ }
+| Wrap.Evar { summary; _ }
+| Wrap.Sort { summary; _ }
+| Wrap.Cast { summary; _ }
+| Wrap.Prod { summary; _ }
+| Wrap.Lambda { summary; _ }
+| Wrap.LetIn { summary; _ }
+| Wrap.App { summary; _ }
+| Wrap.Const { summary; _ }
+| Wrap.Ind { summary; _ }
+| Wrap.Construct { summary; _ }
+| Wrap.Case { summary; _ }
+| Wrap.Fix { summary; _ }
+| Wrap.CoFix { summary; _ }
+| Wrap.Proj { summary; _ }
+| Wrap.Int { summary; _ }
+| Wrap.Float { summary; _ }
+| Wrap.String { summary; _ }
+| Wrap.Array { summary; _ } -> summary
 
 (* Bits 16 to 29 of the stored word, above the hash, cache a conservative
    syntactic summary.  The low seven encode the relative binder bound: the
@@ -437,7 +468,7 @@ let hash_and_rel_bound_branches br =
 
 let[@inline] head_is_cons c = match c with
 | T (Wrap.Construct _ | Wrap.CoFix _) -> true
-| T (Wrap.App (_, T (Wrap.Construct _ | Wrap.CoFix _), _)) -> true
+| T (Wrap.App { head = T (Wrap.Construct _ | Wrap.CoFix _); _ }) -> true
 | _ -> false
 
 (* OCaml 4.14 needs [@inline always] here to retain the body for the
@@ -447,19 +478,19 @@ let[@inline] head_is_cons c = match c with
 let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term) = match k with
 | Rel n ->
   let h = Int.hash n in
-  Wrap.Rel (pack (combinesmall 1 h) (rel_bound_leaf n), n)
+  Wrap.Rel { summary = pack (combinesmall 1 h) (rel_bound_leaf n); index = n }
 | Var id ->
   let h = Id.hash id in
-  Wrap.Var (pack (combinesmall 2 h) may_have_var_bit, id)
+  Wrap.Var { summary = pack (combinesmall 2 h) may_have_var_bit; id }
 | Meta m ->
   let h = Int.hash m in
-  Wrap.Meta (pack (combinesmall 3 h) may_have_meta_bit, m)
+  Wrap.Meta { summary = pack (combinesmall 3 h) may_have_meta_bit; meta = m }
 | Evar ((evk, l) as ev) ->
   let hl, bl = hash_and_rel_bound_slist l in
   let h = combine (Evar.hash evk) hl in
-  Wrap.Evar (pack (combinesmall 4 h) (bl lor may_have_evar_bit), ev)
+  Wrap.Evar { summary = pack (combinesmall 4 h) (bl lor may_have_evar_bit); evar = ev }
 | Sort s ->
-  Wrap.Sort (pack (combinesmall 5 0 + fine (Sorts.hash s)) (univ_of_sort s), s)
+  Wrap.Sort { summary = pack (combinesmall 5 0 + fine (Sorts.hash s)) (univ_of_sort s); sort = s }
 | Cast (c, k, t) ->
   (* Ignore the Cast node to preserve Constr.equal compat. *)
   let hc = stored_hash c in
@@ -467,7 +498,10 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let b = rel_bound_max (summary_of_stored_hash hc)
     (summary_of_stored_hash ht)
   in
-  Wrap.Cast (pack (hash_of_stored_hash hc) (b lor may_reduce_bit), c, k, t)
+  Wrap.Cast {
+    summary = pack (hash_of_stored_hash hc) (b lor may_reduce_bit);
+    term = c; kind = k; typ = t;
+  }
 | Prod (na, t, u) ->
   let ht = stored_hash t in
   let hu = stored_hash u in
@@ -475,7 +509,10 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let b = rel_bound_max (summary_of_stored_hash ht)
     (rel_bound_under 1 (summary_of_stored_hash hu))
   in
-  Wrap.Prod (pack (combinesmall 7 h + fine_name na) (b lor univ_of_annot na), na, t, u)
+  Wrap.Prod {
+    summary = pack (combinesmall 7 h + fine_name na) (b lor univ_of_annot na);
+    binder = na; typ = t; body = u;
+  }
 | Lambda (na, t, c) ->
   let ht = stored_hash t in
   let hc = stored_hash c in
@@ -483,7 +520,10 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let b = rel_bound_max (summary_of_stored_hash ht)
     (rel_bound_under 1 (summary_of_stored_hash hc))
   in
-  Wrap.Lambda (pack (combinesmall 8 h + fine_name na) (b lor univ_of_annot na), na, t, c)
+  Wrap.Lambda {
+    summary = pack (combinesmall 8 h + fine_name na) (b lor univ_of_annot na);
+    binder = na; typ = t; body = c;
+  }
 | LetIn (na, b, t, c) ->
   let hb = stored_hash b in
   let ht = stored_hash t in
@@ -495,8 +535,11 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
     (rel_bound_max (summary_of_stored_hash ht)
        (rel_bound_under 1 (summary_of_stored_hash hc)))
   in
-  Wrap.LetIn (pack (combinesmall 9 h + fine_name na)
-      (r lor univ_of_annot na lor may_reduce_bit), na, b, t, c)
+  Wrap.LetIn {
+    summary = pack (combinesmall 9 h + fine_name na)
+      (r lor univ_of_annot na lor may_reduce_bit);
+    binder = na; value = b; typ = t; body = c;
+  }
 | App (c, args) ->
   (* No tag, and the head is the seed: together with the transparency of
      casts, [App (Cast (App (f, l1)), l2)] and [App (f, l1 @ l2)] agree on
@@ -504,24 +547,36 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let info = stored_hash c in
   let redex = match c with
   | T (Wrap.Lambda _) -> may_reduce_bit
-  | T (Wrap.Fix (_, ((ln, i), _))) ->
+  | T (Wrap.Fix { fix = ((ln, i), _); _ }) ->
     let k = Array.unsafe_get ln i in
     if k < Array.length args && head_is_cons (Array.unsafe_get args k)
     then may_reduce_bit else 0
   | _ -> 0
   in
-  Wrap.App (packed_hash_and_rel_bound_array_loop args (Array.length args) 0
-      (hash_of_stored_hash info) (summary_of_stored_hash info lor redex), c, args)
+  Wrap.App {
+    summary = packed_hash_and_rel_bound_array_loop args (Array.length args) 0
+      (hash_of_stored_hash info) (summary_of_stored_hash info lor redex);
+    head = c; args;
+  }
 | Const ((cst, u) as pcst) ->
   let h = Constant.CanOrd.hash cst in
-  Wrap.Const (pack (combinesmall 11 h + fine_instance u)
-    (univ_of_instance u lor may_have_const_bit), pcst)
+  Wrap.Const {
+    summary = pack (combinesmall 11 h + fine_instance u)
+    (univ_of_instance u lor may_have_const_bit);
+    constant = pcst;
+  }
 | Ind ((ind, u) as pind) ->
   let h = Ind.CanOrd.hash ind in
-  Wrap.Ind (pack (combinesmall 12 h + fine_instance u) (univ_of_instance u), pind)
+  Wrap.Ind {
+    summary = pack (combinesmall 12 h + fine_instance u) (univ_of_instance u);
+    inductive = pind;
+  }
 | Construct ((cstr, u) as pcstr) ->
   let h = Construct.CanOrd.hash cstr in
-  Wrap.Construct (pack (combinesmall 13 h + fine_instance u) (univ_of_instance u), pcstr)
+  Wrap.Construct {
+    summary = pack (combinesmall 13 h + fine_instance u) (univ_of_instance u);
+    constructor = pcstr;
+  }
 | Case (ci, u, pms, p, iv, c, br) ->
   let hpms, bpms = hash_and_rel_bound_array pms in
   let hp, bp = hash_and_rel_bound_return p in
@@ -542,8 +597,11 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   | NoInvert -> if head_is_cons c then may_reduce_bit else 0
   | CaseInvert _ -> may_reduce_bit
   in
-  Wrap.Case (pack (combinesmall 14 h + fine_instance u)
-      (b lor univ_of_instance u lor redex), ci, u, pms, p, iv, c, br)
+  Wrap.Case {
+    summary = pack (combinesmall 14 h + fine_instance u)
+      (b lor univ_of_instance u lor redex);
+    info = ci; instance = u; params = pms; predicate = p; invert = iv; scrutinee = c; branches = br;
+  }
 | Fix ((ln, i), (nas, ft, fb) as rdef) ->
   let lnh = Array.fold_left combine 0 ln in
   let hft, bft = hash_and_rel_bound_array ft in
@@ -551,30 +609,33 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let h = combine4 lnh (Int.hash i) hfb hft in
   let b = rel_bound_max bft (rel_bound_under (Array.length nas) bfb) in
   let b = b lor univ_of_annots nas in
-  Wrap.Fix (pack (combinesmall 15 h) b, rdef)
+  Wrap.Fix { summary = pack (combinesmall 15 h) b; fix = rdef }
 | CoFix (i, (nas, ft, fb) as rdef) ->
   let hft, bft = hash_and_rel_bound_array ft in
   let hfb, bfb = hash_and_rel_bound_array fb in
   let h = combine3 (Int.hash i) hfb hft in
   let b = rel_bound_max bft (rel_bound_under (Array.length nas) bfb) in
   let b = b lor univ_of_annots nas in
-  Wrap.CoFix (pack (combinesmall 16 h) b, rdef)
+  Wrap.CoFix { summary = pack (combinesmall 16 h) b; cofix = rdef }
 | Proj (p, r, c) ->
   let hc = stored_hash c in
   let h = combine (Projection.CanOrd.hash p) (hash_of_stored_hash hc) in (* XXX *)
-  Wrap.Proj (pack (combinesmall 17 h)
+  Wrap.Proj {
+    summary = pack (combinesmall 17 h)
       (summary_of_stored_hash hc lor univ_of_relevance r
        lor may_have_proj_bit
-       lor (if head_is_cons c then may_reduce_bit else 0)), p, r, c)
+       lor (if head_is_cons c then may_reduce_bit else 0));
+    proj = p; relevance = r; term = c;
+  }
 | Int i ->
   let h = Uint63.hash i in
-  Wrap.Int (pack (combinesmall 18 h) 0, i)
+  Wrap.Int { summary = pack (combinesmall 18 h) 0; value = i }
 | Float f ->
   let h = Float64.hash f in
-  Wrap.Float (pack (combinesmall 19 h) 0, f)
+  Wrap.Float { summary = pack (combinesmall 19 h) 0; value = f }
 | String s ->
   let h = Pstring.hash s in
-  Wrap.String (pack (combinesmall 20 h) 0, s)
+  Wrap.String { summary = pack (combinesmall 20 h) 0; value = s }
 | Array (u, v, def, t) ->
   let hv, bv = hash_and_rel_bound_array v in
   let hdef = stored_hash def in
@@ -583,7 +644,10 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let b = rel_bound_max bv
     (rel_bound_max (summary_of_stored_hash hdef) (summary_of_stored_hash ht))
   in
-  Wrap.Array (pack (combinesmall 21 h) (b lor univ_of_instance u), u, v, def, t)
+  Wrap.Array {
+    summary = pack (combinesmall 21 h) (b lor univ_of_instance u);
+    instance = u; values = v; default = def; typ = t;
+  }
 
 let[@inline] max_rel c =
   let b = rel_bound c in
@@ -631,27 +695,28 @@ let hash_differs_noevar_noproj = View.hash_differs_noevar_noproj
 (* The view of a node is a fresh block: two views of the same term are not
    physically equal. *)
 let[@inline always] kind (T c) = match c with
-| Wrap.Rel (_, n) -> Rel n
-| Wrap.Var (_, id) -> Var id
-| Wrap.Meta (_, n) -> Meta n
-| Wrap.Evar (_, e) -> Evar e
-| Wrap.Sort (_, s) -> Sort s
-| Wrap.Cast (_, c, k, t) -> Cast (c, k, t)
-| Wrap.Prod (_, na, t, c) -> Prod (na, t, c)
-| Wrap.Lambda (_, na, t, c) -> Lambda (na, t, c)
-| Wrap.LetIn (_, na, b, t, c) -> LetIn (na, b, t, c)
-| Wrap.App (_, f, a) -> App (f, a)
-| Wrap.Const (_, c) -> Const c
-| Wrap.Ind (_, i) -> Ind i
-| Wrap.Construct (_, c) -> Construct c
-| Wrap.Case (_, ci, u, pms, p, iv, c, bl) -> Case (ci, u, pms, p, iv, c, bl)
-| Wrap.Fix (_, f) -> Fix f
-| Wrap.CoFix (_, f) -> CoFix f
-| Wrap.Proj (_, p, r, c) -> Proj (p, r, c)
-| Wrap.Int (_, i) -> Int i
-| Wrap.Float (_, f) -> Float f
-| Wrap.String (_, s) -> String s
-| Wrap.Array (_, u, t, def, ty) -> Array (u, t, def, ty)
+| Wrap.Rel { index = n; _ } -> Rel n
+| Wrap.Var { id; _ } -> Var id
+| Wrap.Meta { meta = n; _ } -> Meta n
+| Wrap.Evar { evar = e; _ } -> Evar e
+| Wrap.Sort { sort = s; _ } -> Sort s
+| Wrap.Cast { term = c; kind = k; typ = t; _ } -> Cast (c, k, t)
+| Wrap.Prod { binder = na; typ = t; body = c; _ } -> Prod (na, t, c)
+| Wrap.Lambda { binder = na; typ = t; body = c; _ } -> Lambda (na, t, c)
+| Wrap.LetIn { binder = na; value = b; typ = t; body = c; _ } -> LetIn (na, b, t, c)
+| Wrap.App { head = f; args = a; _ } -> App (f, a)
+| Wrap.Const { constant = c; _ } -> Const c
+| Wrap.Ind { inductive = i; _ } -> Ind i
+| Wrap.Construct { constructor = c; _ } -> Construct c
+| Wrap.Case { info = ci; instance = u; params = pms; predicate = p;
+    invert = iv; scrutinee = c; branches = bl; _ } -> Case (ci, u, pms, p, iv, c, bl)
+| Wrap.Fix { fix = f; _ } -> Fix f
+| Wrap.CoFix { cofix = f; _ } -> CoFix f
+| Wrap.Proj { proj = p; relevance = r; term = c; _ } -> Proj (p, r, c)
+| Wrap.Int { value = i; _ } -> Int i
+| Wrap.Float { value = f; _ } -> Float f
+| Wrap.String { value = s; _ } -> String s
+| Wrap.Array { instance = u; values = t; default = def; typ = ty; _ } -> Array (u, t, def, ty)
 
 (* The functions of this file match on the node itself, through [unT], so
    as not to allocate the view that [kind] builds. *)
@@ -679,10 +744,11 @@ let kind_nocast c = kind_nocast_gen kind c
    is not the node of a term: its last field is meaningless. *)
 let rec node_nocast_gen node c =
   match node c with
-  | Wrap.Cast (_, c, _, _) -> node_nocast_gen node c
-  | Wrap.App (_, h, outer) as k ->
+  | Wrap.Cast { term = c; _ } -> node_nocast_gen node c
+  | Wrap.App { head = h; args = outer; _ } as k ->
     (match node_nocast_gen node h with
-     | Wrap.App (_, h, inner) -> Wrap.App (0, h, Array.append inner outer)
+     | Wrap.App { head = h; args = inner; _ } ->
+       Wrap.App { summary = 0; head = h; args = Array.append inner outer }
      | _ -> k)
   | k -> k
 
@@ -703,23 +769,23 @@ let isSort c = match unT c with
   | _ -> false
 
 let rec isprop c = match unT c with
-  | Wrap.Sort (_, (Sorts.Prop | Sorts.Set)) -> true
-  | Wrap.Cast (_, c,_,_) -> isprop c
+  | Wrap.Sort { sort = (Sorts.Prop | Sorts.Set); _ } -> true
+  | Wrap.Cast { term = c; _ } -> isprop c
   | _ -> false
 
 let rec is_Prop c = match unT c with
-  | Wrap.Sort (_, Sorts.Prop) -> true
-  | Wrap.Cast (_, c,_,_) -> is_Prop c
+  | Wrap.Sort { sort = Sorts.Prop; _ } -> true
+  | Wrap.Cast { term = c; _ } -> is_Prop c
   | _ -> false
 
 let rec is_Set c = match unT c with
-  | Wrap.Sort (_, Sorts.Set) -> true
-  | Wrap.Cast (_, c,_,_) -> is_Set c
+  | Wrap.Sort { sort = Sorts.Set; _ } -> true
+  | Wrap.Cast { term = c; _ } -> is_Set c
   | _ -> false
 
 let rec is_Type c = match unT c with
-  | Wrap.Sort (_, (Sorts.Type _)) -> true
-  | Wrap.Cast (_, c,_,_) -> is_Type c
+  | Wrap.Sort { sort = (Sorts.Type _); _ } -> true
+  | Wrap.Cast { term = c; _ } -> is_Type c
   | _ -> false
 
 let iskind c = isprop c || is_Type c
@@ -734,10 +800,10 @@ let isCast c = match unT c with Wrap.Cast _ -> true | _ -> false
 (* Tests if a de Bruijn index *)
 let isRel c = match unT c with Wrap.Rel _ -> true | _ -> false
 let isRelN n c =
-  match unT c with Wrap.Rel (_, n') -> Int.equal n n' | _ -> false
+  match unT c with Wrap.Rel { index = n'; _ } -> Int.equal n n' | _ -> false
 (* Tests if a variable *)
 let isVar c = match unT c with Wrap.Var _ -> true | _ -> false
-let isVarId id c = match unT c with Wrap.Var (_, id') -> Id.equal id id' | _ -> false
+let isVarId id c = match unT c with Wrap.Var { id = id'; _ } -> Id.equal id id' | _ -> false
 (* Tests if an inductive *)
 let isInd c = match unT c with Wrap.Ind _ -> true | _ -> false
 let isProd c = match unT c with | Wrap.Prod _ -> true | _ -> false
@@ -757,94 +823,95 @@ let isRef c = match unT c with
 
 (* Destructs a de Bruijn index *)
 let destRel c = match unT c with
-  | Wrap.Rel (_, n) -> n
+  | Wrap.Rel { index = n; _ } -> n
   | _ -> raise DestKO
 
 (* Destructs an existential variable *)
 let destMeta c = match unT c with
-  | Wrap.Meta (_, n) -> n
+  | Wrap.Meta { meta = n; _ } -> n
   | _ -> raise DestKO
 
 (* Destructs a variable *)
 let destVar c = match unT c with
-  | Wrap.Var (_, id) -> id
+  | Wrap.Var { id; _ } -> id
   | _ -> raise DestKO
 
 let destSort c = match unT c with
-  | Wrap.Sort (_, s) -> s
+  | Wrap.Sort { sort = s; _ } -> s
   | _ -> raise DestKO
 
 (* Destructs a casted term *)
 let destCast c = match unT c with
-  | Wrap.Cast (_, t1,k,t2) -> (t1,k,t2)
+  | Wrap.Cast { term = t1; kind = k; typ = t2; _ } -> (t1,k,t2)
   | _ -> raise DestKO
 
 (* Destructs the product (x:t1)t2 *)
 let destProd c = match unT c with
-  | Wrap.Prod (_, x,t1,t2) -> (x,t1,t2)
+  | Wrap.Prod { binder = x; typ = t1; body = t2; _ } -> (x,t1,t2)
   | _ -> raise DestKO
 
 (* Destructs the abstraction [x:t1]t2 *)
 let destLambda c = match unT c with
-  | Wrap.Lambda (_, x,t1,t2) -> (x,t1,t2)
+  | Wrap.Lambda { binder = x; typ = t1; body = t2; _ } -> (x,t1,t2)
   | _ -> raise DestKO
 
 (* Destructs the let [x:=b:t1]t2 *)
 let destLetIn c = match unT c with
-  | Wrap.LetIn (_, x,b,t1,t2) -> (x,b,t1,t2)
+  | Wrap.LetIn { binder = x; value = b; typ = t1; body = t2; _ } -> (x,b,t1,t2)
   | _ -> raise DestKO
 
 (* Destructs an application *)
 let destApp c = match unT c with
-  | Wrap.App (_, f,a) -> (f, a)
+  | Wrap.App { head = f; args = a; _ } -> (f, a)
   | _ -> raise DestKO
 
 (* Destructs a constant *)
 let destConst c = match unT c with
-  | Wrap.Const (_, kn) -> kn
+  | Wrap.Const { constant = kn; _ } -> kn
   | _ -> raise DestKO
 
 (* Destructs an existential variable *)
 let destEvar c = match unT c with
-  | Wrap.Evar (_, (_kn, _a as r)) -> r
+  | Wrap.Evar { evar = (_kn, _a as r); _ } -> r
   | _ -> raise DestKO
 
 (* Destructs a (co)inductive type named kn *)
 let destInd c = match unT c with
-  | Wrap.Ind (_, (_kn, _a as r)) -> r
+  | Wrap.Ind { inductive = (_kn, _a as r); _ } -> r
   | _ -> raise DestKO
 
 (* Destructs a constructor *)
 let destConstruct c = match unT c with
-  | Wrap.Construct (_, (_kn, _a as r)) -> r
+  | Wrap.Construct { constructor = (_kn, _a as r); _ } -> r
   | _ -> raise DestKO
 
 (* Destructs a term <p>Case c of lc1 | lc2 .. | lcn end *)
 let destCase c = match unT c with
-  | Wrap.Case (_, ci,u,params,p,iv,c,v) -> (ci,u,params,p,iv,c,v)
+  | Wrap.Case { info = ci; instance = u; params; predicate = p;
+      invert = iv; scrutinee = c; branches = v; _ } -> (ci,u,params,p,iv,c,v)
   | _ -> raise DestKO
 
 let destProj c = match unT c with
-  | Wrap.Proj (_, p, r, c) -> (p, r, c)
+  | Wrap.Proj { proj = p; relevance = r; term = c; _ } -> (p, r, c)
   | _ -> raise DestKO
 
 let destFix c = match unT c with
-  | Wrap.Fix (_, fix) -> fix
+  | Wrap.Fix { fix; _ } -> fix
   | _ -> raise DestKO
 
 let destCoFix c = match unT c with
-  | Wrap.CoFix (_, cofix) -> cofix
+  | Wrap.CoFix { cofix; _ } -> cofix
   | _ -> raise DestKO
 
 let destRef c = let open GlobRef in match unT c with
-  | Wrap.Var (_, x) -> VarRef x, UVars.Instance.empty
-  | Wrap.Const (_, (c,u)) -> ConstRef c, u
-  | Wrap.Ind (_, (ind,u)) -> IndRef ind, u
-  | Wrap.Construct (_, (c,u)) -> ConstructRef c, u
+  | Wrap.Var { id = x; _ } -> VarRef x, UVars.Instance.empty
+  | Wrap.Const { constant = (c,u); _ } -> ConstRef c, u
+  | Wrap.Ind { inductive = (ind,u); _ } -> IndRef ind, u
+  | Wrap.Construct { constructor = (c,u); _ } -> ConstructRef c, u
   | _ -> raise DestKO
 
 let destArray c = match unT c with
-  | Wrap.Array (_, u,ar,def,ty) -> u,ar,def,ty
+  | Wrap.Array { instance = u; values = ar; default = def; typ = ty; _ } -> u,ar,def,ty
   | _ -> raise DestKO
 
 (******************************************************************)
@@ -853,12 +920,12 @@ let destArray c = match unT c with
 
 let decompose_app_list c =
   match unT c with
-    | Wrap.App (_, f,cl) -> (f, Array.to_list cl)
+    | Wrap.App { head = f; args = cl; _ } -> (f, Array.to_list cl)
     | _ -> (c,[])
 
 let decompose_app c =
   match unT c with
-    | Wrap.App (_, f,cl) -> (f, cl)
+    | Wrap.App { head = f; args = cl; _ } -> (f, cl)
     | _ -> (c,[||])
 
 (*********************)
@@ -890,11 +957,11 @@ let of_kind k = match k with
 | Rel n when 0 <= n && n < Array.length rels -> rels.(n)
 | App (f, [||]) -> f
 | App (f, a) as k -> begin match unT f with
-    | Wrap.App (_, g, cl) -> T (View.wrap (App (g, Array.append cl a)))
+    | Wrap.App { head = g; args = cl; _ } -> T (View.wrap (App (g, Array.append cl a)))
     | _ -> T ((View.wrap [@inlined never]) k)
   end
 | Cast (c, knd, t) as k -> begin match unT c with
-    | Wrap.Cast (_, c, knd', _) when (knd == VMcast || knd == NATIVEcast) && knd == knd' ->
+    | Wrap.Cast { term = c; kind = knd'; _ } when (knd == VMcast || knd == NATIVEcast) && knd == knd' ->
       T (View.wrap (Cast (c, knd, t))) (* XXX *)
     | _ -> T ((View.wrap [@inlined never]) k)
   end
@@ -924,14 +991,14 @@ let mkLetIn (x,c1,t,c2) = T ((View.wrap [@inlined always]) (LetIn (x,c1,t,c2)))
 let mkApp (f, a) =
   if Int.equal (Array.length a) 0 then f
   else match unT f with
-  | Wrap.App (_, g, cl) ->
+  | Wrap.App { head = g; args = cl; _ } ->
     T ((View.wrap [@inlined always]) (App (g, Array.append cl a)))
   | _ -> T ((View.wrap [@inlined always]) (App (f, a)))
 
 (* Constructs the term t1::t2, i.e. the term t1 casted with the type t2 *)
 (* (that means t2 is declared as the type of t1) *)
 let mkCast (t1,k,t2) = match unT t1 with
-  | Wrap.Cast (_, c, k', _) when (k == VMcast || k == NATIVEcast) && k == k' ->
+  | Wrap.Cast { term = c; kind = k'; _ } when (k == VMcast || k == NATIVEcast) && k == k' ->
     T ((View.wrap [@inlined always]) (Cast (c, k, t2)))
   | _ -> T ((View.wrap [@inlined always]) (Cast (t1, k, t2)))
 
@@ -1044,20 +1111,20 @@ let fold_invert f acc = function
 let fold f acc c = match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> acc
-  | Wrap.Cast (_, c,_,t) -> f (f acc c) t
-  | Wrap.Prod (_, _,t,c) -> f (f acc t) c
-  | Wrap.Lambda (_, _,t,c) -> f (f acc t) c
-  | Wrap.LetIn (_, _,b,t,c) -> f (f (f acc b) t) c
-  | Wrap.App (_, c,l) -> Array.fold_left f (f acc c) l
-  | Wrap.Proj (_, _p,_r,c) -> f acc c
-  | Wrap.Evar (_, (_,l)) -> SList.Skip.fold f acc l
-  | Wrap.Case (_, _,_,pms,((_,p),_),iv,c,bl) ->
+  | Wrap.Cast { term = c; typ = t; _ } -> f (f acc c) t
+  | Wrap.Prod { typ = t; body = c; _ } -> f (f acc t) c
+  | Wrap.Lambda { typ = t; body = c; _ } -> f (f acc t) c
+  | Wrap.LetIn { value = b; typ = t; body = c; _ } -> f (f (f acc b) t) c
+  | Wrap.App { head = c; args = l; _ } -> Array.fold_left f (f acc c) l
+  | Wrap.Proj { proj = _p; relevance = _r; term = c; _ } -> f acc c
+  | Wrap.Evar { evar = (_,l); _ } -> SList.Skip.fold f acc l
+  | Wrap.Case { params = pms; predicate = ((_,p),_); invert = iv; scrutinee = c; branches = bl; _ } ->
     Array.fold_left (fun acc (_, b) -> f acc b) (f (fold_invert f (f (Array.fold_left f acc pms) p) iv) c) bl
-  | Wrap.Fix (_, (_,(_lna,tl,bl))) ->
+  | Wrap.Fix { fix = (_,(_lna,tl,bl)); _ } ->
     Array.fold_left2 (fun acc t b -> f (f acc t) b) acc tl bl
-  | Wrap.CoFix (_, (_,(_lna,tl,bl))) ->
+  | Wrap.CoFix { cofix = (_,(_lna,tl,bl)); _ } ->
     Array.fold_left2 (fun acc t b -> f (f acc t) b) acc tl bl
-  | Wrap.Array (_, _u,t,def,ty) ->
+  | Wrap.Array { instance = _u; values = t; default = def; typ = ty; _ } ->
     f (f (Array.fold_left f acc t) def) ty
 
 (* [iter f c] iters [f] on the immediate subterms of [c]; it is
@@ -1072,18 +1139,18 @@ let iter_invert f = function
 let iter f c = match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> ()
-  | Wrap.Cast (_, c,_,t) -> f c; f t
-  | Wrap.Prod (_, _,t,c) -> f t; f c
-  | Wrap.Lambda (_, _,t,c) -> f t; f c
-  | Wrap.LetIn (_, _,b,t,c) -> f b; f t; f c
-  | Wrap.App (_, c,l) -> f c; Array.iter f l
-  | Wrap.Proj (_, _p,_r,c) -> f c
-  | Wrap.Evar (_, (_,l)) -> SList.Skip.iter f l
-  | Wrap.Case (_, _,_,pms,p,iv,c,bl) ->
+  | Wrap.Cast { term = c; typ = t; _ } -> f c; f t
+  | Wrap.Prod { typ = t; body = c; _ } -> f t; f c
+  | Wrap.Lambda { typ = t; body = c; _ } -> f t; f c
+  | Wrap.LetIn { value = b; typ = t; body = c; _ } -> f b; f t; f c
+  | Wrap.App { head = c; args = l; _ } -> f c; Array.iter f l
+  | Wrap.Proj { proj = _p; relevance = _r; term = c; _ } -> f c
+  | Wrap.Evar { evar = (_,l); _ } -> SList.Skip.iter f l
+  | Wrap.Case { params = pms; predicate = p; invert = iv; scrutinee = c; branches = bl; _ } ->
     Array.iter f pms; f (snd @@ fst p); iter_invert f iv; f c; Array.iter (fun (_, b) -> f b) bl
-  | Wrap.Fix (_, (_,(_,tl,bl))) -> Array.iter f tl; Array.iter f bl
-  | Wrap.CoFix (_, (_,(_,tl,bl))) -> Array.iter f tl; Array.iter f bl
-  | Wrap.Array (_, _u,t,def,ty) -> Array.iter f t; f def; f ty
+  | Wrap.Fix { fix = (_,(_,tl,bl)); _ } -> Array.iter f tl; Array.iter f bl
+  | Wrap.CoFix { cofix = (_,(_,tl,bl)); _ } -> Array.iter f tl; Array.iter f bl
+  | Wrap.Array { instance = _u; values = t; default = def; typ = ty; _ } -> Array.iter f t; f def; f ty
 
 (* [iter_with_binders g f n c] iters [f n] on the immediate
    subterms of [c]; it carries an extra data [n] (typically a lift
@@ -1094,26 +1161,26 @@ let iter f c = match unT c with
 let iter_with_binders g f n c = match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> ()
-  | Wrap.Cast (_, c,_,t) -> f n c; f n t
-  | Wrap.Prod (_, _,t,c) -> f n t; f (g n) c
-  | Wrap.Lambda (_, _,t,c) -> f n t; f (g n) c
-  | Wrap.LetIn (_, _,b,t,c) -> f n b; f n t; f (g n) c
-  | Wrap.App (_, c,l) -> f n c; Array.Fun1.iter f n l
-  | Wrap.Evar (_, (_,l)) -> SList.Skip.iter (fun c -> f n c) l
-  | Wrap.Case (_, _,_,pms,(p,_),iv,c,bl) ->
+  | Wrap.Cast { term = c; typ = t; _ } -> f n c; f n t
+  | Wrap.Prod { typ = t; body = c; _ } -> f n t; f (g n) c
+  | Wrap.Lambda { typ = t; body = c; _ } -> f n t; f (g n) c
+  | Wrap.LetIn { value = b; typ = t; body = c; _ } -> f n b; f n t; f (g n) c
+  | Wrap.App { head = c; args = l; _ } -> f n c; Array.Fun1.iter f n l
+  | Wrap.Evar { evar = (_,l); _ } -> SList.Skip.iter (fun c -> f n c) l
+  | Wrap.Case { params = pms; predicate = (p,_); invert = iv; scrutinee = c; branches = bl; _ } ->
     Array.Fun1.iter f n pms;
     f (iterate g (Array.length (fst p)) n) (snd p);
     iter_invert (f n) iv;
     f n c;
     Array.Fun1.iter (fun n (ctx, b) -> f (iterate g (Array.length ctx) n) b) n bl
-  | Wrap.Proj (_, _p,_r,c) -> f n c
-  | Wrap.Fix (_, (_,(_,tl,bl))) ->
+  | Wrap.Proj { proj = _p; relevance = _r; term = c; _ } -> f n c
+  | Wrap.Fix { fix = (_,(_,tl,bl)); _ } ->
       Array.Fun1.iter f n tl;
       Array.Fun1.iter f (iterate g (Array.length tl) n) bl
-  | Wrap.CoFix (_, (_,(_,tl,bl))) ->
+  | Wrap.CoFix { cofix = (_,(_,tl,bl)); _ } ->
       Array.Fun1.iter f n tl;
       Array.Fun1.iter f (iterate g (Array.length tl) n) bl
-  | Wrap.Array (_, _u,t,def,ty) ->
+  | Wrap.Array { instance = _u; values = t; default = def; typ = ty; _ } ->
     Array.iter (f n) t; f n def; f n ty
 
 (* [fold_constr_with_binders g f n acc c] folds [f n] on the immediate
@@ -1127,27 +1194,27 @@ let fold_constr_with_binders g f n acc c =
   match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> acc
-  | Wrap.Cast (_, c,_, t) -> f n (f n acc c) t
-  | Wrap.Prod (_, _na,t,c) -> f (g  n) (f n acc t) c
-  | Wrap.Lambda (_, _na,t,c) -> f (g  n) (f n acc t) c
-  | Wrap.LetIn (_, _na,b,t,c) -> f (g  n) (f n (f n acc b) t) c
-  | Wrap.App (_, c,l) -> Array.fold_left (f n) (f n acc c) l
-  | Wrap.Proj (_, _p,_r,c) -> f n acc c
-  | Wrap.Evar (_, (_,l)) -> SList.Skip.fold (f n) acc l
-  | Wrap.Case (_, _,_,pms,(p,_),iv,c,bl) ->
+  | Wrap.Cast { term = c; typ = t; _ } -> f n (f n acc c) t
+  | Wrap.Prod { binder = _na; typ = t; body = c; _ } -> f (g  n) (f n acc t) c
+  | Wrap.Lambda { binder = _na; typ = t; body = c; _ } -> f (g  n) (f n acc t) c
+  | Wrap.LetIn { binder = _na; value = b; typ = t; body = c; _ } -> f (g  n) (f n (f n acc b) t) c
+  | Wrap.App { head = c; args = l; _ } -> Array.fold_left (f n) (f n acc c) l
+  | Wrap.Proj { proj = _p; relevance = _r; term = c; _ } -> f n acc c
+  | Wrap.Evar { evar = (_,l); _ } -> SList.Skip.fold (f n) acc l
+  | Wrap.Case { params = pms; predicate = (p,_); invert = iv; scrutinee = c; branches = bl; _ } ->
     let fold_ctx n accu (nas, c) =
       f (iterate g (Array.length nas) n) accu c
     in
     Array.fold_left (fold_ctx n) (f n (fold_invert (f n) (fold_ctx n (Array.fold_left (f n) acc pms) p) iv) c) bl
-  | Wrap.Fix (_, (_,(_,tl,bl))) ->
+  | Wrap.Fix { fix = (_,(_,tl,bl)); _ } ->
       let n' = iterate g (Array.length tl) n in
       let fd = Array.map2 (fun t b -> (t,b)) tl bl in
       Array.fold_left (fun acc (t,b) -> f n' (f n acc t) b) acc fd
-  | Wrap.CoFix (_, (_,(_,tl,bl))) ->
+  | Wrap.CoFix { cofix = (_,(_,tl,bl)); _ } ->
       let n' = iterate g (Array.length tl) n in
       let fd = Array.map2 (fun t b -> (t,b)) tl bl in
       Array.fold_left (fun acc (t,b) -> f n' (f n acc t) b) acc fd
-  | Wrap.Array (_, _u,t,def,ty) ->
+  | Wrap.Array { instance = _u; values = t; default = def; typ = ty; _ } ->
     f n (f n (Array.fold_left (f n) acc t) def) ty
 
 (* [map f c] maps [f] on the immediate subterms of [c]; it is
@@ -1191,41 +1258,42 @@ let map_invert f = function
 let map f c = match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> c
-  | Wrap.Cast (_, b,k,t) ->
+  | Wrap.Cast { term = b; kind = k; typ = t; _ } ->
       let b' = f b in
       let t' = f t in
       if b'==b && t' == t then c
       else mkCast (b', k, t')
-  | Wrap.Prod (_, na,t,b) ->
+  | Wrap.Prod { binder = na; typ = t; body = b; _ } ->
       let b' = f b in
       let t' = f t in
       if b'==b && t' == t then c
       else mkProd (na, t', b')
-  | Wrap.Lambda (_, na,t,b) ->
+  | Wrap.Lambda { binder = na; typ = t; body = b; _ } ->
       let b' = f b in
       let t' = f t in
       if b'==b && t' == t then c
       else mkLambda (na, t', b')
-  | Wrap.LetIn (_, na,b,t,k) ->
+  | Wrap.LetIn { binder = na; value = b; typ = t; body = k; _ } ->
       let b' = f b in
       let t' = f t in
       let k' = f k in
       if b'==b && t' == t && k'==k then c
       else mkLetIn (na, b', t', k')
-  | Wrap.App (_, b,l) ->
+  | Wrap.App { head = b; args = l; _ } ->
       let b' = f b in
       let l' = Array.Smart.map f l in
       if b'==b && l'==l then c
       else mkApp (b', l')
-  | Wrap.Proj (_, p,r,t) ->
+  | Wrap.Proj { proj = p; relevance = r; term = t; _ } ->
       let t' = f t in
       if t' == t then c
       else mkProj (p, r, t')
-  | Wrap.Evar (_, (e,l)) ->
+  | Wrap.Evar { evar = (e,l); _ } ->
       let l' = SList.Smart.map f l in
       if l'==l then c
       else mkEvar (e, l')
-  | Wrap.Case (_, ci,u,pms,p,iv,b,bl) ->
+  | Wrap.Case { info = ci; instance = u; params = pms; predicate = p;
+      invert = iv; scrutinee = b; branches = bl; _ } ->
       let pms' = Array.Smart.map f pms in
       let b' = f b in
       let iv' = map_invert f iv in
@@ -1233,17 +1301,17 @@ let map f c = match unT c with
       let bl' = map_branches f bl in
       if b'==b && iv'==iv && p'==p && bl'==bl && pms'==pms then c
       else mkCase (ci, u, pms', p', iv', b', bl')
-  | Wrap.Fix (_, (ln,(lna,tl,bl))) ->
+  | Wrap.Fix { fix = (ln,(lna,tl,bl)); _ } ->
       let tl' = Array.Smart.map f tl in
       let bl' = Array.Smart.map f bl in
       if tl'==tl && bl'==bl then c
       else mkFix (ln,(lna,tl',bl'))
-  | Wrap.CoFix (_, (ln,(lna,tl,bl))) ->
+  | Wrap.CoFix { cofix = (ln,(lna,tl,bl)); _ } ->
       let tl' = Array.Smart.map f tl in
       let bl' = Array.Smart.map f bl in
       if tl'==tl && bl'==bl then c
       else mkCoFix (ln,(lna,tl',bl'))
-  | Wrap.Array (_, u,t,def,ty) ->
+  | Wrap.Array { instance = u; values = t; default = def; typ = ty; _ } ->
     let t' = Array.Smart.map f t in
     let def' = f def in
     let ty' = f ty in
@@ -1276,41 +1344,42 @@ let fold_map_return_predicate f accu (p,r as v) =
 let fold_map f accu c = match unT c with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> accu, c
-  | Wrap.Cast (_, b,k,t) ->
+  | Wrap.Cast { term = b; kind = k; typ = t; _ } ->
       let accu, b' = f accu b in
       let accu, t' = f accu t in
       if b'==b && t' == t then accu, c
       else accu, mkCast (b', k, t')
-  | Wrap.Prod (_, na,t,b) ->
+  | Wrap.Prod { binder = na; typ = t; body = b; _ } ->
       let accu, b' = f accu b in
       let accu, t' = f accu t in
       if b'==b && t' == t then accu, c
       else accu, mkProd (na, t', b')
-  | Wrap.Lambda (_, na,t,b) ->
+  | Wrap.Lambda { binder = na; typ = t; body = b; _ } ->
       let accu, b' = f accu b in
       let accu, t' = f accu t in
       if b'==b && t' == t then accu, c
       else accu, mkLambda (na, t', b')
-  | Wrap.LetIn (_, na,b,t,k) ->
+  | Wrap.LetIn { binder = na; value = b; typ = t; body = k; _ } ->
       let accu, b' = f accu b in
       let accu, t' = f accu t in
       let accu, k' = f accu k in
       if b'==b && t' == t && k'==k then accu, c
       else accu, mkLetIn (na, b', t', k')
-  | Wrap.App (_, b,l) ->
+  | Wrap.App { head = b; args = l; _ } ->
       let accu, b' = f accu b in
       let accu, l' = Array.Smart.fold_left_map f accu l in
       if b'==b && l'==l then accu, c
       else accu, mkApp (b', l')
-  | Wrap.Proj (_, p,r,t) ->
+  | Wrap.Proj { proj = p; relevance = r; term = t; _ } ->
       let accu, t' = f accu t in
       if t' == t then accu, c
       else accu, mkProj (p, r, t')
-  | Wrap.Evar (_, (e,l)) ->
+  | Wrap.Evar { evar = (e,l); _ } ->
       let accu, l' = SList.Smart.fold_left_map f accu l in
       if l'==l then accu, c
       else accu, mkEvar (e, l')
-  | Wrap.Case (_, ci,u,pms,p,iv,b,bl) ->
+  | Wrap.Case { info = ci; instance = u; params = pms; predicate = p;
+      invert = iv; scrutinee = b; branches = bl; _ } ->
       let accu, pms' = Array.Smart.fold_left_map f accu pms in
       let accu, p' = fold_map_return_predicate f accu p in
       let accu, iv' = fold_map_invert f accu iv in
@@ -1318,17 +1387,17 @@ let fold_map f accu c = match unT c with
       let accu, bl' = fold_map_branches f accu bl in
       if pms'==pms && p'==p && iv'==iv && b'==b && bl'==bl then accu, c
       else accu, mkCase (ci, u, pms', p', iv', b', bl')
-  | Wrap.Fix (_, (ln,(lna,tl,bl))) ->
+  | Wrap.Fix { fix = (ln,(lna,tl,bl)); _ } ->
       let accu, tl' = Array.Smart.fold_left_map f accu tl in
       let accu, bl' = Array.Smart.fold_left_map f accu bl in
       if tl'==tl && bl'==bl then accu, c
       else accu, mkFix (ln,(lna,tl',bl'))
-  | Wrap.CoFix (_, (ln,(lna,tl,bl))) ->
+  | Wrap.CoFix { cofix = (ln,(lna,tl,bl)); _ } ->
       let accu, tl' = Array.Smart.fold_left_map f accu tl in
       let accu, bl' = Array.Smart.fold_left_map f accu bl in
       if tl'==tl && bl'==bl then accu, c
       else accu, mkCoFix (ln,(lna,tl',bl'))
-  | Wrap.Array (_, u,t,def,ty) ->
+  | Wrap.Array { instance = u; values = t; default = def; typ = ty; _ } ->
     let accu, t' = Array.Smart.fold_left_map f accu t in
     let accu, def' = f accu def in
     let accu, ty' = f accu ty in
@@ -1344,41 +1413,42 @@ let fold_map f accu c = match unT c with
 let map_with_binders g f l c0 = match unT c0 with
   | (Wrap.Rel _ | Wrap.Meta _ | Wrap.Var _   | Wrap.Sort _ | Wrap.Const _ | Wrap.Ind _
     | Wrap.Construct _ | Wrap.Int _ | Wrap.Float _ | Wrap.String _) -> c0
-  | Wrap.Cast (_, c, k, t) ->
+  | Wrap.Cast { term = c; kind = k; typ = t; _ } ->
     let c' = f l c in
     let t' = f l t in
     if c' == c && t' == t then c0
     else mkCast (c', k, t')
-  | Wrap.Prod (_, na, t, c) ->
+  | Wrap.Prod { binder = na; typ = t; body = c; _ } ->
     let t' = f l t in
     let c' = f (g l) c in
     if t' == t && c' == c then c0
     else mkProd (na, t', c')
-  | Wrap.Lambda (_, na, t, c) ->
+  | Wrap.Lambda { binder = na; typ = t; body = c; _ } ->
     let t' = f l t in
     let c' = f (g l) c in
     if t' == t && c' == c then c0
     else mkLambda (na, t', c')
-  | Wrap.LetIn (_, na, b, t, c) ->
+  | Wrap.LetIn { binder = na; value = b; typ = t; body = c; _ } ->
     let b' = f l b in
     let t' = f l t in
     let c' = f (g l) c in
     if b' == b && t' == t && c' == c then c0
     else mkLetIn (na, b', t', c')
-  | Wrap.App (_, c, al) ->
+  | Wrap.App { head = c; args = al; _ } ->
     let c' = f l c in
     let al' = Array.Fun1.Smart.map f l al in
     if c' == c && al' == al then c0
     else mkApp (c', al')
-  | Wrap.Proj (_, p, r, t) ->
+  | Wrap.Proj { proj = p; relevance = r; term = t; _ } ->
     let t' = f l t in
     if t' == t then c0
     else mkProj (p, r, t')
-  | Wrap.Evar (_, (e, al)) ->
+  | Wrap.Evar { evar = (e, al); _ } ->
     let al' = SList.Smart.map (fun c -> f l c) al in
     if al' == al then c0
     else mkEvar (e, al')
-  | Wrap.Case (_, ci, u, pms, p, iv, c, bl) ->
+  | Wrap.Case { info = ci; instance = u; params = pms; predicate = p;
+      invert = iv; scrutinee = c; branches = bl; _ } ->
     let pms' = Array.Fun1.Smart.map f l pms in
     let p' = map_return_predicate_with_binders g f l p in
     let iv' = map_invert (f l) iv in
@@ -1386,18 +1456,18 @@ let map_with_binders g f l c0 = match unT c0 with
     let bl' = map_branches_with_binders g f l bl in
     if pms' == pms && p' == p && iv' == iv && c' == c && bl' == bl then c0
     else mkCase (ci, u, pms', p', iv', c', bl')
-  | Wrap.Fix (_, (ln, (lna, tl, bl))) ->
+  | Wrap.Fix { fix = (ln, (lna, tl, bl)); _ } ->
     let tl' = Array.Fun1.Smart.map f l tl in
     let l' = iterate g (Array.length tl) l in
     let bl' = Array.Fun1.Smart.map f l' bl in
     if tl' == tl && bl' == bl then c0
     else mkFix (ln,(lna,tl',bl'))
-  | Wrap.CoFix (_, (ln,(lna,tl,bl))) ->
+  | Wrap.CoFix { cofix = (ln,(lna,tl,bl)); _ } ->
     let tl' = Array.Fun1.Smart.map f l tl in
     let l' = iterate g (Array.length tl) l in
     let bl' = Array.Fun1.Smart.map f l' bl in
     mkCoFix (ln,(lna,tl',bl'))
-  | Wrap.Array (_, u,t,def,ty) ->
+  | Wrap.Array { instance = u; values = t; default = def; typ = ty; _ } ->
     let t' = Array.Fun1.Smart.map f l t in
     let def' = f l def in
     let ty' = f l ty in
@@ -1412,7 +1482,7 @@ let map_with_binders g f l c0 = match unT c0 with
 let rec exliftn el c =
   let open Esubst in
   match unT c with
-  | Wrap.Rel (_, i) ->
+  | Wrap.Rel { index = i; _ } ->
     let j = reloc_rel i el in
     if Int.equal i j then c else mkRel j
   | _ ->
@@ -1426,7 +1496,7 @@ let rec exliftn el c =
 let rec liftrec n k c =
   if definitely_closedn k c then c
   else match unT c with
-  | Wrap.Rel (_, i) -> if i > k || Int.equal k 0 then mkRel (i + n) else c
+  | Wrap.Rel { index = i; _ } -> if i > k || Int.equal k 0 then mkRel (i + n) else c
   | _ -> map_with_binders succ (liftrec n) k c
 
 (* Lifting the binding depth across k bindings *)
@@ -1522,44 +1592,53 @@ let compare_head_gen_leq_with kind1 kind2 leq_universes leq_sorts eq_evars eq le
    no view is allocated. *)
 let compare_head_nodes_leq_with node1 node2 leq_universes leq_sorts eq_evars eq leq nargs t1 t2 =
   match node1 t1, node2 t2 with
-  | Wrap.Rel (_, n1), Wrap.Rel (_, n2) -> Int.equal n1 n2
-  | Wrap.Meta (_, m1), Wrap.Meta (_, m2) -> Int.equal m1 m2
-  | Wrap.Var (_, id1), Wrap.Var (_, id2) -> Id.equal id1 id2
-  | Wrap.Int (_, i1), Wrap.Int (_, i2) -> Uint63.equal i1 i2
-  | Wrap.Float (_, f1), Wrap.Float (_, f2) -> Float64.equal f1 f2
-  | Wrap.String (_, s1), Wrap.String (_, s2) -> Pstring.equal s1 s2
-  | Wrap.Sort (_, s1), Wrap.Sort (_, s2) -> leq_sorts s1 s2
-  | Wrap.Cast (_, c1, k1, t1), Wrap.Cast (_, c2, k2, t2) ->
+  | Wrap.Rel { index = n1; _ }, Wrap.Rel { index = n2; _ } -> Int.equal n1 n2
+  | Wrap.Meta { meta = m1; _ }, Wrap.Meta { meta = m2; _ } -> Int.equal m1 m2
+  | Wrap.Var { id = id1; _ }, Wrap.Var { id = id2; _ } -> Id.equal id1 id2
+  | Wrap.Int { value = i1; _ }, Wrap.Int { value = i2; _ } -> Uint63.equal i1 i2
+  | Wrap.Float { value = f1; _ }, Wrap.Float { value = f2; _ } -> Float64.equal f1 f2
+  | Wrap.String { value = s1; _ }, Wrap.String { value = s2; _ } -> Pstring.equal s1 s2
+  | Wrap.Sort { sort = s1; _ }, Wrap.Sort { sort = s2; _ } -> leq_sorts s1 s2
+  | Wrap.Cast { term = c1; kind = k1; typ = t1; _ }, Wrap.Cast { term = c2; kind = k2; typ = t2; _ } ->
     leq nargs c1 c2 && eq_cast k1 k2 && leq 0 t1 t2
-  | Wrap.Prod (_, _,t1,c1), Wrap.Prod (_, _,t2,c2) -> eq 0 t1 t2 && leq 0 c1 c2
-  | Wrap.Lambda (_, _,t1,c1), Wrap.Lambda (_, _,t2,c2) -> eq 0 t1 t2 && eq 0 c1 c2
-  | Wrap.LetIn (_, _,b1,t1,c1), Wrap.LetIn (_, _,b2,t2,c2) -> eq 0 b1 b2 && eq 0 t1 t2 && leq nargs c1 c2
-  | Wrap.App (_, c1, l1), Wrap.App (_, c2, l2) ->
+  | Wrap.Prod { typ = t1; body = c1; _ }, Wrap.Prod { typ = t2; body = c2; _ } ->
+    eq 0 t1 t2 && leq 0 c1 c2
+  | Wrap.Lambda { typ = t1; body = c1; _ }, Wrap.Lambda { typ = t2; body = c2; _ } ->
+    eq 0 t1 t2 && eq 0 c1 c2
+  | Wrap.LetIn { value = b1; typ = t1; body = c1; _ },
+    Wrap.LetIn { value = b2; typ = t2; body = c2; _ } ->
+    eq 0 b1 b2 && eq 0 t1 t2 && leq nargs c1 c2
+  | Wrap.App { head = c1; args = l1; _ }, Wrap.App { head = c2; args = l2; _ } ->
     let len = Array.length l1 in
     Int.equal len (Array.length l2) &&
     leq (nargs+len) c1 c2 && Array.equal_norefl (eq 0) l1 l2
-  | Wrap.Proj (_, p1,_,c1), Wrap.Proj (_, p2,_,c2) ->
+  | Wrap.Proj { proj = p1; term = c1; _ }, Wrap.Proj { proj = p2; term = c2; _ } ->
     Projection.CanOrd.equal p1 p2 && eq 0 c1 c2
-  | Wrap.Evar (_, (e1,l1)), Wrap.Evar (_, (e2,l2)) -> eq_evars (e1, l1) (e2, l2)
-  | Wrap.Const (_, (c1,u1)), Wrap.Const (_, (c2,u2)) ->
+  | Wrap.Evar { evar = (e1,l1); _ }, Wrap.Evar { evar = (e2,l2); _ } -> eq_evars (e1, l1) (e2, l2)
+  | Wrap.Const { constant = (c1,u1); _ }, Wrap.Const { constant = (c2,u2); _ } ->
     (* The args length currently isn't used but may as well pass it. *)
     Constant.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.ConstRef c1, nargs)) u1 u2
-  | Wrap.Ind (_, (c1,u1)), Wrap.Ind (_, (c2,u2)) -> Ind.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.IndRef c1, nargs)) u1 u2
-  | Wrap.Construct (_, (c1,u1)), Wrap.Construct (_, (c2,u2)) ->
+  | Wrap.Ind { inductive = (c1,u1); _ }, Wrap.Ind { inductive = (c2,u2); _ } ->
+    Ind.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.IndRef c1, nargs)) u1 u2
+  | Wrap.Construct { constructor = (c1,u1); _ }, Wrap.Construct { constructor = (c2,u2); _ } ->
     Construct.CanOrd.equal c1 c2 && leq_universes (Some (GlobRef.ConstructRef c1, nargs)) u1 u2
-  | Wrap.Case (_, ci1,u1,pms1,(p1,_r1),iv1,c1,bl1), Wrap.Case (_, ci2,u2,pms2,(p2,_r2),iv2,c2,bl2) ->
+  | Wrap.Case { info = ci1; instance = u1; params = pms1; predicate = (p1,_r1);
+      invert = iv1; scrutinee = c1; branches = bl1; _ },
+      Wrap.Case { info = ci2; instance = u2; params = pms2; predicate = (p2,_r2);
+      invert = iv2; scrutinee = c2; branches = bl2; _ } ->
     (* Ignore _r1/_r2: implied by comparing p1/p2 *)
     (** FIXME: what are we doing with u1 = u2 ? *)
     Ind.CanOrd.equal ci1.ci_ind ci2.ci_ind && leq_universes (Some (GlobRef.IndRef ci1.ci_ind, 0)) u1 u2 &&
     Array.equal (eq 0) pms1 pms2 && eq_under_context (eq 0) p1 p2 &&
     eq_invert (eq 0) iv1 iv2 &&
     eq 0 c1 c2 && Array.equal (eq_under_context (eq 0)) bl1 bl2
-  | Wrap.Fix (_, ((ln1, i1),(_,tl1,bl1))), Wrap.Fix (_, ((ln2, i2),(_,tl2,bl2))) ->
+  | Wrap.Fix { fix = ((ln1, i1),(_,tl1,bl1)); _ }, Wrap.Fix { fix = ((ln2, i2),(_,tl2,bl2)); _ } ->
     Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
     && Array.equal_norefl (eq 0) tl1 tl2 && Array.equal_norefl (eq 0) bl1 bl2
-  | Wrap.CoFix (_, (ln1,(_,tl1,bl1))), Wrap.CoFix (_, (ln2,(_,tl2,bl2))) ->
+  | Wrap.CoFix { cofix = (ln1,(_,tl1,bl1)); _ }, Wrap.CoFix { cofix = (ln2,(_,tl2,bl2)); _ } ->
     Int.equal ln1 ln2 && Array.equal_norefl (eq 0) tl1 tl2 && Array.equal_norefl (eq 0) bl1 bl2
-  | Wrap.Array (_, u1,t1,def1,ty1), Wrap.Array (_, u2,t2,def2,ty2) ->
+  | Wrap.Array { instance = u1; values = t1; default = def1; typ = ty1; _ },
+    Wrap.Array { instance = u2; values = t2; default = def2; typ = ty2; _ } ->
     leq_universes None u1 u2 &&
     Array.equal_norefl (eq 0) t1 t2 &&
     eq 0 def1 def2 && eq 0 ty1 ty2

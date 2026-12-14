@@ -252,16 +252,16 @@ let isCase sigma c = match repr_node sigma c with Case _ -> true | _ -> false
 let isProj sigma c = match repr_node sigma c with Proj _ -> true | _ -> false
 
 let rec isType sigma c = match repr_node sigma c with
-  | Sort (_, s) -> (match ESorts.kind sigma s with
+  | Sort { sort = s; _ } -> (match ESorts.kind sigma s with
       | Sorts.Type _ -> true
       | _ -> false )
-  | Cast (_, c,_,_) -> isType sigma c
+  | Cast { term = c; _ } -> isType sigma c
   | _ -> false
 
 let isVarId sigma id c =
-  match repr_node sigma c with Var (_, id') -> Id.equal id id' | _ -> false
+  match repr_node sigma c with Var { id = id'; _ } -> Id.equal id id' | _ -> false
 let isRelN sigma n c =
-  match repr_node sigma c with Rel (_, n') -> Int.equal n n' | _ -> false
+  match repr_node sigma c with Rel { index = n'; _ } -> Int.equal n n' | _ -> false
 
 let isRef sigma c = match repr_node sigma c with
   | Const _ | Ind _ | Construct _ | Var _ -> true
@@ -270,10 +270,10 @@ let isRef sigma c = match repr_node sigma c with
 let isRefX env sigma x c =
   let open GlobRef in
   match x, repr_node sigma c with
-  | ConstRef c, Const (_, (c', _)) -> Environ.QConstant.equal env c c'
-  | IndRef i, Ind (_, (i', _)) -> Environ.QInd.equal env i i'
-  | ConstructRef i, Construct (_, (i', _)) -> Environ.QConstruct.equal env i i'
-  | VarRef id, Var (_, id') -> Id.equal id id'
+  | ConstRef c, Const { constant = (c', _); _ } -> Environ.QConstant.equal env c c'
+  | IndRef i, Ind { inductive = (i', _); _ } -> Environ.QInd.equal env i i'
+  | ConstructRef i, Construct { constructor = (i', _); _ } -> Environ.QConstruct.equal env i i'
+  | VarRef id, Var { id = id'; _ } -> Id.equal id id'
   | _ -> false
 
 let is_lib_ref env sigma x c =
@@ -282,94 +282,95 @@ let is_lib_ref env sigma x c =
   | None -> false
 
 let destRel sigma c = match repr_node sigma c with
-| Rel (_, p) -> p
+| Rel { index = p; _ } -> p
 | _ -> raise DestKO
 
 let destVar sigma c = match repr_node sigma c with
-| Var (_, p) -> p
+| Var { id = p; _ } -> p
 | _ -> raise DestKO
 
 let destInd sigma c = match repr_node sigma c with
-| Ind (_, p) -> p
+| Ind { inductive = p; _ } -> p
 | _ -> raise DestKO
 
 let destEvar sigma c = match repr_node sigma c with
-| Evar (_, p) -> p
+| Evar { evar = p; _ } -> p
 | _ -> raise DestKO
 
 let destMeta sigma c = match repr_node sigma c with
-| Meta (_, p) -> p
+| Meta { meta = p; _ } -> p
 | _ -> raise DestKO
 
 let destSort sigma c = match repr_node sigma c with
-| Sort (_, p) -> p
+| Sort { sort = p; _ } -> p
 | _ -> raise DestKO
 
 let destCast sigma c = match repr_node sigma c with
-| Cast (_, c, k, t) -> (c, k, t)
+| Cast { term = c; kind = k; typ = t; _ } -> (c, k, t)
 | _ -> raise DestKO
 
 let destApp sigma c = match repr_node sigma c with
-| App (_, f, a) -> (f, a)
+| App { head = f; args = a; _ } -> (f, a)
 | _ -> raise DestKO
 
 let destLambda sigma c = match repr_node sigma c with
-| Lambda (_, na, t, c) -> (na, t, c)
+| Lambda { binder = na; typ = t; body = c; _ } -> (na, t, c)
 | _ -> raise DestKO
 
 let destLetIn sigma c = match repr_node sigma c with
-| LetIn (_, na, b, t, c) -> (na, b, t, c)
+| LetIn { binder = na; value = b; typ = t; body = c; _ } -> (na, b, t, c)
 | _ -> raise DestKO
 
 let destProd sigma c = match repr_node sigma c with
-| Prod (_, na, t, c) -> (na, t, c)
+| Prod { binder = na; typ = t; body = c; _ } -> (na, t, c)
 | _ -> raise DestKO
 
 let destConst sigma c = match repr_node sigma c with
-| Const (_, p) -> p
+| Const { constant = p; _ } -> p
 | _ -> raise DestKO
 
 let destConstruct sigma c = match repr_node sigma c with
-| Construct (_, p) -> p
+| Construct { constructor = p; _ } -> p
 | _ -> raise DestKO
 
 let destFix sigma c = match repr_node sigma c with
-| Fix (_, p) -> p
+| Fix { fix = p; _ } -> p
 | _ -> raise DestKO
 
 let destCoFix sigma c = match repr_node sigma c with
-| CoFix (_, p) -> p
+| CoFix { cofix = p; _ } -> p
 | _ -> raise DestKO
 
 let destCase sigma c = match repr_node sigma c with
-| Case (_, ci, u, pms, t, iv, c, p) -> (ci, u, pms, t, iv, c, p)
+| Case { info = ci; instance = u; params = pms; predicate = t;
+    invert = iv; scrutinee = c; branches = p; _ } -> (ci, u, pms, t, iv, c, p)
 | _ -> raise DestKO
 
 let destProj sigma c = match repr_node sigma c with
-| Proj (_, p, r, c) -> (p, r, c)
+| Proj { proj = p; relevance = r; term = c; _ } -> (p, r, c)
 | _ -> raise DestKO
 
 let destRef sigma c = let open GlobRef in match repr_node sigma c with
-  | Var (_, x) -> VarRef x, EInstance.empty
-  | Const (_, (c,u)) -> ConstRef c, u
-  | Ind (_, (ind,u)) -> IndRef ind, u
-  | Construct (_, (c,u)) -> ConstructRef c, u
+  | Var { id = x; _ } -> VarRef x, EInstance.empty
+  | Const { constant = (c,u); _ } -> ConstRef c, u
+  | Ind { inductive = (ind,u); _ } -> IndRef ind, u
+  | Construct { constructor = (c,u); _ } -> ConstructRef c, u
   | _ -> raise DestKO
 
 let decompose_app sigma c =
   match repr_node sigma c with
-  | App (_, f,cl) -> (f, cl)
+  | App { head = f; args = cl; _ } -> (f, cl)
   | _ -> (c,[||])
 
 let decompose_app_list sigma c =
   match repr_node sigma c with
-    | App (_, f,cl) -> (f, Array.to_list cl)
+    | App { head = f; args = cl; _ } -> (f, Array.to_list cl)
     | _ -> (c,[])
 
 let decompose_lambda sigma c =
   let rec lamdec_rec l c = match repr_node sigma c with
-    | Lambda (_, x,t,c) -> lamdec_rec ((x,t)::l) c
-    | Cast (_, c,_,_)     -> lamdec_rec l c
+    | Lambda { binder = x; typ = t; body = c; _ } -> lamdec_rec ((x,t)::l) c
+    | Cast { term = c; _ }     -> lamdec_rec l c
     | _                -> l,c
   in
   lamdec_rec [] c
@@ -378,9 +379,11 @@ let decompose_lambda_decls sigma c =
   let open Rel.Declaration in
   let rec lamdec_rec l c =
     match repr_node sigma c with
-    | Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Cast (_, c,_,_)    -> lamdec_rec l c
+    | Lambda { binder = x; typ = t; body = c; _ } ->
+      lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+      lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Cast { term = c; _ }    -> lamdec_rec l c
     | _               -> l,c
   in
   lamdec_rec Context.Rel.empty c
@@ -392,8 +395,8 @@ let decompose_lambda_n sigma n =
     if Int.equal n 0 then (l, c)
     else
       match repr_node sigma c with
-      | Lambda (_, x, t, c) -> lamdec_rec ((x, t) :: l) (n - 1) c
-      | Cast (_, c, _, _) -> lamdec_rec l n c
+      | Lambda { binder = x; typ = t; body = c; _ } -> lamdec_rec ((x, t) :: l) (n - 1) c
+      | Cast { term = c; _ } -> lamdec_rec l n c
       | _ ->
         anomaly Pp.(str "decompose_lambda_n: not enough abstractions")
   in
@@ -407,9 +410,11 @@ let decompose_lambda_n_assum sigma n c =
     if Int.equal n 0 then l,c
     else
       match repr_node sigma c with
-      | Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
-      | Cast (_, c,_,_)    -> lamdec_rec l n c
+      | Lambda { binder = x; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) n c
+      | Cast { term = c; _ }    -> lamdec_rec l n c
       | c -> anomaly Pp.(str "decompose_lambda_n_assum: not enough abstractions.")
   in
   lamdec_rec Context.Rel.empty n c
@@ -422,9 +427,11 @@ let decompose_lambda_n_decls sigma n =
     if Int.equal n 0 then l,c
     else
       match repr_node sigma c with
-      | Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (_, c,_,_)    -> lamdec_rec l n c
+      | Lambda { binder = x; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Cast { term = c; _ }    -> lamdec_rec l n c
       | c -> anomaly Pp.(str "decompose_lambda_n_decls: not enough abstractions.")
   in
   lamdec_rec Context.Rel.empty n
@@ -437,9 +444,11 @@ let decompose_lambda_n_decls_opt sigma n c =
     if Int.equal n 0 then Some (l, c)
     else
       match repr_node sigma c with
-      | Lambda (_, x,t,c)  -> lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (_, x,b,t,c) -> lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (_, c,_,_)    -> lamdec_rec l n c
+      | Lambda { binder = x; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+        lamdec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Cast { term = c; _ }    -> lamdec_rec l n c
       | _ -> None
   in
   lamdec_rec Context.Rel.empty n c
@@ -449,14 +458,14 @@ let rec to_lambda sigma n prod =
     prod
   else
     match repr_node sigma prod with
-      | Prod (_, na,ty,bd) -> mkLambda (na,ty,to_lambda sigma (n-1) bd)
-      | Cast (_, c,_,_) -> to_lambda sigma n c
+      | Prod { binder = na; typ = ty; body = bd; _ } -> mkLambda (na,ty,to_lambda sigma (n-1) bd)
+      | Cast { term = c; _ } -> to_lambda sigma n c
       | _   -> anomaly Pp.(str "Not enough products.")
 
 let decompose_prod sigma c =
   let rec proddec_rec l c = match repr_node sigma c with
-    | Prod (_, x,t,c) -> proddec_rec ((x,t)::l) c
-    | Cast (_, c,_,_) -> proddec_rec l c
+    | Prod { binder = x; typ = t; body = c; _ } -> proddec_rec ((x,t)::l) c
+    | Cast { term = c; _ } -> proddec_rec l c
     | _            -> l,c
   in
   proddec_rec [] c
@@ -468,8 +477,8 @@ let decompose_prod_n sigma n =
     if Int.equal n 0 then (l, c)
     else
       match repr_node sigma c with
-      | Prod (_, x, t, c) -> proddec_rec ((x, t) :: l) (n - 1) c
-      | Cast (_, c, _, _) -> proddec_rec l n c
+      | Prod { binder = x; typ = t; body = c; _ } -> proddec_rec ((x, t) :: l) (n - 1) c
+      | Cast { term = c; _ } -> proddec_rec l n c
       | _ ->
         anomaly Pp.(str "decompose_prod_n: not enough products")
   in
@@ -479,9 +488,11 @@ let decompose_prod_decls sigma c =
   let open Rel.Declaration in
   let rec proddec_rec l c =
     match repr_node sigma c with
-    | Prod (_, x,t,c)    -> proddec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
-    | LetIn (_, x,b,t,c) -> proddec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
-    | Cast (_, c,_,_)    -> proddec_rec l c
+    | Prod { binder = x; typ = t; body = c; _ } ->
+      proddec_rec (Context.Rel.add (LocalAssum (x,t)) l) c
+    | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+      proddec_rec (Context.Rel.add (LocalDef (x,b,t)) l) c
+    | Cast { term = c; _ }    -> proddec_rec l c
     | _               -> l,c
   in
   proddec_rec Context.Rel.empty c
@@ -494,9 +505,11 @@ let decompose_prod_n_decls sigma n c =
     if Int.equal n 0 then l,c
     else
       match repr_node sigma c with
-      | Prod (_, x,t,c)    -> prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
-      | LetIn (_, x,b,t,c) -> prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
-      | Cast (_, c,_,_)    -> prodec_rec l n c
+      | Prod { binder = x; typ = t; body = c; _ } ->
+        prodec_rec (Context.Rel.add (LocalAssum (x,t)) l) (n-1) c
+      | LetIn { binder = x; value = b; typ = t; body = c; _ } ->
+        prodec_rec (Context.Rel.add (LocalDef (x,b,t)) l) (n-1) c
+      | Cast { term = c; _ }    -> prodec_rec l n c
       | c -> anomaly Pp.(str "decompose_prod_n_decls: not enough assumptions.")
   in
   prodec_rec Context.Rel.empty n c
@@ -583,7 +596,7 @@ let map sigma f c =
   let f c = unsafe_to_constr (f (of_constr c)) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, (evk, args)) ->
+  | Evar { evar = (evk, args); _ } ->
     let args' = map_instance sigma f evk args in
     if args' == args then of_constr c else of_constr @@ Constr.mkEvar (evk, args')
   | _ -> of_constr (Constr.map f c)
@@ -592,7 +605,7 @@ let map_with_binders sigma g f l c =
   let f l c = unsafe_to_constr (f l (of_constr c)) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, (evk, args)) ->
+  | Evar { evar = (evk, args); _ } ->
     let args' = map_instance sigma (fun c -> f l c) evk args in
     if args' == args then of_constr c else of_constr @@ Constr.mkEvar (evk, args')
   | _ -> of_constr (Constr.map_with_binders g f l c)
@@ -610,7 +623,7 @@ let iter sigma f c =
   let f c = f (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, ((evk, _) as ev)) ->
+  | Evar { evar = ((evk, _) as ev); _ } ->
     let args = Evd.expand_existential0 sigma ev in
     List.iter (fun c -> f c) args
   | _ -> Constr.iter f c
@@ -740,7 +753,7 @@ let iter_with_binders sigma g f n c =
   let f l c = f l (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, ((evk, _) as ev)) ->
+  | Evar { evar = ((evk, _) as ev); _ } ->
     let args = Evd.expand_existential0 sigma ev in
     List.iter (fun c -> f n c) args
   | _ -> Constr.iter_with_binders g f n c
@@ -749,7 +762,7 @@ let fold sigma f acc c =
   let f acc c = f acc (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, ((evk, _) as ev)) ->
+  | Evar { evar = ((evk, _) as ev); _ } ->
     let args = Evd.expand_existential0 sigma ev in
     List.fold_left f acc args
   | _ -> Constr.fold f acc c
@@ -758,7 +771,7 @@ let fold_with_binders sigma g f e acc c =
   let f e acc c = f e acc (of_constr c) in
   let c = unsafe_to_constr @@ whd_evar sigma c in
   match Constr.repr_node c with
-  | Evar (_, ((evk, _) as ev)) ->
+  | Evar { evar = ((evk, _) as ev); _ } ->
     let args = Evd.expand_existential0 sigma ev in
     List.fold_left (fun acc c -> f e acc c) acc args
   | _ -> Constr.fold_constr_with_binders g f e acc c

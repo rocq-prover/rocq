@@ -328,53 +328,56 @@ let rec compare_under inj e1 c1 e2 c2 =
        && (inj || (Constr.definitely_closedn 0 c1 && Constr.definitely_closedn 0 c2)))
   &&
   match Constr.repr_node c1, Constr.repr_node c2 with
-  | Cast (_, c1, _, _), _ -> compare_under inj e1 c1 e2 c2
-  | _, Cast (_, c2, _, _) -> compare_under inj e1 c1 e2 c2
-  | Rel (_, i), Rel (_, j) -> begin match Esubst.expand_rel i (fst e1) with
+  | Cast { term = c1; _ }, _ -> compare_under inj e1 c1 e2 c2
+  | _, Cast { term = c2; _ } -> compare_under inj e1 c1 e2 c2
+  | Rel { index = i; _ }, Rel { index = j; _ } -> begin match Esubst.expand_rel i (fst e1) with
       | Inl _ -> false
       | Inr (k, _) -> begin match Esubst.expand_rel j (fst e2) with
           | Inl _ -> false
           | Inr (k', _) -> Int.equal k k'
         end
     end
-  | Meta (_, m1), Meta (_, m2) -> Int.equal m1 m2
-  | Var (_, id1), Var (_, id2) -> Id.equal id1 id2
-  | Int (_, i1), Int (_, i2) -> Uint63.equal i1 i2
-  | Float (_, f1), Float (_, f2) -> Float64.equal f1 f2
-  | String (_, s1), String (_, s2) -> Pstring.equal s1 s2
-  | Sort (_, s1), Sort (_, s2) ->
+  | Meta { meta = m1; _ }, Meta { meta = m2; _ } -> Int.equal m1 m2
+  | Var { id = id1; _ }, Var { id = id2; _ } -> Id.equal id1 id2
+  | Int { value = i1; _ }, Int { value = i2; _ } -> Uint63.equal i1 i2
+  | Float { value = f1; _ }, Float { value = f2; _ } -> Float64.equal f1 f2
+  | String { value = s1; _ }, String { value = s2; _ } -> Pstring.equal s1 s2
+  | Sort { sort = s1; _ }, Sort { sort = s2; _ } ->
     let subst_instance_sort u s =
       if UVars.Instance.is_empty u then s else UVars.subst_instance_sort u s
     in
     let s1 = subst_instance_sort (snd e1) s1
     and s2 = subst_instance_sort (snd e2) s2 in
     Sorts.equal s1 s2
-  | Prod (_, _,t1,c1), Prod (_, _,t2,c2) ->
+  | Prod { typ = t1; body = c1; _ }, Prod { typ = t2; body = c2; _ } ->
     compare_under inj e1 t1 e2 t2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | Lambda (_, _,t1,c1), Lambda (_, _,t2,c2) ->
+  | Lambda { typ = t1; body = c1; _ }, Lambda { typ = t2; body = c2; _ } ->
     compare_under inj e1 t1 e2 t2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | LetIn (_, _,b1,_,c1), LetIn (_, _,b2,_,c2) ->
+  | LetIn { value = b1; body = c1; _ }, LetIn { value = b2; body = c2; _ } ->
     (* don't care about types when bodies are equal *)
     compare_under inj e1 b1 e2 b2
     && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
-  | App (_, c1, l1), App (_, c2, l2) ->
+  | App { head = c1; args = l1; _ }, App { head = c2; args = l2; _ } ->
     let len = Array.length l1 in
     Int.equal len (Array.length l2)
     && compare_under inj e1 c1 e2 c2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) l1 l2
-  | Proj (_, p1,_,c1), Proj (_, p2,_,c2) ->
+  | Proj { proj = p1; term = c1; _ }, Proj { proj = p2; term = c2; _ } ->
     Projection.UserOrd.equal p1 p2 && compare_under inj e1 c1 e2 c2
   | Evar _, Evar _ -> false
-  | Const (_, (c1,u1)), Const (_, (c2,u2)) ->
+  | Const { constant = (c1,u1); _ }, Const { constant = (c2,u2); _ } ->
     (* The args length currently isn't used but may as well pass it. *)
     Constant.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Ind (_, (c1,u1)), Ind (_, (c2,u2)) -> Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Construct (_, (c1,u1)), Construct (_, (c2,u2)) ->
+  | Ind { inductive = (c1,u1); _ }, Ind { inductive = (c2,u2); _ } ->
+    Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
+  | Construct { constructor = (c1,u1); _ }, Construct { constructor = (c2,u2); _ } ->
     Construct.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Case (_, ci1, u1, pms1, ((nas1, p1), _), _, s1, br1),
-    Case (_, ci2, u2, pms2, ((nas2, p2), _), _, s2, br2) ->
+  | Case { info = ci1; instance = u1; params = pms1; predicate = ((nas1, p1), _);
+      scrutinee = s1; branches = br1; _ },
+    Case { info = ci2; instance = u2; params = pms2; predicate = ((nas2, p2), _);
+        scrutinee = s2; branches = br2; _ } ->
     Ind.UserOrd.equal ci1.ci_ind ci2.ci_ind
     && eq_universes e1 e2 u1 u2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) pms1 pms2
@@ -386,19 +389,20 @@ let rec compare_under inj e1 c1 e2 c2 =
          Int.equal (Array.length nas1) (Array.length nas2)
          && compare_under inj (usubs_liftn (Array.length nas1) e1) b1
               (usubs_liftn (Array.length nas2) e2) b2) br1 br2
-  | Fix (_, ((ln1, i1), (_, tl1, bl1))), Fix (_, ((ln2, i2), (_, tl2, bl2))) ->
+  | Fix { fix = ((ln1, i1), (_, tl1, bl1)); _ }, Fix { fix = ((ln2, i2), (_, tl2, bl2)); _ } ->
     Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
           compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | CoFix (_, (i1, (_, tl1, bl1))), CoFix (_, (i2, (_, tl2, bl2))) ->
+  | CoFix { cofix = (i1, (_, tl1, bl1)); _ }, CoFix { cofix = (i2, (_, tl2, bl2)); _ } ->
     Int.equal i1 i2
     && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
           compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | Array (_, _,t1,def1,ty1), Array (_, _,t2,def2,ty2) ->
+  | Array { values = t1; default = def1; typ = ty1; _ },
+    Array { values = t2; default = def2; typ = ty2; _ } ->
     Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) t1 t2
     && compare_under inj e1 def1 e2 def2
     && compare_under inj e1 ty1 e2 ty2

@@ -509,7 +509,7 @@ let rec thin_val = function
   | [] -> []
   | (id, c) :: tl ->
     match Constr.repr_node c with
-    | Var (_, v) ->
+    | Var { id = v; _ } ->
       if Id.equal id v then thin_val tl
       else (id, make_substituend c) :: (thin_val tl)
     | _ -> (id, make_substituend c) :: (thin_val tl)
@@ -526,12 +526,12 @@ let replace_vars sigma var_alist x =
   | [] -> x
   | _ ->
     let rec substrec n c = match Constr.repr_node c with
-    | Var (_, id) ->
+    | Var { id; _ } ->
       begin match find_var id var_alist with
       | var -> (lift_substituend n var)
       | exception Not_found -> c
       end
-    | Evar (_, (evk, args)) ->
+    | Evar { evar = (evk, args); _ } ->
       let EvarInfo evi = find sigma evk in
       let args' = substrec_instance n (evar_filtered_context evi) args in
       if args' == args then c
@@ -1665,17 +1665,17 @@ let expand0 sigma h c =
   let rec aux h c =
     if Constr.definitely_closedn 0 c && no_evar h c then c else
     match Constr.repr_node c with
-  | Rel (_, n) ->
+  | Rel { index = n; _ } ->
     let n' = Esubst.reloc_rel n h.h_lift in
     if Int.equal n n' then c else mkRel n'
-  | Var (_, id) ->
+  | Var { id; _ } ->
     begin match find_clos h.h_clos id with
     | None -> c
     | Some (k, clos, v) ->
       let h = { h_clos = clos; h_lift = Esubst.el_shft k h.h_lift } in
       aux h v
     end
-  | Evar (_, (evk, args)) ->
+  | Evar { evar = (evk, args); _ } ->
     (* for efficiency do not expand evars, just their instance *)
     let EvarInfo evi = find sigma evk in
     let push decl c args =
@@ -1765,19 +1765,19 @@ module MiniEConstr = struct
       | _ -> false
     in
     match Constr.repr_node c with
-    | Evar (_, (evk, _ as ev)) ->
+    | Evar { evar = (evk, _ as ev); _ } ->
       (* an undefined evar is its own head normal form *)
       if Option.is_empty (EvMap.find_opt evk sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c in
       if same ev knd then c
       else whd_kind sigma h knd
-    | App (_, f, args) when isEvar f ->
+    | App { head = f; args; _ } when isEvar f ->
       (* Enforce smart constructor invariant on applications *)
       if Option.is_empty (EvMap.find_opt (fst (destEvar f)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle f in
       if same (destEvar f) knd then c
       else mkApp (whd_kind sigma h knd, args)
-    | Cast (_, c0, k, t) when isEvar c0 ->
+    | Cast { term = c0; kind = k; typ = t; _ } when isEvar c0 ->
       (* Enforce smart constructor invariant on casts. *)
       if Option.is_empty (EvMap.find_opt (fst (destEvar c0)) sigma.defn_evars) then c else
       let (h, knd) = Expand.kind sigma Expand.empty_handle c0 in
@@ -1874,12 +1874,12 @@ module MiniEConstr = struct
          && (Id.Map.is_empty clos.evc_map || not (Constr.may_have_var c))
       then map_no_evars () c
       else match Constr.repr_node c with
-    | Var (_, id) ->
+    | Var { id; _ } ->
       begin match find clos id with
       | None -> c
       | Some v -> v
       end
-    | Evar (_, (evk, args)) ->
+    | Evar { evar = (evk, args); _ } ->
       begin match EvMap.find_opt evk sigma.defn_evars with
       | None ->
         let () = saw_evar := true in
