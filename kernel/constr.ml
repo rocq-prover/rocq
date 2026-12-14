@@ -167,6 +167,7 @@ type 'a binder_annot = ('a,Sorts.relevance) Context.pbinder_annot
 
 module View :
 sig
+  val stored_hash : t -> int
   val wrap : (t, t, Sorts.t, Instance.t, Sorts.relevance) kind_of_term -> (t, t, Sorts.t, Instance.t, Sorts.relevance) Wrap.t
   val may_have_evar : t -> bool
   val may_have_meta : t -> bool
@@ -655,6 +656,10 @@ let[@inline always] kind (T c) = match c with
 (* The functions of this file match on the node itself, through [unT], so
    as not to allocate the view that [kind] builds. *)
 let[@inline] unT (T k) = k
+
+let valid_stored_word c =
+  let node = (View.wrap [@inlined never]) (kind c) in
+  Int.equal (View.stored_hash c) (View.stored_hash (T node))
 
 module Node = Wrap
 let repr_node = unT

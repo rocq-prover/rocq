@@ -57,6 +57,8 @@ val v_float64 : value
 (** Define a recursive value. [fix (fun v -> v)] is invalid. *)
 val fix : (value -> value) -> value
 
+val v_id : value
+val v_constr : value
 val v_libsum : value
 val v_lib : value
 val v_opaquetable : value

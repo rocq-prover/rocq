@@ -81,6 +81,10 @@ val may_have_univ : constr -> bool
 val may_have_var : constr -> bool
 (** [may_have_var t] is true exactly when [t] contains a syntactic Var. *)
 
+val valid_stored_word : constr -> bool
+(** Recompute the packed hash and summary at this node, assuming its
+    children have already been checked. *)
+
 val hash : constr -> int
 (** Constant-time hash, stored in the term. It ignores binder names,
     relevance marks, casts, universe instances, the contents of sorts, the

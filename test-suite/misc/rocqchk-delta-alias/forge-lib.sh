@@ -9,7 +9,12 @@ FORGE_TMP=$(mktemp -d)
 trap 'rm -rf "$FORGE_TMP"' EXIT
 LOG=$FORGE_TMP/out.log
 
-forge() { ocaml "$D/forge.ml" "$@"; }
+# forge.ml is linked with the kernel, which recomputes the summaries stored
+# in the terms it rewrites.
+cp "$D/forge.ml" "$FORGE_TMP/forge.ml"
+ocamlfind ocamlopt -thread -package rocq-runtime.kernel -linkpkg \
+  "$FORGE_TMP/forge.ml" -o "$FORGE_TMP/forge"
+forge() { "$FORGE_TMP/forge" "$@"; }
 
 # forged_dir <name>: print the path of an empty directory <name> in FORGE_TMP,
 # for forged files.

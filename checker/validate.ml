@@ -124,7 +124,35 @@ let val_block mem ctx o =
 
 open Values
 
+(* Record object indices in postorder during structural validation. A term
+   uses its index directly; an identifier uses its bitwise complement. *)
+type buffer = { mutable indices : int array; mutable count : int }
+
+let record buf i =
+  if buf.count = Array.length buf.indices then begin
+    let a = Array.make (2 * buf.count) 0 in
+    Array.blit buf.indices 0 a 0 buf.count;
+    buf.indices <- a
+  end;
+  buf.indices.(buf.count) <- i;
+  buf.count <- buf.count + 1
+
+let check_metadata buf objects =
+  for i = 0 to buf.count - 1 do
+    let index = buf.indices.(i) in
+    if index < 0 then begin
+      let id : Names.Id.t = Obj.obj (LargeArray.get objects (lnot index)) in
+      if not (Int.equal (Names.Id.hash id) (CString.hash (Names.Id.to_string id))) then
+        CErrors.user_err (Pp.str "Invalid identifier hash")
+    end else begin
+      let c : Constr.t = Obj.obj (LargeArray.get objects index) in
+      if not (Constr.valid_stored_word c) then
+        CErrors.user_err (Pp.str "Invalid term summary")
+    end
+  done
+
 type memory = {
+  buf : buffer;
   mem : obj LargeArray.t;
   seen : value list LargeArray.t;
 }
@@ -142,8 +170,12 @@ let rec val_gen v mem ctx o = match o with
   | Int _ | Atm _ | Fun _ -> val_gen_aux v mem ctx o
 
 and val_gen_aux v mem ctx o = match kind v with
-  | Tuple (name,vs) -> val_tuple ~name vs mem ctx o
-  | Sum (name,cc,vv) -> val_sum name cc vv mem ctx o
+  | Tuple (name,vs) ->
+    val_tuple ~name vs mem ctx o;
+    if equal v v_id then (match o with Ptr p -> record mem.buf (lnot p) | _ -> assert false)
+  | Sum (name,cc,vv) ->
+    val_sum name cc vv mem ctx o;
+    if equal v v_constr then (match o with Ptr p -> record mem.buf p | _ -> assert false)
   | Array v -> val_array v mem ctx o
   | List v0 -> val_sum "list" 1 [|[|v0;v|]|] mem ctx o
   | Opt v -> val_sum "option" 1 [|[|v|]|] mem ctx o
@@ -214,10 +246,12 @@ and val_float64 mem ctx o =
 let val_gen v mem ctx o =
   let mem = {
     mem;
+    buf = { indices = Array.make 16 0; count = 0 };
     seen = LargeArray.make (LargeArray.length mem) [];
   }
   in
-  val_gen v mem ctx o
+  val_gen v mem ctx o;
+  mem.buf
 
 let print_frame = function
 | CtxType t -> t
@@ -225,8 +259,12 @@ let print_frame = function
 | CtxField i -> Printf.sprintf "fld=%i" i
 | CtxTag i -> Printf.sprintf "tag=%i" i
 
-let validate v (o, mem) : unit =
-  try NewProfile.profile "validate" (fun () -> val_gen v mem mt_ec o) ()
+let validate_and_instantiate v ((o, mem) as data) =
+  try
+    let buf = NewProfile.profile "validate" (fun () -> val_gen v mem mt_ec o) () in
+    let root, objects = Analyze.instantiate data in
+    check_metadata buf objects;
+    root
   with ValidObjError(msg,ctx,obj) ->
     let rctx = List.rev_map print_frame ctx in
     print_endline ("Context: "^String.concat"/"rctx);

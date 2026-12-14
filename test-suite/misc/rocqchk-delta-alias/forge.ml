@@ -252,6 +252,15 @@ let rec map_names f term =
       upd Layout.constr_first (upd 0 (upd 0 f)) term
     | _ -> term
 
+(* Terms store a summary that rocqchk validates: recompute it with the
+   kernel after rewriting names, as a forger would. *)
+let resummarize (term : Obj.t) : Obj.t =
+  let rec go c =
+    let c' = Constr.map go c in
+    if c' == c then Constr.of_kind (Constr.kind c) else c'
+  in
+  Obj.repr (go (Obj.obj term))
+
 let named label term =
   let found = ref [] in
   let note name =
@@ -271,7 +280,7 @@ let rename kn name cb =
   in
   let cb' = upd Layout.const_type (map_names replace) cb in
   if cb' == cb then failwith "nothing to rename";
-  cb'
+  upd Layout.const_type resummarize cb'
 
 let dual user canonical = block Layout.kerpair_dual_tag [| user; canonical |]
 

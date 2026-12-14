@@ -332,9 +332,7 @@ let marshal_in_segment (type a) ~validate ~value ~(segment : a ObjFile.segment) 
       with exn when CErrors.noncritical exn ->
         CErrors.user_err (str "Corrupted file " ++ quote (str f))
     in
-    let () = Validate.validate value v in
-    let v = Analyze.instantiate v in
-    Obj.obj v
+    Obj.obj (Validate.validate_and_instantiate value v)
   else
     System.marshal_in f ch)
     ()
