@@ -1476,10 +1476,14 @@ let importable_extended_global_of_path ?loc path =
     else Some ref
   | ref -> Some ref
 
+type import_as =
+  | ImportAuto of int (* depth *)
+  | ImportAs of full_path
+
 (* [XXX] n unused here *)
 let add_subnames_of ?loc len n ns full_n ref =
   let open GlobRef in
-  let add1 r ns = (len, Globnames.TrueGlobal r) :: ns in
+  let add1 r ns = (ImportAuto len, Globnames.TrueGlobal r) :: ns in
   match ref with
   | Globnames.Abbrev _ | Globnames.TrueGlobal (ConstRef _ | ConstructRef _ | VarRef _) ->
     CErrors.user_err ?loc Pp.(str "Only inductive types can be used with Import (...).")
@@ -1498,13 +1502,13 @@ let add_subnames_of ?loc len n ns full_n ref =
         match importable_extended_global_of_path ?loc (Libnames.add_path_suffix path_prefix n_elim) with
         | exception Not_found -> ns
         | None -> ns
-        | Some ref -> (len, ref) :: ns)
+        | Some ref -> (ImportAuto len, ref) :: ns)
       ns suffixes
 
 let interp_names m ns =
   let dp_m = Nametab.path_of_module m in
   let ns =
-    List.fold_left (fun ns (n,etc) ->
+    List.fold_left (fun ns (n,mode) ->
         let len, full_n =
           let dp_n,n = repr_qualid n in
           List.length (DirPath.repr dp_n), add_path_suffix (append_path dp_m dp_n) n
@@ -1518,24 +1522,40 @@ let interp_names m ns =
         (* TODO dumpglob? *)
         match ref with
         | Some ref ->
-          let ns = (len,ref) :: ns in
-          if etc then add_subnames_of ?loc:n.loc len n ns full_n ref else ns
+          begin match mode with
+          | ImportBasic -> (ImportAuto len,ref) :: ns
+          | ImportEtc ->
+            let ns = (ImportAuto len,ref) :: ns in
+            add_subnames_of ?loc:n.loc len n ns full_n ref
+          | ImportAs asq ->
+            let dp, lab = Libnames.repr_qualid asq in
+            let asp = Libnames.make_path dp lab in
+            (ImportAs asp, ref) :: ns
+          end
         | None -> ns)
       [] ns
   in
   ns
 
-let cache_name (len,n) =
+let cache_name (import_as,n) =
   let open Globnames in
   let open GlobRef in
+  let len, sp = match import_as with
+    | ImportAuto len -> len+1, Nametab.XRefs.to_path n
+    | ImportAs sp ->
+      let dp, _ = Libnames.repr_path sp in
+      let dp = DirPath.repr dp in
+      let len = List.length dp + 1 in
+      len, sp
+  in
   match n with
-  | Abbrev kn -> Abbreviation.import (len+1) (Nametab.path_of_abbreviation kn) kn
+  | Abbrev kn -> Abbreviation.import len sp kn
   | TrueGlobal (VarRef _) -> assert false
   | TrueGlobal (ConstRef c) when Declare.is_local_constant c ->
     (* Can happen through functor application *)
     warn_not_importable c
   | TrueGlobal gr ->
-    Nametab.(push (Exactly (len+1)) (path_of_global gr) gr)
+    Nametab.(push (Exactly len) sp gr)
 
 let cache_names ns = List.iter cache_name ns
 

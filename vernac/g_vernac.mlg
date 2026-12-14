@@ -744,7 +744,13 @@ GRAMMAR EXTEND Gram
       | m = global; "("; ns = LIST1 one_import_filter_name SEP ","; ")" -> { (m, ImportNames ns) } ] ]
   ;
   one_import_filter_name:
-    [ [ n = global; etc = OPT [ "("; ".."; ")" -> { () } ] -> { n, Option.has_some etc } ] ]
+    [ [ n = global;
+        mode = OPT [ "("; m = [
+            ".." -> { ImportEtc }
+          | "as"; asq = qualid -> { ImportAs asq } ];
+            ")" -> { m } ] -> {
+          n, Option.default ImportBasic mode
+        } ] ]
   ;
   export_token:
     [ [ IDENT "Import"; cats = OPT import_categories -> { Some (Import,cats) }

@@ -137,7 +137,11 @@ type export_with_cats = export_flag * import_categories option
 
 type infix_flag     = bool (* true = Infix;         false = Notation       *)
 
-type one_import_filter_name = qualid * bool (* import inductive components *)
+type import_name_mode =
+  | ImportBasic
+  | ImportEtc (* import inductive components *)
+  | ImportAs of qualid
+type one_import_filter_name = qualid * import_name_mode
 type import_filter_expr =
   | ImportAll
   | ImportNames of one_import_filter_name list

@@ -104,6 +104,16 @@ Module FancyFunctor.
 
 End FancyFunctor.
 
+Module ImportAs.
+
+  Module M. Definition x := 0. End M.
+
+  Import M(x (as y), x (as N.z)).
+
+  Check eq_refl : y = N.z.
+
+End ImportAs.
+
 Require Import Sumbool(sumbool_of_bool).
 Check sumbool_of_bool.
 Check Sumbool.bool_eq_rec.

@@ -177,8 +177,11 @@ let pr_import_cats = function
     prlist_with_sep (fun () -> str ",") (fun x -> str x.v) cats ++
     str ")"
 
-let pr_one_import_filter_name (q,etc) =
-  Libnames.pr_qualid q ++ if etc then str "(..)" else mt()
+let pr_one_import_filter_name (q,mode) =
+  Libnames.pr_qualid q ++ match mode with
+  | ImportBasic -> mt()
+  | ImportEtc -> str "(..)"
+  | ImportAs asq -> str "(as " ++ pr_qualid asq ++ str")"
 
 let pr_import_module (m,f) =
   Libnames.pr_qualid m ++ match f with
