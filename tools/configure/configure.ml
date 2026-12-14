@@ -32,7 +32,7 @@ let pr_patch = function
 
 let major = 9
 let minor = 3
-let patch = Release 0
+let patch = Release 1
 
 let coq_version = Printf.sprintf "%d.%d%s" major minor (pr_patch patch)
 
