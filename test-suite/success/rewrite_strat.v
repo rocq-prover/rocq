@@ -189,3 +189,44 @@ Module StratTactic.
   Qed.
 
 End StratTactic.
+
+Module RewriteLet.
+  Import Nat.
+
+  (* In a "deep" context *)
+
+  Axiom f : nat -> nat.
+
+  Goal forall x : nat, f (let x0 := x + 1 in x0 + x0) = f (S (S (x + x))).
+  Proof.
+    intros x.
+    rewrite_strat (topdown (choice (<- plus_n_Sm) (<- plus_n_O))).
+    reflexivity.
+  Qed.
+
+  (* In a toplevel context, requiring to mediate between [eq] and [impl] / [flip impl] *)
+  Goal forall x : nat, let x0 := x + 1 in x0 = x0.
+  Proof.
+    intros x.
+    now rewrite_strat (topdown (choice (<- plus_n_Sm) (<- plus_n_O))).
+  Qed.
+
+  Goal forall x : nat, (let x0 := x + 1 in x0 = x0) -> S x = S x.
+  Proof.
+    intros x H.
+    rewrite_strat (topdown (choice (<- plus_n_Sm) (<- plus_n_O))) in H.
+    exact H.
+  Qed.
+
+  (* The body is only well-typed thanks to the value of the let: the value cannot
+     be abstracted, so we rewrite in the body instead *)
+  Axiom g : forall n : nat, n = 0 -> nat.
+
+  Goal forall x : nat, f (let n := 0 + 0 in g n eq_refl + (x + 0)) = f (g 0 eq_refl + x).
+  Proof.
+    intros x.
+    rewrite_strat (topdown (<- plus_n_O)).
+    reflexivity.
+  Qed.
+
+End RewriteLet.
