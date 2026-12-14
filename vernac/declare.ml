@@ -1941,6 +1941,8 @@ let start_proof_core ~name ~pinfo ?using sigma goals =
      build_constant_by_tactic uses a different method that would break
      program_inference_hook *)
   let { Proof_info.info = { Info.poly; typing_flags; _ }; _ } = pinfo in
+  let () = export_side_effects (SideEff.make @@ Evd.eval_side_effects sigma) in
+  let sigma = Evd.set_side_effects Evd.empty_side_effects sigma in
   let goals = List.map (fun (sign, typ) ->
       let sign = match sign with None -> initialize_named_context_for_proof () | Some sign -> sign in
       (Global.env_of_context sign, typ)) goals in
