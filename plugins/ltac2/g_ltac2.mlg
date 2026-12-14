@@ -219,8 +219,8 @@ GRAMMAR EXTEND Gram
       | e = SELF; ".("; qid = Prim.qualid; ")"; ":="; r = ltac2_expr LEVEL "5" ->
         { CAst.make ~loc @@ CTacSet (e, RelId qid, r) } ]
     | "0"
-      [ "("; a = SELF; ")" -> { a }
-      | "("; a = SELF; ":"; t = ltac2_type; ")" ->
+      [ "("; a = ltac2_expr; ")" -> { a }
+      | "("; a = ltac2_expr; ":"; t = ltac2_type; ")" ->
         { CAst.make ~loc @@ CTacCnv (a, t) }
       | "()" ->
         { CAst.make ~loc @@ CTacCst (AbsKn (Tuple 0)) }

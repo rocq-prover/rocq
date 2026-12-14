@@ -1190,7 +1190,7 @@ and parser_of_symbol : type s tr a.
     (fun gstate (strm : _ LStream.t) ->
        let levn = level_number (get_entry gstate e) l in
        start_parser_of_entry gstate e levn levn strm)
-  | Sself -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry 0 0 strm)
+  | Sself -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry levn levn strm)
   | Snext -> (fun gstate (strm : _ LStream.t) -> start_parser_of_entry gstate entry (levn + 1) (levn + 1) strm)
   | Stoken tok -> let p = parser_of_token entry tok in (fun gstate strm -> p gstate.kwstate strm)
   | Stokens tokl -> let p = parser_of_tokens entry tokl in (fun gstate strm -> p gstate.kwstate strm)
@@ -1201,17 +1201,6 @@ and parser_of_tree : type s tr r. s ty_entry -> int -> (s, tr, r) ty_tree -> GSt
   function
   | DeadEnd -> (fun _ (strm : _ LStream.t) -> Error ())
   | LocAct act -> (fun _ (strm : _ LStream.t) -> Ok act)
-  | Node (_, {node = Sself; son = LocAct act; brother = DeadEnd}) ->
-      (* SELF on the right-hand side of the last rule *)
-      (fun gstate (strm : _ LStream.t) ->
-         let+ a = start_parser_of_entry gstate entry levn levn strm in act a)
-  | Node (_, {node = Sself; son = LocAct act; brother = bro}) ->
-      (* SELF on the right-hand side of a rule *)
-      let p2 = parser_of_tree entry levn bro in
-      (fun gstate (strm : _ LStream.t) ->
-         match start_parser_of_entry gstate entry levn levn strm with
-         | Ok a -> Ok (act a)
-         | Error () -> p2 gstate strm)
   | Node (_, {node = Stoken tok; son = son; brother = DeadEnd}) ->
           parser_of_token_list entry levn tok son
   | Node (_, {node = Stoken tok; son = son; brother = bro}) ->
