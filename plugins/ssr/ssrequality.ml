@@ -578,24 +578,9 @@ let rwcltac ?under ?map_redex cl rdx dir (sigma, r) =
   Tacticals.tclTHEN cvtac' rwtac
   end
 
-let lz_setoid_relation =
-  let last_srel = ref None in
-  fun env -> match !last_srel with
-  | Some (env', srel) when env' == env -> srel
-  | _ ->
-    let srel =
-       try Some (UnivGen.constr_of_monomorphic_global (Global.env ()) @@
-                 Rocqlib.lib_ref "rewrite.prop.RewriteRelation")
-       with e when CErrors.noncritical e -> None in
-    last_srel := Some (env, srel); srel
-
-let ssr_is_setoid env =
-  match lz_setoid_relation env with
-  | None -> fun _ _ _ -> false
-  | Some srel ->
-  fun sigma r args ->
-    Rewrite.is_applied_rewrite_relation env
-      sigma [] (EConstr.mkApp (r, args)) <> None
+let ssr_is_setoid env sigma r args =
+  Rewrite.is_applied_rewrite_relation env
+    sigma [] (EConstr.mkApp (r, args)) <> None
 
 let closed0_check env sigma cl p =
   if EConstr.Vars.closed0 sigma cl then
@@ -665,7 +650,9 @@ let rwprocess_rule env dir rule =
           let d' = if Array.length a = 1 then d else converse_dir d in
           d', r, lhs, rhs in
         sigma, rdesc :: rs
-      | App (s_eq, a) when is_setoid sigma s_eq a ->
+      | App (s_eq, a) when
+          (red = 1 || EConstr.ESorts.is_prop sigma (Retyping.get_sort_of env sigma t)) &&
+          is_setoid sigma s_eq a ->
         let np = Array.length a and i = 3 - dir_org d in
         let lhs = a.(np - i) and rhs = a.(np + i - 3) in
         let a' = Array.copy a in let _ = a'.(np - i) <- EConstr.mkVar pattern_id in

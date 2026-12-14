@@ -727,7 +727,18 @@ let get_type_of_refresh env evars t =
 let sort_of_rel env evm rel =
   ESorts.kind evm (Reductionops.sort_of_arity env evm (Retyping.get_type_of env evm rel))
 
-let is_applied_rewrite_relation = PropGlobal.is_applied_rewrite_relation
+let is_applied_rewrite_relation env sigma rels t =
+  let prop =
+    if Rocqlib.has_ref "rewrite.prop.RewriteRelation" then
+      PropGlobal.is_applied_rewrite_relation env sigma rels t
+    else None
+  in
+  match prop with
+  | Some _ -> prop
+  | None ->
+    if Rocqlib.has_ref "rewrite.type.RewriteRelation" then
+      TypeGlobal.is_applied_rewrite_relation env sigma rels t
+    else None
 
 (* let _ = *)
 (*   Hook.set Equality.is_applied_rewrite_relation is_applied_rewrite_relation *)
