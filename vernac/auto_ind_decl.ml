@@ -929,13 +929,10 @@ let lb_scheme_kind_aux = ref (fun () -> failwith "Undefined")
     eq_An .... eq_A1 An ... A1 |]
 so from Ai we can find the correct eq_Ai bl_ai or lb_ai
 *)
-(* used in the leib -> bool side*)
-let do_replace_lb handle aavoid narg p q =
+let rec do_arg handle scheme_kind suffix avoid narg env sigma hd v offset =
   let open EConstr in
-  let avoid = Array.of_list aavoid in
-  let do_arg env sigma hd v offset =
-    match kind sigma v with
-    | Var s ->
+  match kind sigma v with
+  | Var s ->
     let x = narg*offset in
     let n = Array.length avoid in
     let rec find i =
@@ -944,18 +941,46 @@ let do_replace_lb handle aavoid narg p q =
             else CErrors.user_err
                    Pp.(str "Var " ++ Id.print s ++ str " seems unknown.")
       )
-    in mkVar (find 1)
-    | Const (cst,u) ->
-      (* Works in specific situations where the args have to be already declared as a
-         Parameter (see example "J" in test file SchemeEquality.v);
-         We assume the parameter to have the same polymorphic arity as cst *)
-        let lbl = Id.to_string (Constant.label cst) in
-        let newlbl = if Int.equal offset 1 then ("eq_" ^ lbl) else (lbl ^ "_lb") in
-        let newcst = Constant.change_label cst (Id.of_string newlbl) in
-        if Environ.mem_constant newcst env then mkConstU (newcst,u)
-        else raise (ConstructorWithNonParametricInductiveType (fst hd))
-    | _ -> raise (ConstructorWithNonParametricInductiveType (fst hd))
+    in sigma, mkVar (find 1)
+  | Const (cst,u) ->
+    (* Works in specific situations where the args have to be already declared as a
+       Parameter (see example "J" in test file SchemeEquality.v);
+       We assume the parameter to have the same polymorphic arity as cst *)
+    let lbl = Id.to_string (Constant.label cst) in
+    let newlbl = if Int.equal offset 1 then ("eq_" ^ lbl) else (lbl ^ suffix) in
+    let newcst = Constant.change_label cst (Id.of_string newlbl) in
+    if Environ.mem_constant newcst env then sigma, mkConstU (newcst,u)
+    else raise (ConstructorWithNonParametricInductiveType (fst hd))
+  | _ ->
+    let (ind, _), args =
+      try destruct_ind env sigma v
+      with DestKO -> raise (ConstructorWithNonParametricInductiveType (fst hd))
+    in
+    let k = if Int.equal offset 1 then !beq_scheme_kind_aux () else !scheme_kind () in
+    let c = match Ind_tables.local_lookup_scheme handle k ind with
+      | Some c -> c
+      | None -> raise (ConstructorWithNonParametricInductiveType (fst hd))
+    in
+    let sigma, c = Evd.fresh_global env sigma c in
+    let do_args sigma offset =
+      Array.fold_left_map (fun sigma x ->
+          do_arg handle scheme_kind suffix avoid narg env sigma hd x offset) sigma args
+    in
+    let sigma, eqs = do_args sigma 1 in
+    let sigma, args =
+      if Int.equal offset 1 then sigma, Array.append args eqs
+      else
+        let sigma, prfs = do_args sigma 2 in
+        sigma, Array.concat [args; eqs; prfs]
+    in
+    sigma, mkApp (c, args)
 
+(* used in the leib -> bool side*)
+let do_replace_lb handle aavoid narg p q =
+  let open EConstr in
+  let avoid = Array.of_list aavoid in
+  let do_arg env sigma hd v offset =
+    do_arg handle lb_scheme_kind_aux "_lb" avoid narg env sigma hd v offset
   in
   Proofview.Goal.enter begin fun gl ->
     let sigma = Proofview.Goal.sigma gl in
@@ -964,10 +989,9 @@ let do_replace_lb handle aavoid narg p q =
     let (ind,u as indu),v = destruct_ind env sigma type_of_pq in
     let c = get_scheme handle (!lb_scheme_kind_aux ()) ind in
     let sigma , lb_type_of_p = Evd.fresh_global env sigma c in
-       let lb_args = Array.append (Array.append
-                          v
-                          (Array.Smart.map (fun x -> do_arg env sigma indu x 1) v))
-                          (Array.Smart.map (fun x -> do_arg env sigma indu x 2) v)
+       let sigma, eqs = Array.fold_left_map (fun sigma x -> do_arg env sigma indu x 1) sigma v in
+       let sigma, lbs = Array.fold_left_map (fun sigma x -> do_arg env sigma indu x 2) sigma v in
+       let lb_args = Array.concat [v; eqs; lbs]
         in let app =  if Array.is_empty lb_args
                        then lb_type_of_p else mkApp (lb_type_of_p,lb_args)
            in
@@ -981,27 +1005,7 @@ let do_replace_bl handle (ind,u as indu) aavoid narg lft rgt =
   let open EConstr in
   let avoid = Array.of_list aavoid in
   let do_arg env sigma hd v offset =
-    match kind sigma v with
-    | Var s ->
-    let x = narg*offset in
-    let n = Array.length avoid in
-    let rec find i =
-      if Id.equal avoid.(n-i) s then avoid.(n-i-x)
-      else (if i<n then find (i+1)
-            else CErrors.user_err
-                   Pp.(str "Var " ++ Id.print s ++ str " seems unknown.")
-      )
-    in mkVar (find 1)
-    | Const (cst,u) ->
-      (* Works in specific situations where the args have to be already declared as a
-         Parameter (see example "J" in test file SchemeEquality.v)
-         We assume the parameter to have the same polymorphic arith as cst *)
-        let lbl = Id.to_string (Constant.label cst) in
-        let newlbl = if Int.equal offset 1 then ("eq_" ^ lbl) else (lbl ^ "_bl") in
-        let newcst = Constant.change_label cst (Id.of_string newlbl) in
-        if Environ.mem_constant newcst env then mkConstU (newcst,u)
-        else raise (ConstructorWithNonParametricInductiveType (fst hd))
-    | _ -> raise (ConstructorWithNonParametricInductiveType (fst hd))
+    do_arg handle bl_scheme_kind_aux "_bl" avoid narg env sigma hd v offset
   in
 
   let rec aux l1 l2 =
@@ -1021,12 +1025,9 @@ let do_replace_bl handle (ind,u as indu) aavoid narg lft rgt =
              else (
                let c = get_scheme handle (!bl_scheme_kind_aux ()) ind' in
                let sigma , bl_t1 = Evd.fresh_global env sigma c in
-               let bl_args =
-                        Array.append (Array.append
-                          v
-                          (Array.Smart.map (fun x -> do_arg env sigma indu x 1) v))
-                          (Array.Smart.map (fun x -> do_arg env sigma indu x 2) v )
-                in
+               let sigma, eqs = Array.fold_left_map (fun sigma x -> do_arg env sigma indu x 1) sigma v in
+               let sigma, bls = Array.fold_left_map (fun sigma x -> do_arg env sigma indu x 2) sigma v in
+               let bl_args = Array.concat [v; eqs; bls] in
                 let app =  if Array.is_empty bl_args
                            then bl_t1 else mkApp (bl_t1,bl_args)
                 in
