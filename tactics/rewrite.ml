@@ -1415,12 +1415,12 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                   if not (Option.is_empty progress) && not all then
                     state, (None :: acc, evars, progress)
                   else
-                    let evars, argty = get_type_of_refresh env evars arg in
+                    let evars', argty = get_type_of_refresh env evars arg in
                     let state, res = s.strategy { state ; env ; ext_ctx ;
                                                   unfresh ;
                                                   term1 = arg ;        ty1 = argty ;
                                                   cstr = (prop,None) ;
-                                                  evars } in
+                                                  evars = evars' } in
                     let res' =
                       match res with
                       | Identity ->
