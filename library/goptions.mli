@@ -189,6 +189,15 @@ type 'a getter = { get : unit -> 'a }
 
 type 'a opt_decl = ?stage:Summary.Stage.t -> ?depr:Deprecation.t -> key:option_name -> value:'a -> unit -> 'a getter
 
+(** [declare_interpreted_option_and_ref from to_] keeps the value of the
+    option interpreted by [from].
+
+    The states do not hold the interpreted value, which may not be
+    marshallable, but its representation [to_ v], interpreted again by [from]
+    when a state is restored. Beware that:
+    - [from (to_ v)] must not fail, and must give back [v];
+    - [to_] is called each time a state is frozen, possibly while other
+      threads are running: it should use shared mutable data with care. *)
 val declare_interpreted_option_and_ref :
   ('a -> 'b) -> ('b -> 'a) ->
   stage:Summary.Stage.t ->

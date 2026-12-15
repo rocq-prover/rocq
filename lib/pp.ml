@@ -204,9 +204,15 @@ let pp_with ft pp =
    them to different windows. *)
 
 (** Output to a string formatter *)
+(* Uses a formatter of its own to be thread-safe, reusing the margins
+   of [Format.str_formatter] *)
 let string_of_ppcmds c =
-  Format.fprintf Format.str_formatter "@[%a@]" pp_with c;
-  Format.flush_str_formatter ()
+  let b = Buffer.create 64 in
+  let ft = Format.formatter_of_buffer b in
+  Format.pp_set_margin ft (Format.pp_get_margin Format.str_formatter ());
+  Format.pp_set_max_indent ft (Format.pp_get_max_indent Format.str_formatter ());
+  Format.fprintf ft "@[%a@]%!" pp_with c;
+  Buffer.contents b
 
 (* Copy paste from Util *)
 
