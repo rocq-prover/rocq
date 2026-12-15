@@ -68,7 +68,7 @@ let push_types env idl rl tl =
 type structured_one_inductive_expr = {
   ind_name : Id.t;
   ind_arity_explicit : bool;
-  ind_arity : constr_expr;
+  ind_arity : constr_expr option;
   ind_lc : (Id.t * constr_expr) list
 }
 
@@ -137,18 +137,28 @@ let rec make_anonymous_conclusion_flexible ind =
 type syntax_allows_template_poly = SyntaxAllowsTemplatePoly | SyntaxNoTemplatePoly
 
 let intern_ind_arity env sigma ind =
-  let c = intern_gen IsType env sigma ind.ind_arity in
-  let impls = Implicit_quantifiers.implicits_of_glob_constr ~with_products:true c in
-  let pseudo_poly, c = match make_anonymous_conclusion_flexible c with
-    | None -> check_type_conclusion c, c
-    | Some c -> true, c
-  in
-  let template_syntax = if pseudo_poly then SyntaxAllowsTemplatePoly else SyntaxNoTemplatePoly in
-  (constr_loc ind.ind_arity, c, impls, template_syntax)
+  match ind.ind_arity with
+  | Some arity ->
+    let c = intern_gen IsType env sigma arity in
+    let impls = Implicit_quantifiers.implicits_of_glob_constr ~with_products:true c in
+    let pseudo_poly, c = match make_anonymous_conclusion_flexible c with
+      | None -> check_type_conclusion c, c
+      | Some c -> true, c
+    in
+    let template_syntax = if pseudo_poly then SyntaxAllowsTemplatePoly else SyntaxNoTemplatePoly in
+    (constr_loc arity, Some c, impls, template_syntax)
+  | None ->
+    None, None, [], SyntaxAllowsTemplatePoly
 
 let pretype_ind_arity ~unconstrained_sorts ~poly env sigma (loc, c, impls, template_syntax) =
-  let flags = { Pretyping.all_no_fail_flags with unconstrained_sorts ; poly } in
-  let sigma,t = understand_tcc ~flags env sigma ~expected_type:IsType c in
+  let sigma,t = match c with
+    | Some c ->
+      let flags = { Pretyping.all_no_fail_flags with unconstrained_sorts ; poly } in
+      understand_tcc ~flags env sigma ~expected_type:IsType c
+    | None ->
+      let sigma, s = Evd.new_sort_variable UState.univ_flexible_alg sigma in
+      sigma, mkSort s
+  in
   match Reductionops.sort_of_arity env sigma t with
   | exception Reduction.NotArity ->
     user_err ?loc (str "Not an arity")
@@ -892,7 +902,7 @@ let extract_inductive indl =
   List.map (fun ({CAst.v=indname},_,ar,lc) -> {
     ind_name = indname;
     ind_arity_explicit = Option.has_some ar;
-    ind_arity = Option.default (CAst.make @@ CSort Constrexpr_ops.expr_Univ_sort) ar;
+    ind_arity = ar;
     ind_lc = List.map (fun (_,({CAst.v=id},t)) -> (id,t)) lc
   }) indl
 
