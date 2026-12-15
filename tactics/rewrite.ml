@@ -2005,10 +2005,21 @@ end
 
 let rewrite_with l2r flags c occs : strategy = { strategy =
   fun ({ state = () } as input) ->
-    let unify env ext evars t =
-      let (sigma, cstrs) = evars in
-      let sigma, cbl = c env sigma in
-      let sigma, rew = decompose_applied_relation env ext sigma cbl in
+    let cache = ref [] in
+    let interp env ext sigma =
+      let hit (env', ext', sigma', _) = env' == env && ext' == ext && sigma' == sigma in
+      match !cache with
+      | (_, _, _, ans as e) :: _ when hit e -> ans
+      | [e1; (_, _, _, ans as e2)] when hit e2 -> cache := [e2; e1]; ans
+      | l ->
+        let sigma', cbl = c env sigma in
+        let ans = decompose_applied_relation env ext sigma' cbl in
+        let prev = match l with [] -> [] | e :: _ -> [e] in
+        cache := (env, ext, sigma, ans) :: prev;
+        ans
+    in
+    let unify env ext (sigma, cstrs) t =
+      let sigma, rew = interp env ext sigma in
       unify_eqn rew l2r flags env (sigma, cstrs) None t
     in
     let app = apply_rule unify in
