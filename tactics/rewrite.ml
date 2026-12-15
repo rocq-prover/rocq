@@ -1653,7 +1653,7 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                   else
                     let state, res = s.strategy { state ; env ; ext_ctx ; unfresh ;
                                                   term1 = br ; ty1 = ty ;
-                                                  cstr = (prop,cstr) ; evars } in
+                                                  cstr = (prop, cstr) ; evars = evars' } in
                       match res with
                       | Success r -> (state, Some r, fun x -> mkRel 1 :: acc x)
                       | Fail | Identity -> (state, None, fun x -> lift 1 br :: acc x))
