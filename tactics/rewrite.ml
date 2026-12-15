@@ -628,12 +628,19 @@ end) = struct
                 [| ty; mkLambda (na, ty, b); mkLambda (na, ty, rb) |]
         | _ -> raise Not_found
     in
+    let rec has_prods env prod n =
+      Int.equal n 0 ||
+      match EConstr.kind (goalevars evars) (Reductionops.whd_all env (goalevars evars) prod) with
+      | Prod (na, ty, b) -> has_prods (push_rel (LocalAssum (na, ty)) env) b (pred n)
+      | _ -> false
+    in
     let rec find env c ty = function
       | [] -> None
       | arg :: args ->
-        try let evars, found = aux evars env ext ty (succ (List.length args)) in
-              Some (evars, found, c, ty, arg :: args)
-        with Not_found ->
+        let n = succ (List.length args) in
+        if has_prods env ty n then
+          Some ((fun evars -> aux evars env ext ty n), c, ty, arg :: args)
+        else
           let sigma = goalevars evars in
           let ty = Reductionops.whd_all env sigma ty in
           find env (mkApp (c, [| arg |])) (prod_applist sigma ty [arg]) args
@@ -1467,21 +1474,27 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
           in
             if flags.on_morphisms then
               let evars, mty = get_type_of_refresh env evars m in
-              let evars, cstr', m, mty, argsl, args =
+              let lift, m, mty, argsl, args =
                 let argsl = Array.to_list args in
                 let lift = if prop then PropGlobal.lift_cstr else TypeGlobal.lift_cstr in
                   match lift env ext_ctx evars argsl m mty None with
-                  | Some (evars, cstr', m, mty, args) ->
-                    evars, Some cstr', m, mty, args, Array.of_list args
-                  | None -> evars, None, m, mty, argsl, args
+                  | Some (lift, m, mty, args) ->
+                    Some lift, m, mty, args, Array.of_list args
+                  | None -> None, m, mty, argsl, args
               in
               let state, m' = s.strategy { state ; env ; ext_ctx ; unfresh ;
                                            term1 = m ; ty1 = mty ;
-                                           cstr = (prop, cstr') ; evars } in
+                                           cstr = (prop, None) ; evars } in
                 match m' with
                 | Fail -> rewrite_args state None (* Standard path, try rewrite on arguments *)
                 | Identity -> rewrite_args state (Some false)
                 | Success r ->
+                    let r = match r.rew_prf, lift with
+                    | RewPrf (rel, prf), Some lift ->
+                      let rew_evars, cstr = lift r.rew_evars in
+                      apply_constraint env r.rew_car rel prf (prop, Some cstr) { r with rew_evars }
+                    | _ -> r
+                    in
                     (* We rewrote the function and get a proof of pointwise rel for the arguments.
                        We just apply it. *)
                     let prf = match r.rew_prf with
