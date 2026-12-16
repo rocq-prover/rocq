@@ -80,6 +80,7 @@ type 'a next_native_args = (CPrimitives.arg_kind * 'a) list
 
 type 'a withctx
 
+val mkc : current_context -> 'a -> 'a withctx
 val cctx : 'a withctx -> current_context
 val cval : 'a withctx -> 'a
 

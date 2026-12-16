@@ -168,6 +168,7 @@ open FConstr0
 type 'a withctx = 'a FConstr0.withctx
 let cctx = cctx
 let cval = cval
+let mkc = mkc
 
 type fconstr = fterm FConstr0.t
 
