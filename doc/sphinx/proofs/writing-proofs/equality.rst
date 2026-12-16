@@ -1069,17 +1069,17 @@ Evaluation of a term can be performed with:
 
 .. cmd:: Declare Reduction @ident := @red_expr
 
-   Declares a short name for the reduction expression :n:`@red_expr`, for
-   instance ``lazy beta delta [foo bar]``. This short name can then be used
-   in :n:`Eval @ident in` or ``eval`` constructs. This command
-   accepts the :attr:`local` attribute, which indicates that the reduction
-   will be discarded at the end of the
-   file or module. The name is not qualified. In
-   particular declaring the same name in several modules or in several
-   functor applications will be rejected if these declarations are not
-   local. The name :n:`@ident` cannot be used directly as an Ltac tactic, but
-   nothing prevents the user from also performing a
-   :n:`Ltac @ident := @red_expr`.
+   Declares a short name for the reduction expression :n:`@red_expr`,
+   for instance ``lazy beta delta [foo bar]``. This short name can
+   then be used in :n:`Eval @ident in` or ``eval`` constructs. The
+   name is not qualified. In particular declaring the same name in
+   several modules or in several functor applications will be rejected
+   if these declarations are not local. The name :n:`@ident` cannot be
+   used directly as an Ltac tactic, but nothing prevents the user from
+   also performing a :n:`Ltac @ident := @red_expr`.
+
+   Supports attributes :attr:`local`, :attr:`export` and :attr:`global`.
+   The default is :attr:`global` outside sections. Only :attr:`local` is allowed in sections.
 
 .. _controlling-the-reduction-strategies:
 

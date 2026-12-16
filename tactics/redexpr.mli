@@ -50,8 +50,8 @@ val reduction_of_red_expr :
 val declare_reduction : string -> reduction_function -> unit
 
 (** Adding a custom reduction (function to be called a vernac command).
-   The boolean flag is the locality. *)
-val declare_red_expr : bool -> string -> red_expr -> unit
+   The [Libobject.locality] is the locality. *)
+val declare_red_expr : Libobject.locality -> string -> red_expr -> unit
 
 (** Opaque and Transparent commands. *)
 

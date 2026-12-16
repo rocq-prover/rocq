@@ -2230,7 +2230,6 @@ let vernac_check_may_eval ~pstate redexp glopt rc =
   check_may_eval env sigma redexp rc
 
 let vernac_declare_reduction ~local s r =
-  let local = Option.default false local in
   let env = Global.env () in
   let sigma = Evd.from_env env in
   Redexpr.declare_red_expr local s (snd (Redexpr.interp_redexp_no_ltac env sigma r))
@@ -3033,7 +3032,8 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacDeclareReduction (s,r) ->
     vtdefault(fun () ->
-        with_locality ~atts vernac_declare_reduction s r)
+        let local = Attributes.parse Attributes.locality_no_sections_default_superglobal atts in
+        vernac_declare_reduction ~local s r)
 
   | VernacGlobalCheck c ->
     vtdefault(fun () ->

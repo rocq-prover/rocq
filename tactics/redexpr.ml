@@ -445,19 +445,16 @@ let subst_red_expr subs =
     (Patternops.subst_pattern env sigma subs)
     (subst_user_red_expr subs)
 
-let inReduction : bool * string * red_expr -> Libobject.obj =
+let inReduction : Libobject.locality * (string * red_expr) -> Libobject.obj =
   let open Libobject in
   declare_object
-    {(default_object "REDUCTION") with
-     cache_function = (fun (_,s,e) -> decl_red_expr s e);
-     load_function = (fun _ (_,s,e) -> decl_red_expr s e);
-     subst_function =
-       (fun (subs,(b,s,e)) -> b,s,subst_red_expr subs e);
-     classify_function =
-       (fun ((b,_,_)) -> if b then Dispose else Substitute) }
+    (object_with_locality "REDUCTION"
+       ~cache:(fun (s,e) -> decl_red_expr s e)
+       ~subst:(Some (fun (subs,(s,e)) -> s, subst_red_expr subs e))
+       ~discharge:(fun x -> x))
 
 let declare_red_expr locality s expr =
-    Lib.add_leaf (inReduction (locality,s,expr))
+    Lib.add_leaf (inReduction (locality,(s,expr)))
 
 let make0 ?dyn name =
   let wit = Genarg.make0 name in

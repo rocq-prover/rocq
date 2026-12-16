@@ -258,18 +258,24 @@ let hint_locality = explicit_hint_locality >>= function
   | Some v -> return v
   | None -> return (default_hint_locality())
 
-let hint_locality_no_sections =
+let locality_no_sections ~default =
   explicit_hint_locality >>= function
   | Some v ->
     let () = if v <> Local && Lib.sections_are_opened() then
         CErrors.user_err Pp.(str "This command does not support this locality in sections.")
     in
     return v
-  | None -> return (default_hint_locality())
+  | None -> return (if Lib.sections_are_opened() then Libobject.Local else default)
+
+let hint_locality_no_sections =
+  locality_no_sections ~default:Export
 
 let hint_locality_default_superglobal = explicit_hint_locality >>= function
   | Some v -> return v
   | None -> return Hints.SuperGlobal
+
+let locality_no_sections_default_superglobal =
+  locality_no_sections ~default:SuperGlobal
 
 (* locality is supposed to be true when local, false when global *)
 let locality =

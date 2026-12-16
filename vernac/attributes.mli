@@ -95,6 +95,10 @@ val hint_locality_no_sections : Hints.hint_locality attribute
 (** Like [hint_locality] but the default in and out of sections is [SuperGlobal]. *)
 val hint_locality_default_superglobal : Hints.hint_locality attribute
 
+(** Like [hint_locality_no_sections] but the default is [Local] inside a
+    section and [SuperGlobal] outside. *)
+val locality_no_sections_default_superglobal : Hints.hint_locality attribute
+
 (** Enable/Disable universe checking *)
 val typing_flags : Declarations.typing_flags option attribute
 
