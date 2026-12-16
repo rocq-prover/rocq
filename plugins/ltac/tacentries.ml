@@ -341,16 +341,14 @@ let open_tactic_syntax tobj =
 let load_tactic_syntax i tobj =
   let key = tobj.tacobj_key in
   (* Only add the printing and interpretation rules. *)
-  Pptactic.declare_notation_tactic_pprule key (pprule tobj.tacobj_tacgram);
-  if Int.equal i 1 && not tobj.tacobj_local then
-    extend_tactic_grammar ~ignore_kw:false key tobj.tacobj_forml tobj.tacobj_tacgram
+  Pptactic.declare_notation_tactic_pprule key (pprule tobj.tacobj_tacgram)
 
 let subst_tactic_syntax (subst, tobj) =
   { tobj with
     tacobj_key = Mod_subst.subst_kn subst tobj.tacobj_key
   }
 
-(* why do we not Drop when local? *)
+(* ltac1 notations are part of the runtime so cannot be dropped *)
 let classify_tactic_syntax tacobj = Substitute
 
 let inTacticSyntax : tactic_grammar_obj -> obj =
