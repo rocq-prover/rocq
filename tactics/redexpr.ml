@@ -73,14 +73,11 @@ let subst_strategy (subs,obj) =
 
 
 let map_strategy f l =
-  let l'  = List.fold_right
-    (fun (lev,ql) str ->
-      let ql' = List.fold_right
-        (fun q ql ->
-          match f q with
-              Some q' -> q' :: ql
-            | None -> ql) ql [] in
-      if List.is_empty ql' then str else (lev,ql')::str) l [] in
+  let l'  = List.filter_map (fun (lev,ql) ->
+      let ql' = List.filter_map f ql in
+      if List.is_empty ql' then None else Some (lev,ql'))
+      l
+  in
   if List.is_empty l' then None else Some l'
 
 let disch_ref ref =
