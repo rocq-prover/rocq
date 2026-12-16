@@ -603,31 +603,25 @@ end) = struct
         [| t; mkLambda (make_annot n ERelevance.relevant, t, car);
            mkLambda (make_annot n ERelevance.relevant, t, rel) |]
 
-  let lift_cstr env ext evars (args : constr list) c ty cstr =
-    let start evars env ext car =
-      match cstr with
-      | None | Some (_, None) ->
-        let evars, rel = mk_relation env evars car in
-          new_cstr_evar evars ext rel
-      | Some (ty, Some rel) -> evars, rel
-    in
-    let rec aux evars env ext prod n =
-      if Int.equal n 0 then start evars env ext prod
-      else
-        let sigma = goalevars evars in
-        match EConstr.kind sigma (Reductionops.whd_all env sigma prod) with
-        | Prod (na, ty, b) ->
-          if noccurn sigma 1 b then
-            let b' = lift (-1) b in
-            let evars, rb = aux evars env ext b' (pred n) in
-              app_poly env evars pointwise_relation [| ty; b'; rb |]
-          else
-            let ext = Evarutil.push_rel_decl_to_named_context env sigma (LocalAssum (na, ty)) ext in
-            let evars, rb = aux evars (push_rel (LocalAssum (na, ty)) env) ext b (pred n) in
-              app_poly env evars forall_relation
-                [| ty; mkLambda (na, ty, b); mkLambda (na, ty, rb) |]
-        | _ -> raise Not_found
-    in
+  let rec lift_prod_cstr env ext evars prod n =
+    if Int.equal n 0 then
+      let evars, rel = mk_relation env evars prod in
+      new_cstr_evar evars ext rel
+    else
+      let sigma = goalevars evars in
+      match EConstr.kind sigma (Reductionops.whd_all env sigma prod) with
+      | Prod (na, ty, b) ->
+        if noccurn sigma 1 b then
+          let b' = lift (-1) b in
+          let evars, rb = lift_prod_cstr env ext evars b' (pred n) in
+          app_poly env evars pointwise_relation [| ty; b'; rb |]
+        else
+          let ext = Evarutil.push_rel_decl_to_named_context env sigma (LocalAssum (na, ty)) ext in
+          let evars, rb = lift_prod_cstr (push_rel (LocalAssum (na, ty)) env) ext evars b (pred n) in
+          app_poly env evars forall_relation [| ty; mkLambda (na, ty, b); mkLambda (na, ty, rb) |]
+      | _ -> raise Not_found
+
+  let lift_cstr env evars (args : constr list) c ty =
     let rec has_prods env prod n =
       Int.equal n 0 ||
       match EConstr.kind (goalevars evars) (Reductionops.whd_all env (goalevars evars) prod) with
@@ -639,7 +633,7 @@ end) = struct
       | arg :: args ->
         let n = succ (List.length args) in
         if has_prods env ty n then
-          Some ((fun evars -> aux evars env ext ty n), c, ty, arg :: args)
+          Some (c, ty, arg :: args)
         else
           let sigma = goalevars evars in
           let ty = Reductionops.whd_all env sigma ty in
@@ -1477,9 +1471,9 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
               let lift, m, mty, argsl, args =
                 let argsl = Array.to_list args in
                 let lift = if prop then PropGlobal.lift_cstr else TypeGlobal.lift_cstr in
-                  match lift env ext_ctx evars argsl m mty None with
-                  | Some (lift, m, mty, args) ->
-                    Some lift, m, mty, args, Array.of_list args
+                  match lift env evars argsl m mty with
+                  | Some (m, mty, args) ->
+                    Some (), m, mty, args, Array.of_list args
                   | None -> None, m, mty, argsl, args
               in
               let state, m' = s.strategy { state ; env ; ext_ctx ; unfresh ;
@@ -1490,8 +1484,9 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                 | Identity -> rewrite_args state (Some false)
                 | Success r ->
                     let r = match r.rew_prf, lift with
-                    | RewPrf (rel, prf), Some lift ->
-                      let rew_evars, cstr = lift r.rew_evars in
+                    | RewPrf (rel, prf), Some () ->
+                      let lift_prod_cstr = if prop then PropGlobal.lift_prod_cstr else TypeGlobal.lift_prod_cstr in
+                      let rew_evars, cstr = lift_prod_cstr env ext_ctx r.rew_evars mty (Array.length args)in
                       apply_constraint env r.rew_car rel prf (prop, Some cstr) { r with rew_evars }
                     | _ -> r
                     in
