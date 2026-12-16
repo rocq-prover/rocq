@@ -817,7 +817,7 @@ let vernac_delimiters ~module_local sc action =
   | None -> Metasyntax.remove_delimiters module_local sc
 
 let vernac_bind_scope ~atts sc cll =
-  let module_local, where = Attributes.(parse Notations.(module_locality ++ bind_scope_where) atts) in
+  let module_local, where = Attributes.(parse Notations.(module_locality_deprecated_global ++ bind_scope_where) atts) in
   Metasyntax.add_class_scope module_local sc where (List.map scope_class_of_qualid cll)
 
 let vernac_open_close_scope ~section_local (to_open,s) =
@@ -2806,13 +2806,13 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
   | VernacDeclareScope sc ->
     vtdefault(fun () -> with_module_locality ~atts vernac_declare_scope sc)
   | VernacDelimiters (sc,lr) ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_delimiters sc lr)
+    vtdefault(fun () -> with_module_locality_deprecated_global ~atts vernac_delimiters sc lr)
   | VernacBindScope (sc,rl) ->
     vtdefault(fun () -> vernac_bind_scope ~atts sc rl)
   | VernacOpenCloseScope (b, s) ->
     vtdefault(fun () -> with_section_locality_deprecated_global ~atts vernac_open_close_scope (b,s))
   | VernacEnableNotation (on,rule,interp,flags,scope) ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_enable_notation on rule interp flags scope)
+    vtdefault(fun () -> with_module_locality_deprecated_global ~atts vernac_enable_notation on rule interp flags scope)
 
   (* Gallina *)
 

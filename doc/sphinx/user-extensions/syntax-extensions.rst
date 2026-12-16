@@ -623,8 +623,9 @@ Enabling and disabling notations
    When multiple clauses are provided, the notations enabled or
    disabled must satisfy all of their constraints.
 
-   This command supports the :attr:`local` and :attr:`global`
-   attributes.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
    :n:`@string`
       Notations to enable or disable. :n:`@string` can be a single
@@ -1740,6 +1741,10 @@ rather than all its subterms.
 
    Binds the delimiting key :token:`scope_key` to a scope.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
    .. warn:: Hiding binding of key @scope_key to @scope_name__old.
       :name: hiding-delimiting-key
 
@@ -1748,6 +1753,10 @@ rather than all its subterms.
 .. cmd:: Undelimit Scope @scope_name
 
    Removes the delimiting keys associated with a scope.
+
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
 .. warn:: Scope delimiters should not start with an underscore.
    :name: scope-delimiter-underscore-start
@@ -1808,8 +1817,11 @@ Binding types or coercion classes to notation scopes
    In explicit :ref:`casts <type-cast>` :n:`@term : @coercion_class`, the :n:`term`
    is interpreted in the :token:`scope_name` associated with :n:`@coercion_class`.
 
-   This command supports the :attr:`local`, :attr:`global`,
-   :attr:`add_top` and :attr:`add_bottom` attributes.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
+   It also supports the :attr:`add_top` and :attr:`add_bottom` attributes.
 
    .. attr:: add_top
              add_bottom
