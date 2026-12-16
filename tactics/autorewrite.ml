@@ -472,7 +472,6 @@ let auto_multi_rewrite_with ?(conds=Naive) ?(forward=true) tac_main lbas cl =
         (strbrk "autorewrite .. in .. using can only be used either with a unique hypothesis or on the conclusion.")
 
 type db_obj = {
-  db_local : bool;
   db_name : string;
 }
 
@@ -491,22 +490,15 @@ let cache_db db =
     rewtab := String.Map.add db.db_name empty_rewrite_db !rewtab
   | Some _ -> warn_create_hintdb db
 
-let load_db _ x = cache_db x
+let inDB : Libobject.locality * db_obj -> Libobject.obj =
+  Libobject.declare_object
+    (Libobject.object_with_locality "AUTOREWRITE_DB"
+       ~cache:cache_db
+       ~subst:(Some (fun (_, x) -> x))
+       ~discharge:(fun x -> x))
 
-let classify_db db =
-  if db.db_local then Libobject.Dispose else Libobject.Substitute
-
-let inDB : db_obj -> Libobject.obj =
-  let open Libobject in
-  declare_object {(default_object "AUTOREWRITE_DB") with
-    cache_function = cache_db;
-    load_function = load_db;
-    subst_function = (fun (_, x) -> x);
-    classify_function = classify_db; }
-
-let create_rewrite_hint_db ~local ~name =
-  let hint = { db_local = local; db_name = name } in
-  Lib.add_leaf (inDB hint)
+let create_rewrite_hint_db locality name =
+  Lib.add_leaf (inDB (locality, { db_name = name }))
 
 (* Functions necessary to the library object declaration *)
 let cache_hintrewrite (rbase,lrl) =

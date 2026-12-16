@@ -15,7 +15,7 @@ open Equality
 
 type raw_rew_rule = ((constr * UnivGen.sort_context_set) * bool * Gentactic.raw_generic_tactic option) CAst.t
 
-val create_rewrite_hint_db : local:bool -> name:string -> unit
+val create_rewrite_hint_db : Libobject.locality -> string -> unit
 
 (** To add rewriting rules to a base *)
 val add_rew_rules : locality:Hints.hint_locality -> string -> raw_rew_rule list -> unit

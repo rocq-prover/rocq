@@ -453,7 +453,7 @@ hints are tried as follows:
 
 .. cmd:: Create Rewrite HintDb @ident
 
-   Like above, but creates a database for :cmd:`Hint Rewrite` declarations
+   Like :cmd:`Create HintDb`, but creates a database for :cmd:`Hint Rewrite` declarations
    instead.
 
    .. warn:: Rewrite hint database @ident already exists.
