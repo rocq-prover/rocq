@@ -879,8 +879,8 @@ let pr_register_notation tkn target body =
 let tactic_qualid = qualid_of_ident (Id.of_string "tactic")
 
 let register_notation atts tkn target body =
-  let deprecation, local = Attributes.(parse Notations.(deprecation ++ locality)) atts in
-  let local = Option.default false local in
+  let deprecation, local = Attributes.(parse Notations.(deprecation ++ locality_deprecated_global)) atts in
+  let local = Locality.make_module_locality local in
   let entry = match target.target_entry with
     | Some entry ->
       if qualid_eq entry tactic_qualid then None

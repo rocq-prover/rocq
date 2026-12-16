@@ -1280,6 +1280,10 @@ Notations
    side (before the `:=`) defines the syntax to recognize and gives formal parameter
    names for the syntactic values.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
    :n:`@natural` is the level of the notation (:n:`@ident(@natural)`
    means :cmd:`custom entry <Ltac2 Custom Entry>` :n:`@ident` at level
    :n:`@natural`). For the default entry when the level is not
