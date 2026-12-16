@@ -76,14 +76,14 @@ VERNAC ARGUMENT EXTEND string_option
 END
 
 VERNAC COMMAND EXTEND NumberNotation CLASSIFIED AS SIDEFF
-  | #[ locality = Attributes.locality; ] [ "Number" "Notation" reference(ty) reference(f) reference(g) number_options_opt(nl) ":"
+  | #[ locality = Attributes.locality_deprecated_global; ] [ "Number" "Notation" reference(ty) reference(f) reference(g) number_options_opt(nl) ":"
       preident(sc) ] ->
 
     { vernac_number_notation (Locality.make_module_locality locality) ty f g (Option.default [] nl) sc }
 END
 
 VERNAC COMMAND EXTEND StringNotation CLASSIFIED AS SIDEFF
-  | #[ locality = Attributes.locality; ] [ "String" "Notation" reference(ty) reference(f) reference(g) string_option_opt(o) ":"
+  | #[ locality = Attributes.locality_deprecated_global; ] [ "String" "Notation" reference(ty) reference(f) reference(g) string_option_opt(o) ":"
       preident(sc) ] ->
     { vernac_string_notation (Locality.make_module_locality locality) ty f g o sc }
 END

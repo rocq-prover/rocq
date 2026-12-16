@@ -2200,6 +2200,10 @@ Number notations
    Customizes the way number literals are parsed and printed within the current
    :term:`notation scope`.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
       :n:`@qualid__type`
          the name of an inductive type,
          while :n:`@qualid__parse` and :n:`@qualid__print` should be the names of the
