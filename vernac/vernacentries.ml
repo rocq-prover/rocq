@@ -1758,7 +1758,7 @@ let vernac_coercion ~atts ref qidst =
   match qidst with
   | Some (qids, qidt) ->
      let local, reversible =
-       Attributes.parse Notations.(locality ++ reversible) atts in
+       Attributes.parse Notations.(locality_deprecated_global ++ reversible) atts in
      let local = enforce_locality local in
      let reversible = Option.default false reversible in
      let target = cl_of_qualid qidt in
@@ -1772,7 +1772,7 @@ let vernac_coercion ~atts ref qidst =
      | Some reversible -> ComCoercion.change_reverse ref' ~reversible
 
 let vernac_identity_coercion ~atts id qids qidt =
-  let local, poly = Attributes.(parse Notations.(locality ++ polymorphic) atts) in
+  let local, poly = Attributes.(parse Notations.(locality_deprecated_global ++ polymorphic) atts) in
   let local = enforce_locality local in
   let target = cl_of_qualid qidt in
   let source = cl_of_qualid qids in
