@@ -27,15 +27,8 @@ module RelDecl = Context.Rel.Declaration
 
 let generalizable_table = Summary.ref Id.Pred.empty ~name:"generalizable-ident"
 
-let declare_generalizable_ident table {CAst.loc;v=id} =
-  if not (Id.equal id (root_of_id id)) then
-    user_err ?loc
-    ((Id.print id ++ str
-      " is not declarable as generalizable identifier: it must have no trailing digits, quote, or _."));
-  if Id.Pred.mem id table then
-    user_err ?loc
-                ((Id.print id++str" is already declared as a generalizable identifier."))
-  else Id.Pred.add id table
+let declare_generalizable_ident table id =
+  Id.Pred.add id table
 
 let add_generalizable gen table =
   match gen with
@@ -48,7 +41,7 @@ let cache_generalizable cmd =
   let open Summary.Ref in
   generalizable_table := add_generalizable cmd !generalizable_table
 
-let in_generalizable : Libobject.locality * lident list option -> obj =
+let in_generalizable : Libobject.locality * Id.t list option -> obj =
   let open Libobject in
   declare_object
     (object_with_locality "GENERALIZED-IDENT"
@@ -56,8 +49,18 @@ let in_generalizable : Libobject.locality * lident list option -> obj =
        ~subst:None
        ~discharge:(fun x -> x))
 
+let check_generalizable_ident {CAst.loc;v=id} =
+  let () =
+    if not (Id.equal id (root_of_id id)) then
+      user_err ?loc
+        ((Id.print id ++ str
+            " is not declarable as generalizable identifier: it must have no trailing digits, quote, or _."))
+  in
+  id
+
 let declare_generalizable ~local gen =
- Lib.add_leaf (in_generalizable (local, gen))
+  let gen = Option.map (List.map check_generalizable_ident) gen in
+  Lib.add_leaf (in_generalizable (local, gen))
 
 let find_generalizable_ident id =
   let open Summary.Ref in
