@@ -966,9 +966,8 @@ and whd_construct_stack infos env sigma s =
 (* reduce until finding an applied constructor (or primitive value) or fail *)
 
 and whd_construct infos env sigma c =
-  let (constr, cargs) =
-    let construct_infos = { infos with red_behavior = ReductionBehaviour.Db.empty; main_reds = infos.construct_reds } in
-    whd_simpl_stack construct_infos env sigma c in
+  let construct_infos = { infos with red_behavior = ReductionBehaviour.Db.empty; main_reds = infos.construct_reds } in
+  let (constr, cargs) = whd_simpl_stack construct_infos env sigma c in
   match match_eval_ref env sigma constr cargs with
   | EvEval (ref, u) ->
     (match compute_reference_coelimination infos env sigma ref u with
@@ -980,9 +979,14 @@ and whd_construct infos env sigma c =
         let f = refolding_data, midargs in
         Reduced (Some f, s)
      | NotACoElimination c ->
+       begin match compute_reference_elimination construct_infos env sigma ref u with
+       | EliminationFix {trigger_min_args = n} | EliminationCases (_, n) when List.length cargs >= n ->
+         NotReducible
+       | _ ->
        (* Now try to get a construct/cofix/prim using the arguments of the constant
           so that possible internal iota-redexes are triggered *)
        whd_construct infos env sigma (c, cargs)
+       end
      | NotACoEliminationConstant -> NotReducible)
   | EvSymbol | EvPrim _ | EvNone ->
     if reducible_construct sigma constr then Reduced (None, (constr, cargs))
