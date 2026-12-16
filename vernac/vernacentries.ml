@@ -2130,7 +2130,7 @@ let vernac_set_strategy ~local l =
           end
       | GlobRef.VarRef id -> Evaluable.EvalVarRef id
       | _ -> user_err Pp.(str
-          "Cannot set an inductive type or a constructor as transparent.") in
+          "Cannot set the strategy of an inductive type or a constructor.") in
   let l = List.map (fun (lev,ql) -> (lev,List.map glob_ref ql)) l in
   Redexpr.set_strategy local l
 
@@ -2149,7 +2149,7 @@ let vernac_set_opacity ~on_proj_constant ~local (v,l) =
           end
       | GlobRef.VarRef id -> Evaluable.EvalVarRef id
       | _ -> user_err Pp.(str
-          "Cannot set an inductive type or a constructor as transparent.") in
+          "Cannot set the opacity of an inductive type or a constructor.") in
   let l = List.map glob_ref l in
   Redexpr.set_strategy local [v,l]
 

@@ -3248,7 +3248,7 @@ let with_set_strategy lvl_ql k =
         end
     | GlobRef.VarRef id -> Evaluable.EvalVarRef id
     | _ -> user_err Pp.(str
-                          "cannot set an inductive type or a constructor as transparent") in
+                          "Cannot set the strategy of an inductive type or a constructor.") in
   let get_strategy env kl =
     let ts = Environ.oracle env in
     let map (_, k) = (Conv_oracle.get_strategy ts (Evaluable.to_kevaluable k), k) in
