@@ -245,7 +245,7 @@ Module Bar.
   #[export]
   Notation add_42 := (Nat.add 42).
   (* A tactic notation: *)
-  Fail #[export]
+  #[export]
   Tactic Notation "rfl" := reflexivity.
   (* A notation: *)
   #[export]
@@ -271,6 +271,9 @@ End Bar.
 
 (** **** Without importing: *)
 
+(* tactic notation *)
+Lemma plop_i : 2 + 2 = 4.
+Proof. Fail rfl. Abort.
 (* Availability of the notation *)
 Fail Check (2 +p 3).
 (* Availability of [Set Universe Polymorphism] *)
@@ -286,6 +289,9 @@ Admitted.
 
 Import Bar.
 
+(* tactic notation *)
+Lemma plop_i : 2 + 2 = 4.
+Proof. rfl. Qed.
 (* Availability of the notation *)
 Check (2 +p 3).
 (* Availability of [Set Universe Polymorphism] *)

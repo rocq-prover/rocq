@@ -2759,8 +2759,9 @@ Tactic notations allow customizing the syntax of tactics.
 
    Defines a *tactic notation*, which extends the parsing and pretty-printing of tactics.
 
-   This command supports the :attr:`local` attribute, which limits the notation to the
-   current module.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
       :token:`natural`
          The parsing precedence to assign to the notation.  This information is particularly
