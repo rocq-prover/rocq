@@ -55,11 +55,11 @@ val declare_red_expr : Libobject.locality -> string -> red_expr -> unit
 
 (** Opaque and Transparent commands. *)
 
-(** Sets the expansion strategy of a constant. When the boolean is
-   true, the effect is non-synchronous (i.e. it does not survive
-   section and module closure). *)
+(** Sets the expansion strategy of a constant. The [Libobject.locality]
+   indicates whether the effect is non-synchronous (does not survive
+   section and module closure for [Local]). *)
 val set_strategy :
-  bool -> (Conv_oracle.level * Evaluable.t list) list -> unit
+  Libobject.locality -> (Conv_oracle.level * Evaluable.t list) list -> unit
 
 (** call by value normalisation function using the virtual machine *)
 val cbv_vm : reduction_function

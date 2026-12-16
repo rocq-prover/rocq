@@ -2119,7 +2119,6 @@ let () =
     }
 
 let vernac_set_strategy ~local l =
-  let local = Option.default false local in
   let glob_ref r =
     match smart_global r with
       | GlobRef.ConstRef sp ->
@@ -2135,7 +2134,6 @@ let vernac_set_strategy ~local l =
   Redexpr.set_strategy local l
 
 let vernac_set_opacity ~on_proj_constant ~local (v,l) =
-  let local = Option.default true local in
   let glob_ref r =
     match smart_global r with
       | GlobRef.ConstRef sp ->
@@ -2999,10 +2997,13 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacSetOpacity (qidl, on_proj_constant) ->
     vtdefault(fun () ->
-        with_locality ~atts (vernac_set_opacity ~on_proj_constant) qidl)
+        let local = Attributes.parse Attributes.hint_locality_default_local atts in
+        vernac_set_opacity ~on_proj_constant ~local qidl)
 
   | VernacSetStrategy l ->
-    vtdefault(fun () -> with_locality ~atts vernac_set_strategy l)
+    vtdefault(fun () ->
+        let local = Attributes.parse Attributes.hint_locality_default_superglobal atts in
+        vernac_set_strategy ~local l)
 
   | VernacRemoveOption (key,v) ->
     vtdefault(fun () ->

@@ -274,6 +274,10 @@ let hint_locality_default_superglobal = explicit_hint_locality >>= function
   | Some v -> return v
   | None -> return Hints.SuperGlobal
 
+let hint_locality_default_local = explicit_hint_locality >>= function
+  | Some v -> return v
+  | None -> return Hints.Local
+
 let locality_no_sections_default_superglobal =
   locality_no_sections ~default:SuperGlobal
 
