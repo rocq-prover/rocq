@@ -289,6 +289,23 @@ let locality =
     ("global", single_key_parser ~name ~key:"global" false);
   ]
 
+let warn_deprecated_global_as_export =
+  CWarnings.create ~name:"deprecated-global-as-export" ~category:Deprecation.Version.v9_4
+    Pp.(fun () ->
+        strbrk "The \"global\" locality for this command is equivalent to \"export\". \
+                Its behaviour will change in a future release; \
+                use \"export\" to preserve the current behaviour.")
+
+let locality_deprecated_global =
+  let name = "Locality" in
+  attribute_of_list [
+    ("local", single_key_parser ~name ~key:"local" true);
+    ("global", (fun ?loc prev args ->
+        warn_deprecated_global_as_export ?loc ();
+        single_key_parser ~name ~key:"global" false ?loc prev args));
+    ("export", single_key_parser ~name ~key:"export" false);
+  ]
+
 let ukey = "universes"
 
 let universe_polymorphism_option_name = ["Universe"; "Polymorphism"]

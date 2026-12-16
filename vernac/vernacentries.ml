@@ -171,8 +171,8 @@ let with_def_attributes ?coercion ?discharge ?mayseal ~atts f =
   if atts.DefAttributes.program then Declare.Obls.check_program_libraries ();
   f ~atts
 
-let with_section_locality ~atts f =
-  let local = Attributes.(parse locality atts) in
+let with_section_locality_deprecated_global ~atts f =
+  let local = Attributes.(parse locality_deprecated_global atts) in
   let section_local = make_section_locality local in
   f ~section_local
 
@@ -2810,7 +2810,7 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
   | VernacBindScope (sc,rl) ->
     vtdefault(fun () -> vernac_bind_scope ~atts sc rl)
   | VernacOpenCloseScope (b, s) ->
-    vtdefault(fun () -> with_section_locality ~atts vernac_open_close_scope (b,s))
+    vtdefault(fun () -> with_section_locality_deprecated_global ~atts vernac_open_close_scope (b,s))
   | VernacEnableNotation (on,rule,interp,flags,scope) ->
     vtdefault(fun () -> with_module_locality ~atts vernac_enable_notation on rule interp flags scope)
 

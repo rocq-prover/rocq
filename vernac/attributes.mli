@@ -72,6 +72,10 @@ val using : string option attribute
 val explicit_hint_locality : Hints.hint_locality option attribute
 val bind_scope_where : Notation.add_scope_where option attribute
 
+(** Like [locality], but [export] is accepted (same as global, i.e. [Some false])
+   and [global] is deprecated (warning [deprecated-global-as-export]). *)
+val locality_deprecated_global : bool option attribute
+
 (** "deprecated" *)
 val deprecation : Deprecation.t option attribute
 val deprecation_with_use_globref_instead : Globnames.extended_global_reference Deprecation.with_qf option attribute

@@ -1695,25 +1695,15 @@ top of the scopes stack.
    Adds a scope to the notation scope stack.  If the scope is already present,
    the command moves it to the top of the stack.
 
-   If the command appears in a section: By default, the scope is only added within the
-   section.  Specifying :attr:`global` marks the scope for export as part of the current
-   module.  Specifying :attr:`local` behaves like the default.
-
-   If the command does not appear in a section: By default, the scope marks the scope for
-   export as part of the current module.  Specifying :attr:`local` prevents exporting the scope.
-   Specifying :attr:`global` behaves like the default.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`local` in sections and :attr:`export` outside sections.
 
 .. cmd:: Close Scope @scope
 
    Removes a scope from the notation scope stack.
 
-   If the command appears in a section: By default, the scope is only removed within the
-   section.  Specifying :attr:`global` marks the scope removal for export as part of the current
-   module.  Specifying :attr:`local` behaves like the default.
-
-   If the command does not appear in a section: By default, the scope marks the scope removal for
-   export as part of the current module.  Specifying :attr:`local` prevents exporting the removal.
-   Specifying :attr:`global` behaves like the default.
+   Attributes :attr:`local`, :attr:`export` and :attr:`global` are handled like :cmd:`Open Scope`.
 
    .. todo: Strange notion, exporting something that _removes_ a scope.
       See https://github.com/rocq-prover/rocq/pull/11718#discussion_r413667817
