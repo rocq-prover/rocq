@@ -808,9 +808,6 @@ let qualid_global id = smart_global (make ?loc:id.loc @@ Constrexpr.AN id)
 (**********)
 (* Syntax *)
 
-let vernac_declare_scope ~module_local sc =
-  Metasyntax.declare_scope module_local sc
-
 let vernac_delimiters ~module_local sc action =
   match action with
   | Some lr -> Metasyntax.add_delimiters module_local sc lr
@@ -2804,7 +2801,9 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   (* Syntax *)
   | VernacDeclareScope sc ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_declare_scope sc)
+    vtdefault(fun () ->
+        let local = Attributes.(parse locality_no_sections_default_superglobal atts) in
+        Metasyntax.declare_scope local sc)
   | VernacDelimiters (sc,lr) ->
     vtdefault(fun () -> with_module_locality_deprecated_global ~atts vernac_delimiters sc lr)
   | VernacBindScope (sc,rl) ->

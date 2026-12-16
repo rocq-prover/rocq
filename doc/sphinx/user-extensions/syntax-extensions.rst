@@ -1661,6 +1661,9 @@ Most commands use :token:`scope_name`; :token:`scope_key`\s are used within :tok
 
    Use commands such as :cmd:`Notation` to add notations to the scope.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`.
+   The default is :attr:`global` outside sections, and only :attr:`local` is allowed in sections.
+
 .. warn:: Declaring a scope implicitly is deprecated; use in advance an explicit "Declare Scope"
    :name: undeclared-scope
    :undocumented:
