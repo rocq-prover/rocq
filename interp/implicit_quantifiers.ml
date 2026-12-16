@@ -44,20 +44,17 @@ let add_generalizable gen table =
   | Some l -> List.fold_left (fun table lid -> declare_generalizable_ident table lid)
       table l
 
-let cache_generalizable_type (local,cmd) =
+let cache_generalizable cmd =
   let open Summary.Ref in
   generalizable_table := add_generalizable cmd !generalizable_table
 
-let load_generalizable_type _ (local,cmd) =
-  let open Summary.Ref in
-  generalizable_table := add_generalizable cmd !generalizable_table
-
-let in_generalizable : bool * lident list option -> obj =
-  declare_object {(default_object "GENERALIZED-IDENT") with
-    load_function = load_generalizable_type;
-    cache_function = cache_generalizable_type;
-    classify_function = (fun (local, _) -> if local then Dispose else Keep)
-  }
+let in_generalizable : Libobject.locality * lident list option -> obj =
+  let open Libobject in
+  declare_object
+    (object_with_locality "GENERALIZED-IDENT"
+       ~cache:cache_generalizable
+       ~subst:None
+       ~discharge:(fun x -> x))
 
 let declare_generalizable ~local gen =
  Lib.add_leaf (in_generalizable (local, gen))

@@ -1913,7 +1913,6 @@ let vernac_reserve bl =
   in List.iter sb_decl bl
 
 let vernac_generalizable ~local =
-  let local = Option.default true local in
   Implicit_quantifiers.declare_generalizable ~local
 
 let () =
@@ -2993,7 +2992,9 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
         vernac_reserve bl)
 
   | VernacGeneralizable gen ->
-    vtdefault(fun () -> with_locality ~atts vernac_generalizable gen)
+    vtdefault(fun () ->
+        let local = Attributes.parse Attributes.hint_locality_default_local atts in
+        vernac_generalizable ~local gen)
 
   | VernacSetOpacity (qidl, on_proj_constant) ->
     vtdefault(fun () ->
