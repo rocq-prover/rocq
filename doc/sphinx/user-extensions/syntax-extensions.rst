@@ -41,9 +41,9 @@ Basic notations
    Defines a *notation*, an alternate syntax for entering or displaying
    a specific term or term pattern.
 
-   This command supports the :attr:`local` attribute, which limits its effect to the
-   current module.
-   If the command is inside a section, its effect is limited to the section.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
    Specifying :token:`scope_name` associates the notation with that scope.  Otherwise
    it is a :gdef:`lonely notation`, that is, not associated with a scope.

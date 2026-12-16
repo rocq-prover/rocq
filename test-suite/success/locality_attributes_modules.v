@@ -248,7 +248,7 @@ Module Bar.
   Fail #[export]
   Tactic Notation "rfl" := reflexivity.
   (* A notation: *)
-  Fail #[export]
+  #[export]
   Infix "+p" := Nat.add (only parsing, at level 30, right associativity) : nat_scope.
   (* A lemma: *)
   Fail #[export]
@@ -271,6 +271,8 @@ End Bar.
 
 (** **** Without importing: *)
 
+(* Availability of the notation *)
+Fail Check (2 +p 3).
 (* Availability of [Set Universe Polymorphism] *)
 Definition foo_ni@{u} := nat.
 Fail Check foo_ni@{_}.
@@ -283,6 +285,9 @@ Admitted.
 (** **** After importing: *)
 
 Import Bar.
+
+(* Availability of the notation *)
+Check (2 +p 3).
 (* Availability of [Set Universe Polymorphism] *)
 Definition foo_i@{u} := nat.
 Check foo_i@{_}.
