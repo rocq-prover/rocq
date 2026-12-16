@@ -426,8 +426,12 @@ let do_mutual_induction_scheme ~register ?(force_mutual=false) env ?(isrec=true)
     sigma
   in
   let _ : Evd.evar_map = List.fold_left2 declare sigma listdecl l in
-  let lrecnames = List.map (fun ({CAst.v},_,_,_) -> v) l in
-  Declare.fixpoint_message None lrecnames
+  let is_recursive =
+    is_mutual || (isrec && Inductiveops.mis_is_recursive (snd (Inductive.lookup_mind_specif env ind)))
+  in
+  if is_recursive then
+    let lrecnames = List.map (fun ({CAst.v},_,_,_) -> v) l in
+    Declare.fixpoint_message None lrecnames
 
 let do_scheme ~register env l =
   let isrec = match l with
@@ -540,7 +544,7 @@ let do_combined_scheme name csts =
   let sigma,body,typ = build_combined_scheme (Global.env ()) csts in
   let poly = Attributes.get_current_poly () in
   let _ : _ * _ = define ~poly ?loc:name.loc name.v sigma body (Some typ) in
-  Declare.fixpoint_message None [name.v]
+  ()
 
 (**********************************************************************)
 (* Scheme for the all predicate and its theorem *)
