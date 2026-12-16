@@ -405,6 +405,10 @@ opacity settings.  :tacn:`auto` and :tacn:`eauto` don't do this.)
    By default, hint databases are undiscriminated.  We recommend using `discriminated`
    because it generally performs better.
 
+   This command accepts attributes :attr:`local`, :attr:`export` and :attr:`global`.
+   The default is :attr:`local` in sections and :attr:`global` outside sections.
+
+
 .. _hint_performance_considerations:
 
 Deciding which hints to try

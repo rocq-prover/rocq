@@ -1840,8 +1840,8 @@ let vernac_set_end_tac pstate tac =
 (************)
 (* Commands *)
 
-let vernac_create_hintdb ~module_local id b =
-  Hints.create_hint_db module_local id TransparentState.full b
+let vernac_create_hintdb ~local id b =
+  Hints.create_hint_db local id TransparentState.full b
 
 let warn_implicit_core_hint_db =
   CWarnings.create ~name:"implicit-core-hint-db" ~category:Deprecation.Version.v8_10
@@ -1874,7 +1874,7 @@ let vernac_hints ~atts dbnames h =
     | _ -> ()
     | exception Not_found ->
       let () = warn_implicit_create_hint_db db in
-      Hints.create_hint_db false db TransparentState.empty false
+      Hints.create_hint_db locality db TransparentState.empty false
   in
   let () = List.iter check_db dbnames in
   let poly = PolyFlags.of_univ_poly poly (* FIXME cumulativity not handled *) in
@@ -2968,7 +2968,11 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
   (* Commands *)
   | VernacCreateHintDb (dbname,b) ->
     vtdefault(fun () ->
-        with_module_locality ~atts vernac_create_hintdb dbname b)
+        let local = Attributes.parse Attributes.explicit_hint_locality atts in
+        let local =
+          Option.default (if Lib.sections_are_opened () then Hints.Local else Hints.SuperGlobal) local
+        in
+        vernac_create_hintdb ~local dbname b)
 
   | VernacRemoveHints (dbnames,ids) ->
     vtdefault(fun () ->

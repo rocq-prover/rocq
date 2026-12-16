@@ -1284,7 +1284,6 @@ let add_mode env dbname l m =
   searchtable_add (dbname, db')
 
 type db_obj = {
-  db_local : bool;
   db_name : string;
   db_use_dn : bool;
   db_ts : TransparentState.t;
@@ -1305,20 +1304,17 @@ let cache_db ({db_name=name; db_use_dn=b; db_ts=ts} as o) =
        and if someone else creates foo and puts some transparency hints they will be overwritten. *)
     if Hint_db.use_dn db <> b then warn_mismatch_create_hintdb o
 
-let load_db _ x = cache_db x
-
-let classify_db db = if db.db_local then Dispose else Substitute
-
-let inDB : db_obj -> obj =
-  declare_object {(default_object "AUTOHINT_DB") with
-                  cache_function = cache_db;
-                  load_function = load_db;
-                  subst_function = (fun (_,x) -> x);
-                  classify_function = classify_db; }
+let inDB : Libobject.locality * db_obj -> obj =
+  let open Libobject in
+  declare_object
+    (object_with_locality "AUTOHINT_DB"
+       ~cache:cache_db
+       ~subst:(Some (fun (_,x) -> x))
+       ~discharge:(fun x -> x))
 
 let create_hint_db l n ts b =
-  let hint = {db_local=l; db_name=n; db_use_dn=b; db_ts=ts} in
-  Lib.add_leaf (inDB hint)
+  let hint = {db_name=n; db_use_dn=b; db_ts=ts} in
+  Lib.add_leaf (inDB (l, hint))
 
 type hint_action =
   | AddTransparency of {
