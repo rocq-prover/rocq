@@ -72,9 +72,7 @@ let get_available_profile_filename () =
     (* unlikely race: fn deleted, another process uses fn *)
     Filename.temp_file ~temp_dir:dir (name ^ "_") ext
   with Sys_error s ->
-    let msg = "When trying to find native_compute profile output file: " ^ s in
-    let _ = Feedback.msg_info (Pp.str msg) in
-    assert false
+    CErrors.anomaly Pp.(str "When trying to find native_compute profile output file: " ++ str s)
 
 let invert_tag cst tag reloc_tbl =
   try
