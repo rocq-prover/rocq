@@ -1104,12 +1104,17 @@ let extract_fixpoint table env sg vkn inst (fi,ti,ci) =
   and terms = Array.make n (MLdummy Kprop) in
   let kns = Array.to_list vkn in
   current_fixpoints := kns;
-  (* for replacing recursive calls [Rel ..] by the corresponding [Const]: *)
-  let sg, sub = CList.fold_left_map (fun sg con ->
-      Evd.fresh_global env sg (ConstRef con))
-      sg
-      (List.rev kns)
+  (* The bodies of a polymorphic block are taken raw from the constant: put
+     them at the qualities of [inst], as [qmono] does for constants. *)
+  let u = match (lookup_constant vkn.(0) env).const_universes with
+  | Monomorphic -> EConstr.EInstance.empty
+  | Polymorphic uctx -> EConstr.EInstance.make (InfvInst.instantiate uctx inst)
   in
+  let ti = Array.map (EConstr.Vars.subst_instance_constr u) ti in
+  let ci = Array.map (EConstr.Vars.subst_instance_constr u) ci in
+  (* for replacing recursive calls [Rel ..] by the corresponding [Const],
+     at the same instance: *)
+  let sub = List.rev_map (fun con -> EConstr.mkConstU (con, u)) kns in
   for i = 0 to n-1 do
     if info_of_quality (sort_of env sg ti.(i)) != Logic then
       try
