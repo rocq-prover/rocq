@@ -644,6 +644,8 @@ which reduction engine to use.  See :ref:`type-cast`.)  For example:
 
       Additional output can be obtained with :opt:`Debug` `"lazy-trace"`.
 
+      This only functions when Rocq was configured with `-lazy-profiler yes` before building it.
+
    .. flag:: Lazy Time Profiling
 
       Turning this flag off will disable the time counters in :flag:`Lazy Profiling`.
