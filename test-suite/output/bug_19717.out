@@ -1,0 +1,15 @@
+File "./output/bug_19717.v", line 3, characters 0-19:
+The command has indeed failed with message:
+Cannot set the opacity of an inductive type or a constructor.
+File "./output/bug_19717.v", line 4, characters 0-24:
+The command has indeed failed with message:
+Cannot set the opacity of an inductive type or a constructor.
+File "./output/bug_19717.v", line 5, characters 0-16:
+The command has indeed failed with message:
+Cannot set the opacity of an inductive type or a constructor.
+File "./output/bug_19717.v", line 6, characters 0-30:
+The command has indeed failed with message:
+Cannot set the strategy of an inductive type or a constructor.
+File "./output/bug_19717.v", line 10, characters 2-43:
+The command has indeed failed with message:
+Cannot set the strategy of an inductive type or a constructor.
