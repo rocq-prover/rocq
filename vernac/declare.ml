@@ -2759,25 +2759,27 @@ let show_single_obligation i name obls x =
     ++ spc () ++ str "of" ++ spc () ++ Id.print name ++ str ":" ++ spc ()
     ++ hov 1 (Printer.pr_constr_env env sigma x.obl_type
               ++ str "." ++ fnl ()) in
-  Feedback.msg_info msg
+  msg
 
-let show_obligations_of_prg ?(msg = true) prg =
+let show_obligations_of_prg ~msg prg =
   let name = Internal.get_name prg in
   let {obls; remaining} = Internal.get_obligations prg in
   let showed = ref 5 in
-    if msg then Feedback.msg_info (int remaining ++ str " obligation(s) remaining: ");
-    Array.iteri
-      (fun i x ->
-         match x.obl_body with
-         | None ->
-           if !showed > 0 then begin
-             decr showed;
-             show_single_obligation i name obls x
-           end
-         | Some _ -> ())
-      obls
+  let init = if msg then [int remaining ++ str " obligation(s) remaining: "] else [] in
+  let msgs = Array.fold_left_i
+    (fun i acc x ->
+       match x.obl_body with
+       | None when !showed > 0 ->
+         decr showed;
+         show_single_obligation i name obls x :: acc
+       | _ -> acc)
+    init
+    obls
+  in
+  let msgs = List.rev msgs in
+  prlist_with_sep fnl Fun.id msgs
 
-let show_obligations ~pm ?(msg = true) name =
+let show_obligations ~pm name =
   let progs =
     match name with
     | None ->
@@ -2787,7 +2789,7 @@ let show_obligations ~pm ?(msg = true) name =
        | Some prg -> [prg]
        | None -> Error.no_obligations (Some name))
   in
-  List.iter (fun x -> show_obligations_of_prg ~msg x) progs
+  List.iter (fun x -> Feedback.msg_notice @@ show_obligations_of_prg ~msg:true x) progs
 
 (** Implementation of the [Preterm of name] command *)
 let show_term ~pm name =
@@ -2811,16 +2813,20 @@ let add_definition ~pm ~info ~cinfo ~opaque ~uctx ?body
   in
   let name = CInfo.get_name cinfo in
   let {obls;_} = Internal.get_obligations prg in
+  let () = Flags.if_verbose (msg_generating_obl name) obls in
   if Int.equal (Array.length obls) 0 then
-    let () = Flags.if_verbose (msg_generating_obl name) obls in
     let pm, _cst = Obls_.declare_definition ~pm prg in
     pm
   else
-    let () = Flags.if_verbose (msg_generating_obl name) obls in
     let pm = State.add pm name prg in
     let pm, res = auto_solve_obligations ~pm (Some name) tactic in
     let () = match res with
-    | Remain -> Flags.if_verbose (show_obligations ~pm ~msg:false) (Some name)
+    | Remain ->
+      (* msg:false because auto_solve_obligations already printed "n obls remaining" *)
+      Flags.if_verbose (fun () ->
+          Feedback.msg_info @@ show_obligations_of_prg ~msg:false
+            (Option.get @@ State.find pm name))
+        ()
     | Dependent | Defined -> ()
     in
     pm
