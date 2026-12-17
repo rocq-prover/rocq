@@ -781,10 +781,10 @@ let ssrinstancesofrule ist dir arg =
     let rpats = List.fold_left rpat (empty_tpatterns sigma0) rules in
     find_all_instances sigma0 rpats
   in
-  let print env us p c _ = Feedback.msg_info Pp.(hov 1 (str"instance:" ++ spc() ++ pr_econstr_env env r_sigma p ++ spc() ++ str "matches:" ++ spc() ++ pr_econstr_env env r_sigma c)); c, us in
-  let () = Feedback.msg_info Pp.(str"BEGIN INSTANCES") in
+  let print env us p c _ = Feedback.msg_notice Pp.(hov 1 (str"instance:" ++ spc() ++ pr_econstr_env env r_sigma p ++ spc() ++ str "matches:" ++ spc() ++ pr_econstr_env env r_sigma c)); c, us in
+  let () = Feedback.msg_notice Pp.(str"BEGIN INSTANCES") in
   let (), _ = find env0 (Evd.ustate r_sigma) (Reductionops.nf_evar sigma0 concl0) 1 ~k:print in
-  let () = Feedback.msg_info Pp.(str"END INSTANCES") in
+  let () = Feedback.msg_notice Pp.(str"END INSTANCES") in
   Tacticals.tclIDTAC
   end
 
