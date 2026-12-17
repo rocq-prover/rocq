@@ -19,6 +19,7 @@ let _debug_minim_each, debug_graph = CDebug.create_full ~name:"univMinim_graph" 
 let disable_solve_term, _ = CDebug.create_full ~name:"minim-solve-term" ()
 let disable_lifted_from_binder, _ = CDebug.create_full ~name:"minim-no-lifted" ()
 let disable_folded_check, _ = CDebug.create_full ~name:"minim-no-folded-check" ()
+let disable_body_only_set, _ = CDebug.create_full ~name:"minim-no-body-only-set" ()
 
 (* To disallow minimization to Set *)
 let { Goptions.get = get_set_minimization } =
@@ -169,8 +170,9 @@ let update_equivs_bound (us, _, _ as acc) l u equivs =
   update_univ_subst acc ((l, u) :: subst_of_equivalences us equivs)
 
 (** [partial]: we have type information only, not term information (i.e. Axiom, Definition/Lemma type only) *)
-let simplify_variables ~transparent_body ~type_only solve_flexibles above_prop above_zero parameter_only internal partial solve_term flex variances graph =
+let simplify_variables ~poly:poly0 ~transparent_body ~type_only solve_flexibles above_prop above_zero parameter_only internal partial solve_term flex variances graph =
   let open UVars.Variance in
+  let poly = poly0 && not (CDebug.get_flag disable_body_only_set) in
   (* A universe is not set to its lower bound when this would constrain the others (see
      [UGraph.minimize]), unless the universes not declared must all be removed *)
   let require_entailed = not solve_flexibles in
@@ -239,12 +241,14 @@ let simplify_variables ~transparent_body ~type_only solve_flexibles above_prop a
     match UGraph.minimize ~require_entailed u graph0 with
       | HasSubst (graph, equivs, lbound) ->
         debug_each Pp.(fun () -> str"Minimizing " ++ Level.raw_pr u ++ str" resulted in lbound: " ++ Universe.pr Level.raw_pr lbound);
-        (* With [Universe Minimization Compat], a universe occurring only in the body of the
-           definition, not in its type, is set to [Set] even without [Universe Minimization ToSet]:
-           it only remains in the instances of the body, and would otherwise pile up in the
-           definitions built on top. Not one occurring in the type, even irrelevantly: the
-           unification of this type, unreduced, would make [Set] reach positions where it
-           matters. *)
+        (* In a polymorphic declaration, a universe occurring only in the body, not in the type,
+           and irrelevant to the typing of the subterms where it occurs, is set to [Set] even
+           without [Universe Minimization ToSet]: it only remains in the instances of the body,
+           and would otherwise pile up in the declarations built on top, each use copying it
+           afresh. Not in a monomorphic declaration, where it is a single global universe, which
+           the bodies reached by unfolding share. (With [Universe Minimization Compat], in both.)
+           Not one occurring in the type, even irrelevantly: the unification of this type,
+           unreduced, would make [Set] reach positions where it matters. *)
         (* (Not with partial information: the universes of a statement look irrelevant before the
            proof uses them) *)
         (* (Nor when a universe equal to [u], which the substitution sets too, occurs in the
@@ -254,17 +258,16 @@ let simplify_variables ~transparent_body ~type_only solve_flexibles above_prop a
           if Level.Map.mem l variances then not (occurs_in_type l variances)
           else Level.Set.mem l flex
         in
-        (* Without it, only a universe irrelevant in the body too: it then occurs nowhere where it
-           matters, and would otherwise only be bounded from above, e.g. by a universe of the
-           global environment which it cannot be maximized to (see [maximize]), and pile up in
-           the declarations built on top *)
+        (* In a monomorphic one, only a universe irrelevant in the body too: it then occurs nowhere
+           where it matters, and would otherwise only be bounded from above, e.g. by a universe of
+           the global environment which it cannot be maximized to (see [maximize]) *)
         let irrelevant_in_term () =
           let termv, _, _, _ = variance_info u flex variances in
           termv == UVars.Variance.Irrelevant
         in
         let collapse_body_only () =
           irrelevant && not partial && body_only u &&
-          (get_compat_minimization () || irrelevant_in_term ()) &&
+          (poly || get_compat_minimization () || irrelevant_in_term ()) &&
           List.for_all (fun (l, (l', _)) -> body_only l && body_only l') equivs
         in
         if not (deferred flex lbound)
@@ -334,7 +337,8 @@ let simplify_variables ~transparent_body ~type_only solve_flexibles above_prop a
         (* The universes not occurring in the type of the declaration, whatever their variances
            in its body, are set to their lower bound: the type does not depend on them, while each
            use would copy them. Not to [Set]: it could still constrain the universes of the type,
-           e.g. [u <= max(v, w)] becomes [u <= v] when [w := Set] *)
+           e.g. [u <= max(v, w)] becomes [u <= v] when [w := Set], and unification, unfolding the
+           body, would copy [Set] into holes where it matters *)
         else minimize_not_to_set u acc
       else simplify_impred u acc impred
   in
@@ -840,7 +844,7 @@ let normalize_context_set ~solve_flexibles ~solve_term ?(minimize_internal=false
     let flexible_variables, variances, graph =
       minimize_parameter_only ~transparent_body solve_flexibles partial above_zero parameter_only (flexible_variables, variances, graph) in
     let internal = if minimize_internal then internal else Level.Set.empty in
-    let flex, variances, graph = simplify_variables ~transparent_body ~type_only solve_flexibles above_prop above_zero parameter_only internal partial solve_term flexible_variables variances graph in
+    let flex, variances, graph = simplify_variables ~poly:minimize_internal ~transparent_body ~type_only solve_flexibles above_prop above_zero parameter_only internal partial solve_term flexible_variables variances graph in
     debug_graph Pp.(fun () -> str"Model after simplification: " ++ UGraph.pr_model graph ++ fnl () ++ Level.Set.pr Level.raw_pr flex);
     new_minimize_weak ~transparent_body partial flex weak (graph, variances)
   in
