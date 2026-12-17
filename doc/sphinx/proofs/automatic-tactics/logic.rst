@@ -113,10 +113,6 @@ Solvers for logic and equality
       time instead of just proof closing (:cmd:`Qed`) time. Mostly
       useful for debugging failures at proof closing time. Off by default.
 
-   .. flag:: Rtauto Verbose
-
-      Make :tacn:`rtauto` print some debug info while running when on. Off by default.
-
    .. flag:: Rtauto Pruning
       :undocumented:
 
