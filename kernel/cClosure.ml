@@ -2327,11 +2327,11 @@ and match_head red info tab ~pat_state next depth states patterns t stack =
     (* Valid return values of knh / strip_shift_update *)
   | FFlex (VarKey _) | FIrrelevant | FFlex (RelKey _)
   | FLetIn _ | FEvar _ | FCaseInvert _
-  | FFix _ | FCoFix _ | FProj _ | FArray _ ->
+  | FFix _ | FCoFix _ | FProj _ | FArray _ | FLIFT _ ->
     let states = extract_or_kill (fun _ -> None) patterns states in
     match_main red info tab ~pat_state states next
 
-  | FLOCKED | FCLOS _ | FApp _ | FCaseT _ | FLIFT _ -> assert false
+  | FLOCKED | FCLOS _ | FApp _ | FCaseT _ -> assert false
 
 let match_symbol red info tab ~pat_state fl (u, b, r) stk =
   let unfold_fix = b && red_set info.i_flags fFIX in
