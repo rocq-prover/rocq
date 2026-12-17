@@ -614,7 +614,7 @@ module Make (Point:Point) = struct
     let fold g n =
       let g = enter_equiv g n.canon None in
       (* Record the Set < u constraints *)
-      let foldlt u strict accu = if strict then PSet.add u accu else accu in
+      let foldlt u strict accu = if strict then PSet.add (repr g u).canon accu else accu in
       let rootlt = PMap.fold foldlt n.ltle g.rootlt in
       { g with rootlt }
     in
