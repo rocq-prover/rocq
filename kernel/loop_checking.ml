@@ -3,7 +3,10 @@ open Univ
 (** {1 Debug flags} *)
 
 let debug_loop_checking_invariants_flag, debug_loop_checking_invariants = CDebug.create_full ~name:"loop-checking-invariants" ()
-let _debug_loop_checking_flag, debug_loop_checking = CDebug.create_full ~name:"loop-checking" ()
+let debug_loop_checking_flag, debug_loop_checking = CDebug.create_full ~name:"loop-checking" ()
+(* The messages of the inner loops of the inference are guarded by this test, so that their
+   closures are only allocated when debugging *)
+let debugging () = CDebug.get_flag debug_loop_checking_flag
 let _debug_loop_checking_set_can_flag, debug_loop_checking_set_can = CDebug.create_full ~name:"loop-checking-set-can" ()
 let _debug_loop_checking_minimize_flag, debug_loop_checking_minimize = CDebug.create_full ~name:"loop-checking-minimize" ()
 let debug_loop_checking_merged_flag, _debug_loop_checking_merged = CDebug.create_full ~name:"loop-checking-merged" ()
@@ -1525,15 +1528,36 @@ end
 
 exception FoundImplication
 
+(** [get_model_value m l k] is the value of [l] in [m] minus [k], without allocating the option
+  of [model_value]. @raise VacuouslyTrue when [l] has no value. *)
 let get_model_value m l k =
-  (match (model_value m l) with None -> raise VacuouslyTrue | Some v -> v) - k
+  let canon =
+    try repr m l
+    with Not_found -> raise (Undeclared (Index.repr l m.table))
+  in
+  match m.values with
+  | None -> canon.value - k
+  | Some values ->
+    match PMap.find canon.canon values with
+    | v -> v - k
+    | exception Not_found -> raise_notrace VacuouslyTrue
+
+(** [min_premise m premv prems] is the minimum of [premv] and of the values of the premises [prems]
+  in [m]. @raise VacuouslyTrue when one of them has no value. A direct loop, without closures:
+  it runs for each clause checked by the inference. *)
+let rec min_premises m (minv : int) (prems : Premises.t) : int =
+  match prems with
+  | NeList.Tip (l, k) ->
+    let v = get_model_value m l k in
+    if v < minv then v else minv
+  | NeList.Cons ((l, k), prems) ->
+    let v = get_model_value m l k in
+    min_premises m (if v < minv then v else minv) prems
 
 let min_premise (m : model) (premv : int) (prem : Premises.t option) : int =
-  let g (l, k) = get_model_value m l k in
-  let f prem minl = min minl (g prem) in
   match prem with
   | None -> premv
-  | Some prems -> min premv (Premises.fold_ne f g prems)
+  | Some prems -> min_premises m premv prems
 
 let update_value premv concl m (clause : PartialClausesOf.ClauseInfo.t) : int option =
   let (conclk, premises) = clause in
@@ -1541,11 +1565,18 @@ let update_value premv concl m (clause : PartialClausesOf.ClauseInfo.t) : int op
   | exception VacuouslyTrue -> None
   | k0 ->
     let newk = conclk + k0 in
-    let canv = canonical_value m concl in
-    debug_loop_checking Pp.(fun () -> str "Min premise value + conclk: " ++ int newk ++ str", conclusion value:: " ++ pr_opt int canv);
-    match canv with
-    | Some v when newk <= v -> None
-    | _ -> Some newk
+    if debugging () then
+      debug_loop_checking Pp.(fun () -> str "Min premise value + conclk: " ++ int newk ++
+                                        str", conclusion value:: " ++ pr_opt int (canonical_value m concl));
+    (* As [canonical_value], without allocating its option *)
+    let below = match m.values with
+      | None -> newk <= concl.value
+      | Some values ->
+        match PMap.find concl.canon values with
+        | v -> newk <= v
+        | exception Not_found -> false
+    in
+    if below then None else Some newk
 
 (** When the inference starts from the raise of a single universe [root] in a model of the other
   clauses, every update is caused by an earlier one, back to the raise of [root]. While all these
@@ -1583,11 +1614,11 @@ let check_model_clauses_of_aux m prem premv concl cls =
      against the updated node: with the one given, they could lower the new value *)
   let m, _concl = PartialClausesOf.fold (fun cls (m, concl) ->
     let (conclk, prems) = cls in
-    debug_loop_checking Pp.(fun () -> str "Checking clause: " ++ pr_clause (pr_index_point m) (NeList.add_opt prem prems, (concl.canon,conclk)));
+    if debugging () then debug_loop_checking Pp.(fun () -> str "Checking clause: " ++ pr_clause (pr_index_point m) (NeList.add_opt prem prems, (concl.canon,conclk)));
     match update_value premv concl m cls with
     | None -> (m, concl)
     | Some newk ->
-      debug_loop_checking Pp.(fun () -> str "Updating value of " ++ pr_index_point m (concl.canon,0) ++ str " to " ++ int newk);
+      if debugging () then debug_loop_checking Pp.(fun () -> str "Updating value of " ++ pr_index_point m (concl.canon,0) ++ str " to " ++ int newk);
       set_canonical_value m concl newk)
     cls (m, concl)
   in
@@ -2085,7 +2116,7 @@ let merge_can model (canu, ku as _u) (canv, kv as _v) : (canonical_node * int) *
   (can, k), (other.canon, (can.canon, diff)), model
 
 let enforce_eq_can m can can' equivs =
-  debug_loop_checking Pp.(fun () -> str"Merging " ++ pr_can_expr m can ++ str " and " ++ pr_can_expr m can');
+  if debugging () then debug_loop_checking Pp.(fun () -> str"Merging " ++ pr_can_expr m can ++ str " and " ++ pr_can_expr m can');
   let can = refresh_can_expr_can m can in
   let can' = refresh_can_expr_can m can' in
   if fst can == fst can' then (can, equivs, m)
@@ -2113,7 +2144,7 @@ let update_model_value (m : model) can k' : model =
   let k' = Option.max v k' in
   if Option.equal Int.equal k' v then m
   else
-    (debug_loop_checking Pp.(fun () -> str "Updating value of " ++ pr_index_point m (can.canon,0) ++ str " to " ++ int (Option.get k'));
+    (if debugging () then debug_loop_checking Pp.(fun () -> str "Updating value of " ++ pr_index_point m (can.canon,0) ++ str " to " ++ int (Option.get k'));
     let m, _can = set_canonical_value m can (Option.get k') in
     m)
 
@@ -2143,7 +2174,7 @@ let update_model cyc ((prems, (can, k)) : can_clause) (m : model) : PSet.t * mod
     else (PSet.empty, m, cyc)
 
 let infer_clause_extension cl minit =
-  debug_loop_checking Pp.(fun () -> str "infer_clause_extension " ++ pr_clause (pr_can_expr minit) cl);
+  if debugging () then debug_loop_checking Pp.(fun () -> str "infer_clause_extension " ++ pr_clause (pr_can_expr minit) cl);
   match simplify_can_clause minit cl with
   | Trivial -> debug_loop_checking Pp.(fun () -> str "clause is trivial "); Some minit
   | Contradictory -> debug_loop_checking Pp.(fun () -> str "clause is contradictory "); None
