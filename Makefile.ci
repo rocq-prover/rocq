@@ -108,7 +108,8 @@ ci-mathcomp_test: ci-mathcomp
 ci-mathcomp_word: ci-mathcomp ci-stdlib
 ci-finmap: ci-mathcomp
 ci-bigenough: ci-mathcomp
-ci-analysis: ci-elpi_hb ci-finmap ci-bigenough
+ci-real_closed: ci-bigenough
+ci-analysis: ci-elpi_hb ci-finmap ci-bigenough ci-real_closed
 ci-analysis_stdlib: ci-analysis ci-stdlib
 
 ci-hb: ci-elpi

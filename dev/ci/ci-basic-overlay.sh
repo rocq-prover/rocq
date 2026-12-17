@@ -83,6 +83,9 @@ project finmap "https://github.com/math-comp/finmap" "master"
 project bigenough "https://github.com/math-comp/bigenough" "master"
 # Contact @CohenCyril on github
 
+project real_closed "https://github.com/math-comp/real-closed" "master"
+# Contact @affeldt-aist, @CohenCyril on github
+
 project analysis "https://github.com/math-comp/analysis" "master"
 # Contact @affeldt-aist, @CohenCyril on github
 

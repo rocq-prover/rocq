@@ -914,6 +914,16 @@ library:ci-bigenough:
   - library:ci-mathcomp
   stage: build-3+
 
+library:ci-real_closed:
+  extends: .ci-template-flambda
+  needs:
+  - build:edge+flambda
+  - library:ci-mathcomp
+  - library:ci-bigenough
+  - plugin:ci-elpi_hb  # for Hierarchy Builder
+  - plugin:ci-micromega+flambda
+  stage: build-3+
+
 library:ci-analysis:
   extends: .ci-template-flambda
   needs:
@@ -921,6 +931,7 @@ library:ci-analysis:
   - library:ci-mathcomp
   - library:ci-finmap
   - library:ci-bigenough
+  - library:ci-real_closed
   - plugin:ci-elpi_hb  # for Hierarchy Builder
   - plugin:ci-micromega+flambda
   stage: build-3+
@@ -934,6 +945,7 @@ library:ci-analysis_stdlib:
   - library:ci-mathcomp
   - library:ci-finmap
   - library:ci-bigenough
+  - library:ci-real_closed
   - library:ci-analysis
   - plugin:ci-elpi_hb  # for Hierarchy Builder
   - plugin:ci-micromega+flambda
