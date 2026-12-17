@@ -475,8 +475,9 @@ pattern: [
 
 pattern10: [
 | pattern10 "as" name
-| pattern10 LIST0 pattern1
+| pattern10 LIST1 pattern1
 | "@" qualid LIST0 pattern1
+| pattern1
 ]
 
 pattern1: [

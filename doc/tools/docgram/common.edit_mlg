@@ -518,12 +518,6 @@ DELETE: [
 | orient_rw
 ]
 
-pattern10: [
-| REPLACE pattern10 LIST1 pattern1
-| WITH pattern10 LIST0 pattern1
-| DELETE pattern1
-]
-
 pattern1: [
 | REPLACE pattern1 "%" IDENT
 | WITH pattern1 "%" scope_key
