@@ -166,7 +166,7 @@ module MakeTable =
        mem = (fun env x ->
         let y = A.encode env x in
         let answer = MySet.mem y !t in
-        Feedback.msg_info (A.member_message y answer));
+        Feedback.msg_notice (A.member_message y answer));
        print = (fun () -> print_table A.title A.printer !t);
      }
 
