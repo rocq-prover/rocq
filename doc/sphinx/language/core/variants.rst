@@ -161,8 +161,9 @@ to apply specific treatments accordingly.
    pattern ::= @pattern10 : @term
    | @pattern10
    pattern10 ::= @pattern10 as @name
-   | @pattern10 {* @pattern1 }
+   | @pattern10 {+ @pattern1 }
    | @ @qualid {* @pattern1 }
+   | @pattern1
    pattern1 ::= @pattern1 % @scope_key
    | @pattern1 %_ @scope_key
    | @pattern0
