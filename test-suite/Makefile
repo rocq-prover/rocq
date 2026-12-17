@@ -241,6 +241,7 @@ noop: ;
 run: $(SUBSYSTEMS)
 
 clean:
+	rm -f test-suite/summary.log
 	rm -f trace .csdp.cache .nia.cache .lia.cache
 	rm -f misc/universes/all_stdlib.v
 	$(SHOW) 'RM        <**/*.stamp> <**/*.vo> <**/*.log> <**/*.glob> <**/*.aux> <**/*.time>'

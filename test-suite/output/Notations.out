@@ -127,10 +127,8 @@ where
 Univ@{α1 ; ℓ1}
      : Type@{ℓ1+1}
 (* {α1}; {ℓ1} | 
-Collapsed sorts:
- α1 := Type
 Normalized constraints:
- {ℓ1} |  *)
+ {α1}; {ℓ1} |  *)
 Type@{u}
      : Type@{u+1}
 Type@{u}

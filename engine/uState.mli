@@ -244,7 +244,7 @@ val emit_side_effects : Safe_typing.private_constants -> t -> t
 (** Calls [demote_global_univs] for the private constant universes. *)
 
 val new_quality_variable : ?loc:Loc.t -> ?sort_rigid:bool -> ?name:Id.t ->
-  t -> t * QVar.t
+  ?from_univ:bool -> t -> t * QVar.t
 (** Declare a new local sort. *)
 
 val new_univ_level_variable : ?loc:Loc.t -> rigid -> Id.t option -> t -> t * Univ.Level.t

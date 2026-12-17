@@ -203,7 +203,7 @@ let glob_level ?loc evd : glob_level -> _ = function
 let glob_quality ?loc evd : glob_quality -> _ = function
   | GQuality q -> evd, q
   | GLocalQVar {v=Anonymous} ->
-    let evd, q = new_quality_variable ?loc evd in
+    let evd, q = new_quality_variable ?loc ~from_univ:true evd in
     evd, QVar q
   | GRawQVar q ->
     let ctx = (Sorts.QVar.Set.singleton q, Univ.Level.Set.empty), PConstraints.empty in
