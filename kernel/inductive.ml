@@ -1839,30 +1839,27 @@ let inductive_of_mutfix ?evars env ((nvect, bodynum), (names, types, bodies as r
 (* Returns the pairs of (inductive sort * output sort) or
  * None if any elimination constraint was ignored. *)
 let sorts_of_mutfix env minds names =
-  let ind_ignores_elim_constraints (ind, _) = Environ.ind_ignores_elim_constraints env ind in
   (* recursive sprop means non record with projections -> squashed *)
-  if Array.exists ind_ignores_elim_constraints minds then None
-  else
-    Some (Array.fold_left_i (fun i sorts (ind, inst) ->
-        let mib, mip = lookup_mind_specif env ind in
-        let ind_sort = match mib.mind_template with
+  Array.fold_left_i (fun i sorts (ind, inst) ->
+      let mib, mip = lookup_mind_specif env ind in
+      let ind_sort = match mib.mind_template with
         | None -> UVars.subst_instance_sort inst mip.mind_sort
         | Some templ ->
           let () = assert (UVars.Instance.is_empty inst) in
           (* suspect, this is always Type currently *)
           UVars.subst_instance_sort templ.template_defaults mip.mind_sort
-        in
-        let u = Sorts.univ_of_sort ind_sort in
-        (* This is an approximation: a [Relevant] variable might be of sort [Prop]
-           or [Type]. As we only care about the quality, we have to be conservative
-           here, i.e., every relevant sort (so, [Prop] or above) can be eliminated
-           into any other relevant sort. *)
-        let out_sort = match names.(i).Context.binder_relevance with
-          | Irrelevant -> Sorts.sprop
-          | Relevant -> Sorts.prop
-          | RelevanceVar q -> Sorts.vsort q u in
-        (ind_sort, out_sort) :: sorts
-      ) [] minds)
+      in
+      let u = Sorts.univ_of_sort ind_sort in
+      (* This is an approximation: a [Relevant] variable might be of sort [Prop]
+         or [Type]. As we only care about the quality, we have to be conservative
+         here, i.e., every relevant sort (so, [Prop] or above) can be eliminated
+         into any other relevant sort. *)
+      let out_sort = match names.(i).Context.binder_relevance with
+        | Irrelevant -> Sorts.sprop
+        | Relevant -> Sorts.prop
+        | RelevanceVar q -> Sorts.vsort q u in
+      (ind_sort, out_sort) :: sorts
+    ) [] minds
 
 
 let check_fix_pre_sorts ?evars env ((nvect, _), (names, _, bodies as recdef) as fix) =
@@ -1891,10 +1888,10 @@ let check_fix ?evars env (_, (names, _, _ as recdef) as fix) =
   let sorts_opts = check_fix_pre_sorts ?evars env fix in
   let raise_err = raise_fix_guard_err_fn env recdef names in
   let elim_to = eliminates_to (Environ.qualities env) in
-  Option.iter (List.iteri (fun i (ind_sort, out_sort) ->
+  List.iteri (fun i (ind_sort, out_sort) ->
       if not (is_allowed_fixpoint elim_to ind_sort out_sort) then
         raise_err env i @@ FixpointOnNonEliminable (ind_sort, out_sort)
-    )) sorts_opts
+    ) sorts_opts
 
 (************************************************************************)
 (* Co-fixpoints. *)

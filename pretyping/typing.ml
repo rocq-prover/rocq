@@ -327,13 +327,13 @@ let judge_of_cast env sigma cj k tj =
 let check_fix_with_elims env sigma fix =
   let evars = Evd.evar_handler sigma in
   let sorts_opt = check_fix_pre_sorts ~evars env fix in
-  Option.fold_left (List.fold_left (fun sigma (ind_sort, out_sort) ->
+  List.fold_left (fun sigma (ind_sort, out_sort) ->
       let elim_to = Inductive.eliminates_to @@ Evd.elim_graph sigma in
       if not (is_allowed_fixpoint elim_to ind_sort out_sort) then
         Evd.set_elim_to sigma (Sorts.quality ind_sort) (Sorts.quality out_sort)
       else
         sigma
-    )) sigma sorts_opt
+    ) sigma sorts_opt
 
 let check_fix env sigma pfix =
   let inj c = EConstr.to_constr ~abort_on_undefined_evars:false sigma c in
@@ -534,10 +534,7 @@ let check_binder_relevance env sigma s decl =
   | None ->
     (* TODO always anomaly *)
     let rs = ESorts.relevance_of_sort s in
-    let () =
-      if Environ.ignore_elim_constraints env then () else
-      warn_bad_relevance_binder env sigma rs decl
-    in
+    let () = warn_bad_relevance_binder env sigma rs decl in
     sigma, set_annot { (get_annot decl) with binder_relevance = rs } decl
 
 (* Differences with the kernel-side HConstr: we allow evars and don't try to
