@@ -32,6 +32,8 @@ RUN apt-get update -qq && apt-get install --no-install-recommends -y -qq \
         python-is-python3 python3-pytest \
         # for coq-tools
         python3-venv \
+        # for stdlib_test
+        coinor-csdp \
       && rm -rf /var/lib/apt/lists /usr/share/doc
 
 # More dependencies of the sphinx doc
