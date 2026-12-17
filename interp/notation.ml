@@ -1844,7 +1844,7 @@ let warn_nothing_to_enable_or_disable =
     ~category:CWarnings.CoreCategories.syntax
     (fun () -> strbrk "Found no matching notation to enable or disable.")
 
-let toggle_notations ~on ~all ?(verbose=true) prglob ntn_pattern =
+let toggle_notations ~on ~all ~verbose prglob ntn_pattern =
   let found = ref [] in
   (* Deal with (parsing) notations *)
   begin
