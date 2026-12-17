@@ -48,7 +48,7 @@ let compact el ({ solution } as pv) =
   let apply_subst_einfo _ ei = Evd.map_evar_info nf ei in
   let new_solution = Evd.raw_map_undefined apply_subst_einfo pruned_solution in
   let new_size = Evd.fold (fun _ _ i -> i+1) new_solution 0 in
-  Feedback.msg_info (Pp.str (Printf.sprintf "Evars: %d -> %d\n" size new_size));
+  Flags.if_verbose Feedback.msg_info (Pp.fmt "Evars: %d -> %d\n" size new_size);
   new_el, { pv with solution = new_solution; }
 
 
@@ -1048,7 +1048,7 @@ let tclALLOCLIMIT n t =
   let () = match r with
     | Error _ -> ()
     | Ok (_, {kilowords=n}) ->
-      Feedback.msg_info Pp.(str "Allocated " ++ str Int64.(to_string (div n 1000L)) ++ str "Mw.")
+      Flags.if_verbose Feedback.msg_info Pp.(str "Allocated " ++ str Int64.(to_string (div n 1000L)) ++ str "Mw.")
   in
   let r = match r with
     | Error info -> Inr (TacAllocLimit, info)
