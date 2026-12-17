@@ -212,7 +212,7 @@ let check_packet mind ind
 
   ()
 
-let check_inductive env mind mb retro =
+let check_inductive ~allow_closed_private env mind mb retro =
   let entry = to_entry mind mb in
   let { mind_packets; mind_aliasing; mind_finite; mind_hyps; mind_univ_hyps;
         mind_nparams; mind_nparams_rec; mind_params_ctxt;
@@ -253,7 +253,7 @@ let check_inductive env mind mb retro =
   ignore mind_private; (* passed through Indtypes *)
 
   ignore mind_aliasing (* add_mind checks that mind_aliasing matches mind *);
-  let () = Subtyping.check_inductive_alias env mind mb in
+  let () = Subtyping.check_inductive_alias ~allow_closed_private env mind mb in
   let mind = Declareops.mind_of_decl mind mb in
 
   ignore mind_typing_flags;
@@ -261,8 +261,8 @@ let check_inductive env mind mb retro =
 
   Environ.add_mind mind mb env
 
-let check_inductive env mind mb retro : Environ.env =
+let check_inductive ?(allow_closed_private=false) env mind mb retro : Environ.env =
   NewProfile.profile "check_inductive"
     ~args:(fun () -> [("name", `String (KerName.to_string mind))])
-    (fun () -> check_inductive env mind mb retro)
+    (fun () -> check_inductive ~allow_closed_private env mind mb retro)
     ()
