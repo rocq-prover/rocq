@@ -220,6 +220,13 @@ let mk_rwarg (d, (n, _ as m)) ((clr, occ as docc), rx) (rt, _ as r) : ssrrwarg =
 let norwmult = L2R, nomult
 let norwocc = noclr, None
 
+(* The term on which to act for an occurrence [c] of the goal matching the
+   instance [p] of a pattern: [c] if it is [p] up to universes, as it does
+   not mention the universes of the pattern, [p] otherwise, as the match is
+   up to conversion. *)
+let matched_term sigma p c =
+  if EConstr.eq_constr_nounivs sigma p c then c else p
+
 let simplintac occ rdx sim =
   let simptac m =
     Proofview.Goal.enter begin fun gl ->
@@ -231,8 +238,12 @@ let simplintac occ rdx sim =
       simpltac (Simpl m)
     end else
       let sigma0, concl0, env0 = Proofview.Goal.(sigma gl, concl gl, env gl) in
-      let simp env us c _ _ = red_safe Tacred.simpl env sigma0 c, us in
-      convert_concl_no_check (fst (eval_pattern env0 sigma0 (Reductionops.nf_evar sigma0 concl0) rdx occ simp))
+      let simp env us p c _ = red_safe Tacred.simpl env sigma0 (matched_term sigma0 p c), us in
+      let concl, us = eval_pattern env0 sigma0 (Reductionops.nf_evar sigma0 concl0) rdx occ simp in
+      (* [us] extends the universe state of [sigma0] with the universes of
+         the matching, which remain in the [T] part of [X in T] patterns *)
+      Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
+      convert_concl_no_check concl
     end
   in
   let open Tacticals in
@@ -305,7 +316,7 @@ let unfoldintac occ rdx t (kt,_) =
     let u = mk_tpattern env0 ~rigid t L2R t (empty_tpatterns (Evd.create_evar_defs sigma)) in
     let find_T, end_T = mk_tpattern_matcher ~raise_NoMatch:true sigma0 occ u in
     (fun env us c _ h ->
-      try find_T env us c h ~k:(fun env us c _ _ -> body env t c, us)
+      try find_T env us c h ~k:(fun env us p c _ -> body env t (matched_term sigma0 p c), us)
       with NoMatch when easy -> c, us
       | NoMatch | NoProgress -> errorstrm Pp.(str"No occurrence of "
         ++ pr_econstr_pat env sigma t ++ spc() ++ str "in " ++ Printer.pr_econstr_env env sigma0 c)),
@@ -313,18 +324,20 @@ let unfoldintac occ rdx t (kt,_) =
       | NoMatch when easy -> ()
       | NoMatch -> anomaly "unfoldintac")
   | Some _, _ ->
-    (fun env us (c as orig_c) _ h ->
+    (fun env us p c h ->
+      let c = matched_term sigma0 p c in
+      let orig_c = c in
       if const then
         let rec aux c =
           match EConstr.kind sigma0 c with
           | Const _ when EConstr.eq_constr_nounivs sigma0 c t -> body env c c, us
-          | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env t t,a), us
+          | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env f f,a), us
           | Proj _ when same_proj env sigma0 c t -> body env t c, us
           | _ ->
             let c = Reductionops.whd_betaiotazeta env sigma0 c in
             match EConstr.kind sigma0 c with
             | Const _ when EConstr.eq_constr_nounivs sigma0 c t -> body env c c, us
-            | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env t t,a), us
+            | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env f f,a), us
             | Proj _ when same_proj env sigma0 c t -> body env t c, us
             | Const f -> aux (body env c c)
             | App (f, a) -> aux (EConstr.mkApp (body env f f, a))
@@ -341,7 +354,8 @@ let unfoldintac occ rdx t (kt,_) =
         in
         let sigma' = resolve_typeclasses env sigma' ~where:t ~fail:false in
         let t' = fs sigma' t in
-        let c' = Tacred.unfoldn [AllOccurrences, get_evalref env sigma' t'] env sigma' t' in
+        let c' = Tacred.unfoldn [AllOccurrences, get_evalref env sigma' t'] env sigma'
+            (matched_term sigma' t' c) in
         let c' = Reductionops.clos_norm_flags red_flags env sigma' c' in
         let evs = Evarutil.undefined_evars_of_term sigma' c' in
         if Evar.Set.exists (fun k -> not (Evd.mem sigma0 k)) evs then
@@ -349,8 +363,12 @@ let unfoldintac occ rdx t (kt,_) =
                         ++ str "has uninstantiated existential variables");
         c', Evd.ustate sigma'),
     ignore in
-  let concl = beta env0 (fst (eval_pattern env0 sigma0 concl0 rdx occ unfold)) in
+  let concl, us = eval_pattern env0 sigma0 concl0 rdx occ unfold in
+  let concl = beta env0 concl in
   let () = conclude () in
+  (* [us] extends the universe state of [sigma0] with the universes of
+     the matching, which remain in the [T] part of [X in T] patterns *)
+  Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
   convert_concl_check concl
   end
 
@@ -388,8 +406,10 @@ let foldtac occ rdx ft =
                        ++ str "has uninstantiated existential variables");
        t', Evd.ustate sigma'),
     ignore in
-  let concl, _ = eval_pattern env0 sigma0 concl0 rdx occ fold in
+  let concl, us = eval_pattern env0 sigma0 concl0 rdx occ fold in
   let () = conclude () in
+  (* [us] extends the universe state of [sigma0] with the universes of the matching *)
+  Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
   convert_concl_check concl
   end
 
