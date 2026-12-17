@@ -1071,8 +1071,9 @@ let tclTIME s t =
       else
         str (msg ^ " after ") ++ int n ++ str (String.plural n " backtracking")
     in
-    Feedback.msg_info(str "Tactic call" ++ pr_opt str s ++ str " ran for " ++
-             System.fmt_time_difference t1 t2 ++ str " " ++ surround msg) in
+    Feedback.msg_notice
+      (str "Tactic call" ++ pr_opt str s ++ str " ran for " ++
+       System.fmt_time_difference t1 t2 ++ str " " ++ surround msg) in
   let rec aux n t =
     let open Proof in
     tclUNIT () >>= fun () ->
