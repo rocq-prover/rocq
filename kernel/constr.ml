@@ -258,11 +258,10 @@ let[@inline always] stored_hash (T k) = match k with
 let rel_bound_bits = 6
 (* Position of the bound inside the summary, and its extracted form. *)
 let rb_shift = 4
-let rb_max = (1 lsl rel_bound_bits) - 1
-let rb_unknown = 1 lsl rel_bound_bits
-let rel_bound_value_mask = rb_max lsl rb_shift
-let rel_bound_unknown_bit = rb_unknown lsl rb_shift
-let rel_bound_mask = rel_bound_value_mask lor rel_bound_unknown_bit
+(* Values below [rb_unknown] are the exact greatest free index; [rb_unknown]
+   itself makes no claim. *)
+let rb_unknown = (1 lsl rel_bound_bits) - 1
+let rel_bound_mask = rb_unknown lsl rb_shift
 let may_have_evar_bit = 1 lsl 11
 let may_have_meta_bit = 1 lsl 12
 let may_have_univ_bit = 1 lsl 13
@@ -288,7 +287,7 @@ let[@inline] hash_of_stored_hash h = h land semantic_hash_mask
 let[@inline] summary_of_stored_hash h =
   (h lsr summary_shift) land summary_mask
 let[@inline] rel_bound_of_stored_hash h =
-  (h lsr (summary_shift + rb_shift)) land (rb_max lor rb_unknown)
+  (h lsr (summary_shift + rb_shift)) land rb_unknown
 
 (* The hash is designed to be coarser than every syntactic equality on terms:
    it ignores binder names, relevance marks, casts, universe instances and
@@ -370,20 +369,19 @@ let[@inline] hash_differs_noevar_noproj c1 c2 =
    indices transiently, by lifting with a negative amount.  The bound of a
    term which contains one is unknown, so that no shortcut applies to it. *)
 let[@inline] rel_bound_leaf n =
-  if n <= 0 then rel_bound_unknown_bit
-  else if n <= rb_max then n lsl rb_shift
-  else rel_bound_value_mask lor rel_bound_unknown_bit
+  if n > 0 && n < rb_unknown then n lsl rb_shift else rel_bound_mask
 
 let[@inline] rel_bound_max b1 b2 =
-  let lo1 = b1 land rel_bound_value_mask in
-  let lo2 = b2 land rel_bound_value_mask in
+  let lo1 = b1 land rel_bound_mask in
+  let lo2 = b2 land rel_bound_mask in
   (if lo1 >= lo2 then lo1 else lo2)
-  lor ((b1 lor b2) land (rel_bound_unknown_bit lor syntactic_flag_mask))
+  lor ((b1 lor b2) land syntactic_flag_mask)
 
 let[@inline] rel_bound_under n b =
-  let lo = (b land rel_bound_value_mask) - (n lsl rb_shift) in
-  (if lo > 0 then lo else 0)
-  lor (b land (rel_bound_unknown_bit lor syntactic_flag_mask))
+  let v = b land rel_bound_mask in
+  let lo = v - (n lsl rb_shift) in
+  (if v = rel_bound_mask then v else if lo > 0 then lo else 0)
+  lor (b land syntactic_flag_mask)
 
 (* The hash of a child is scrambled before it is combined into its parent.
    Without this the hash is linear in the hashes of the leaves, so that
@@ -647,16 +645,14 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
 
 let[@inline] max_rel c =
   let b = rel_bound c in
-  if b land rb_unknown = 0 then b else -1
+  if b < rb_unknown then b else -1
 
 let closedn_status n c =
   if n < 0 then Unknown
   else
     let b = rel_bound c in
-    let lower = b land rb_max in
-    if b land rb_unknown = 0 then
-      if lower <= n then Closed else Open
-    else if lower > n then Open
+    if b < rb_unknown then
+      if b <= n then Closed else Open
     else Unknown
 
 (* The unknown bit is the most significant bit of the bound, so one unsigned
