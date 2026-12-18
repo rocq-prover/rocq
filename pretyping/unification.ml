@@ -2400,7 +2400,20 @@ let w_typed_unify_array ~metas env evd flags f1 l1 f2 l2 =
   let f1,l1,f2,l2 = adjust_app_array_size f1 l1 f2 l2 in
   let (mc1, metas0) = Meta.retract_coercible_metas metas in
   let fold_subst subst m n = unify_0_with_initial_metas subst true env CONV flags.core_unify_flags (m, Unknown) (n, Unknown) in
-  let subst = fold_subst { subst_sigma = evd; subst_metas = []; subst_evars = []; subst_metam = metas0 } f1 f2 in
+  let subst0 = { subst_sigma = evd; subst_metas = []; subst_evars = []; subst_metam = metas0 } in
+  (* Compare closed applications as conversion does, with the variances of the applied
+     head, instead of equating the universe instances of the heads. With metas or
+     evars, equal instances keep their instantiations well typed. *)
+  let ground c = not (occur_meta_or_undefined_evar evd c) in
+  let heads =
+    if ground f1 && ground f2 && Array.for_all ground l1 && Array.for_all ground l2 then
+      constr_cmp CONV env evd flags.core_unify_flags ~nargs:(Array.length l1) f1 f2
+    else None
+  in
+  let subst = match heads with
+    | Some evd -> { subst0 with subst_sigma = evd }
+    | None -> fold_subst subst0 f1 f2
+  in
   let subst = Array.fold_left2 fold_subst subst l1 l2 in
   let metas, evd = w_merge env true flags.merge_unify_flags subst in
   metas, try_resolve_typeclasses env evd flags.resolve_evars
