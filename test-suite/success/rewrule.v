@@ -102,6 +102,14 @@ Fail Rewrite Rule id_rew_fail := id _ (?x, ?y) => (?x, ?y). (* The replacement t
 Fail Rewrite Rule id_rew_fail := id _ Type => Type. (* Universe rewrule.xxx is unbound. *)
 Fail Rewrite Rule id_rew_fail := id _ (forall x, ?P) => ?P. (* Cannot interpret ?P in current context: no binding for x. *)
 
+#[universes(polymorphic)] Inductive Lrew@{u} (A : Type@{u}) : Type@{u} := lnil.
+(* The universe of the replacement must be bound by the rule: [id _ (Lrew ?A) => Lrew@{_} ?A]
+   is rejected *)
+Rewrite Rule id_rew_lrew := @{u} |- id _ (Lrew@{u} ?A) => Lrew@{u} ?A.
+Universes lrew_a lrew_b. Constraint lrew_a < lrew_b, lrew_b < idu.
+Axiom lrew_X : Type@{lrew_a}.
+Check (eq_refl : id Type@{lrew_b} (Lrew@{lrew_a} lrew_X) = Lrew@{lrew_a} lrew_X).
+
 
 Symbol idS : forall (A : SProp), A -> A.
 Inductive unitS : SProp := ttS.
