@@ -24,7 +24,7 @@ open UVars
 
 module NamedDecl = Context.Named.Declaration
 
-type sec_univs = (bool * UVars.Instance.t) option
+type sec_univs = (bool * UVars.UContext.t list) option
 
 (* Checks the section variables for the body.
    Returns the closure of the union with the variables in the type.
@@ -102,6 +102,61 @@ type typing_context_universes =
 type typing_context =
   TyCtx of Environ.env * unsafe_type_judgment * Id.Set.t * typing_context_universes
 
+let section_univs_and_qvars_visitor env =
+  let visit_ref (qs,us) c =
+    let qs', us' =
+      match c with
+      | GlobRef.ConstRef c ->
+        let cb = Environ.lookup_constant c env in
+        Instance.levels cb.const_univ_hyps
+      | GlobRef.IndRef (i, _) | GlobRef.ConstructRef ((i, _), _) ->
+        let mib = Environ.lookup_mind i env in
+        Instance.levels mib.Declarations.mind_univ_hyps
+      | _ -> Sorts.Quality.Set.empty, Univ.Level.Set.empty
+    in
+    Sorts.Quality.Set.union qs qs',
+    Univ.Level.Set.union us us'
+  in
+  { Vars.univs_and_qvars_visitor with visit_ref }
+
+let section_univs_and_qvars_of_constr ?(init=Sorts.Quality.Set.empty,Univ.Level.Set.empty) env c =
+  let rec aux s c =
+    let s = Vars.visit_kind_univs (section_univs_and_qvars_visitor env) s (kind c) in
+    Constr.fold aux s c
+  in
+  aux init c
+
+let section_universes_of_constr ?(init=Univ.Level.Set.empty) env c =
+  snd (section_univs_and_qvars_of_constr ~init:(Sorts.Quality.Set.empty,init) env c)
+
+let section_universes_of_named_context ?(init=Univ.Level.Set.empty) env ctx =
+  let fold used decl =
+    Context.Named.Declaration.fold_constr
+      (fun c used -> section_universes_of_constr ~init:used env c) decl used
+  in
+  Context.Named.fold_inside fold ~init ctx
+
+let compute_section_universes env ctx body typ =
+  let used = section_universes_of_constr env typ in
+  let used = Option.cata (section_universes_of_constr ~init:used env) used body in
+  let used = section_universes_of_named_context ~init:used env ctx in
+  used
+
+(* The section universe contexts restricted to the universes used by the
+   declaration, and the ones they are constrained with. *)
+let used_section_universes env sec_univs univs ctx body typ =
+  match sec_univs with
+  | None -> []
+  | Some (_has_poly, sec_univs) -> (* sec_univs represents all universes quantified in enclosing sections *)
+    let uctx = match univs with
+    | Entries.Monomorphic_entry -> UContext.empty
+    | Entries.Polymorphic_entry uctx -> AbstractContext.repr uctx
+    in
+    let used = compute_section_universes env ctx body typ in
+    let _qcstrs, ucstrs = UContext.constraints uctx in
+    let used = Univ.UnivConstraints.levels ~init:used ucstrs in
+    UVars.restrict_contexts sec_univs used
+
 let process_universes env ?sec_univs = function
   | Entries.Monomorphic_entry ->
     (match sec_univs with
@@ -173,6 +228,7 @@ let infer_primitive env { prim_entry_type = utyp; prim_entry_content = p; } =
   assert (List.is_empty (named_context env));
   {
     const_hyps = [];
+    const_univ_ctx = [];
     const_univ_hyps = Instance.empty;
     const_body = body;
     const_type = typ;
@@ -191,6 +247,7 @@ let infer_symbol env { symb_entry_universes; symb_entry_unfold_fix; symb_entry_t
   let r = Typeops.assumption_of_judgment env j in
   {
     const_hyps = [];
+    const_univ_ctx = [];
     const_univ_hyps = Instance.empty;
     const_body = Symbol symb_entry_unfold_fix;
     const_type = j.uj_val;
@@ -203,9 +260,8 @@ let infer_symbol env { symb_entry_universes; symb_entry_unfold_fix; symb_entry_t
     const_def_height = None;
   }
 
-let make_univ_hyps = function
-  | None -> Instance.empty
-  | Some (_, us) -> us
+let sec_univs_instance secunivs =
+  List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
 
 let infer_parameter ~sec_univs env entry =
   let env, _, univs = process_universes env ?sec_univs entry.parameter_entry_universes in
@@ -215,9 +271,11 @@ let infer_parameter ~sec_univs env entry =
   let typ = j.uj_val in
   let undef = Undef entry.parameter_entry_inline_code in
   let hyps = used_section_variables env entry.parameter_entry_secctx None typ in
+  let sec_univs = used_section_universes env sec_univs entry.parameter_entry_universes hyps None typ in
   {
     const_hyps = hyps;
-    const_univ_hyps = make_univ_hyps sec_univs;
+    const_univ_ctx = sec_univs;
+    const_univ_hyps = sec_univs_instance sec_univs;
     const_body = undef;
     const_type = typ;
     const_aliasing = None;
@@ -245,11 +303,13 @@ let infer_definition ~sec_univs env entry =
   let body = j.uj_val in
   let hbody = Some hbody in
   let def = Def body in
-  let hyps = used_section_variables env entry.definition_entry_secctx (Some body) typ in
   let def_h = Environ.constant_definitional_height env def in
+  let hyps = used_section_variables env entry.definition_entry_secctx (Some body) typ in
+  let sec_univs = used_section_universes env sec_univs entry.definition_entry_universes hyps (Some body) typ in
   hbody, {
     const_hyps = hyps;
-    const_univ_hyps = make_univ_hyps sec_univs;
+    const_univ_ctx = sec_univs;
+    const_univ_hyps = sec_univs_instance sec_univs;
     const_body = def;
     const_type = typ;
     const_aliasing = None;
@@ -266,13 +326,15 @@ let infer_opaque ~sec_univs env entry =
   let env, _, univs = process_universes env ?sec_univs entry.opaque_entry_universes in
   let typ = entry.opaque_entry_type in
   let typj = Typeops.infer_type env typ in
-  let context = TyCtx (env, typj, entry.opaque_entry_secctx, univs) in
-  let def = OpaqueDef () in
   let typ = typj.utj_val in
   let hyps = used_section_variables env (Some entry.opaque_entry_secctx) None typ in
+  let sec_univs = used_section_universes env sec_univs entry.opaque_entry_universes hyps None typ in
+  let context = TyCtx (env, typj, entry.opaque_entry_secctx, univs) in
+  let def = OpaqueDef () in
   {
     const_hyps = hyps;
-    const_univ_hyps = make_univ_hyps sec_univs;
+    const_univ_ctx = sec_univs;
+    const_univ_hyps = sec_univs_instance sec_univs;
     const_body = def;
     const_type = typ;
     const_aliasing = None;

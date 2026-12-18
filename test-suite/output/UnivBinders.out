@@ -149,14 +149,13 @@ Arguments inseccstr _%_type_scope
 insec@{uu v} = Type@{uu} -> Type@{v}
      : Type@{max(uu+1,v+1)}
 (* uu v |  *)
-Inductive insecind@{uu k} : Type@{k+1} :=
-    inseccstr : Type@{k} -> insecind@{uu k}.
-(* uu k |  *)
+Inductive insecind@{k} : Type@{k+1} :=
+    inseccstr : Type@{k} -> insecind@{k}.
+(* k |  *)
 
 Arguments inseccstr _%_type_scope
-insec2@{u} = Prop
+insec2 = Prop
      : Type@{Set+1}
-(* u |  *)
 inmod@{uu} = Type@{uu}
      : Type@{uu+1}
 (* uu |  *)

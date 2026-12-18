@@ -953,6 +953,7 @@ let univs_and_qvars_visitor sigma =
     Vars.visit_sort = visit_sort;
     visit_instance = visit_instance;
     visit_relevance = visit_relevance;
+    visit_ref = (fun acc _ -> acc);
   }
 
 let universes_of_constr ?(init=Sorts.Quality.Set.empty,Univ.Level.Set.empty) sigma c =

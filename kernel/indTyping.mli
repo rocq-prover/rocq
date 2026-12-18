@@ -28,6 +28,8 @@ type inductive_arity = { user_arity : Constr.types; sort : Sorts.t }
 (** Type checking for some inductive entry.
     Returns:
     - environment with inductives + parameters in rel context
+    - used section variables
+    - used section universe contexts
     - abstracted universes
     - checked variance info
       (variance for section universes is at the beginning of the array)
@@ -39,9 +41,11 @@ type inductive_arity = { user_arity : Constr.types; sort : Sorts.t }
       * (indices * splayed constructor types) (both without params)
       * top allowed elimination
  *)
-val typecheck_inductive : env -> sec_univs:UVars.Instance.t option
+val typecheck_inductive : env -> sec_univs:UVars.UContext.t list option
   -> mutual_inductive_entry
   -> env
+  * Constr.named_context
+  * UVars.UContext.t list
   * ind_universes
   * UVars.Variance.t array option
   * Names.Id.t array option option
