@@ -155,7 +155,10 @@ let refresh_universes ?(allowed_evars=AllowedEvars.all) ?(status=univ_rigid) ?(o
   in
   (* Refresh the types of evars under template polymorphic references *)
   let rec refresh_term_evars ~onevars ~top t =
-    match EConstr.repr_node !evdref t with
+    let raw = EConstr.Unsafe.to_constr t in
+    (* no evar and no sort beyond SProp, Prop and Set: nothing to refresh *)
+    if not (Constr.may_have_evar raw || Constr.may_have_univ raw) then t
+    else match EConstr.repr_node !evdref t with
     | App { head = f; args; _ } when Termops.is_template_polymorphic_ref env !evdref f ->
       let pos = get_polymorphic_positions env !evdref f in
         refresh_polymorphic_positions args pos; t
