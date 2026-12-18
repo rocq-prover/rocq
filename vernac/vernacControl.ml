@@ -206,8 +206,12 @@ let with_fail ~loc ~with_local_state st0 f =
     Some (ControlFail { st = transient_st }, v)
   | Ok (eloc, msg) ->
     let loc = if !Flags.test_mode then real_error_loc ~cmdloc:loc ~eloc else None in
-    if not !Flags.quiet || !Flags.test_mode
-    then Feedback.msg_notice ?loc Pp.(str "The command has indeed failed with message:" ++ fnl () ++ msg);
+    let msg = Pp.(str "The command has indeed failed with message:" ++ fnl () ++ msg) in
+    let () =
+      if !Flags.test_mode
+      then Feedback.msg_notice ?loc msg
+      else if not !Flags.quiet then Feedback.msg_info ?loc msg
+    in
     None
 
 let with_succeed ~with_local_state st0 f =
