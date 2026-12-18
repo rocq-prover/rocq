@@ -1034,7 +1034,10 @@ let subst_defined_metas_evars sigma (metas, bl, el) c =
     Some c
   else
   let c = EConstr.Unsafe.to_constr c in
-  let rec substrec c = match Constr.repr_node c with
+  let rec substrec c =
+    (* without metas and evars the traversal below is the identity *)
+    if not (Constr.may_have_meta c || Constr.may_have_evar c) then c
+    else match Constr.repr_node c with
     | Meta { meta = i; _ } ->
       let select (j,_,_) = Int.equal i j in
       substrec (EConstr.Unsafe.to_constr (pi2 (List.find select bl)))
