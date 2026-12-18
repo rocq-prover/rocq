@@ -79,7 +79,8 @@ let rec check_with_def (cst, ustate) env struc (idl, wth) mp =
          any implementations of parameters and opaque terms,
          as long as they have the right type *)
       let (univs, typ), ctx' =
-        let uctx = cb.const_universes and ctx = wth.w_univs in
+        let (uctx, _variances) = cb.const_universes and
+            (ctx, _variances') = wth.w_univs (* FIXME check variances *) in
         match UVars.AbstractContext.is_empty uctx, UVars.AbstractContext.is_empty ctx with
         | true, true ->
           let error_univ_mismatch env t1 t2 = function
@@ -235,7 +236,7 @@ type 'a vm_state = 'a * 'a vm_handler
 let check_with ustate vmstate env mp (sign,cst,vm) = function
   | WithDef(idl, (c, ctx)) ->
     let struc = destr_nofunctor mp sign in
-    let univs = ctx in
+    let univs = (ctx, None) in (* FIXME no variance *)
     let vm, bcode = vmstate.vm_handler env univs c vm in
     let body = { w_def = c; w_univs = univs; w_bytecode = bcode } in
     let struc', cst = check_with_def (cst, ustate) env struc (idl, body) mp in

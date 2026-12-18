@@ -408,12 +408,14 @@ let do_instance_subst_constructor_and_ty subst k ctx =
   let term = it_mkLambda_or_LetIn app ctx in
   term, termtype
 
-let do_instance_resolve_TC ~poly termtype sigma env =
+let do_instance_resolve_TC ~poly term termtype sigma env =
   let sigma = Evarutil.nf_evar_map sigma in
   let sigma = Typeclasses.resolve_typeclasses ~filter:Typeclasses.no_goals_or_obligations ~fail:true env sigma in
   (* Try resolving fields that are typeclasses automatically. *)
   let sigma = Typeclasses.resolve_typeclasses ~filter:Typeclasses.all_evars ~fail:false env sigma in
   let sigma = Evarutil.nf_evar_map_undefined sigma in
+  let sigma = UnivVariances.register_universe_variances_of_type env sigma termtype in
+  let sigma = Option.cata (UnivVariances.register_universe_variances_of env sigma) sigma term in
   (* Beware of this step, it is required as to minimize universes. *)
   let sigma = Evd.minimize_universes ~poly sigma in
   (* Check that the type is free of evars now. *)
@@ -482,7 +484,7 @@ let do_instance_interactive env env' sigma ?hook ~tac ~locality ~poly cty k ctx 
         else
           None, it_mkProd_or_LetIn cty ctx
       in
-      let termtype, sigma = do_instance_resolve_TC ~poly termtype sigma env in
+      let termtype, sigma = do_instance_resolve_TC ~poly term termtype sigma env in
       term, termtype, sigma
   in
   Flags.silently (fun () ->
@@ -494,7 +496,7 @@ let do_instance ~sealed env env' sigma ?hook ~locality ~poly cty k ctx ctx' pri 
   let term, termtype, sigma =
     interp_props ~program_mode:false env' cty k ctx ctx' subst sigma props
   in
-  let termtype, sigma = do_instance_resolve_TC ~poly termtype sigma env in
+  let termtype, sigma = do_instance_resolve_TC ~poly (Some term) termtype sigma env in
   Pretyping.check_evars_are_solved ~program_mode:false env sigma;
   declare_instance_constant ~sealed pri locality imps ?hook id decl poly sigma term termtype
 
@@ -509,7 +511,7 @@ let do_instance_program ~pm ~sealed env env' sigma ?hook ~locality ~poly cty k c
       let term, termtype =
         do_instance_subst_constructor_and_ty subst k (ctx' @ ctx) in
       term, termtype, sigma in
-  let termtype, sigma = do_instance_resolve_TC ~poly termtype sigma env in
+  let termtype, sigma = do_instance_resolve_TC ~poly (Some term) termtype sigma env in
   if not (Evd.has_undefined sigma) && not (Option.is_empty opt_props) then
     let () = declare_instance_constant ~sealed pri locality imps ?hook id decl poly
                sigma term termtype in

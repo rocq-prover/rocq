@@ -259,7 +259,7 @@ let fresh_constructor_instance supply env c =
   supply, ((c, u), ctx)
 
 let fresh_array_instance supply env =
-  let auctx = CPrimitives.typ_univs CPrimitives.PT_array in
+  let auctx, _variances = CPrimitives.typ_univs CPrimitives.PT_array in
   fresh_instance_from supply auctx None
 
 let fresh_global_instance ?loc ?names supply env gr =

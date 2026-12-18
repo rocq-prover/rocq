@@ -571,6 +571,9 @@ val is_relevance_irrelevant : evar_map -> erelevance -> bool
 (** Whether the relevance is irrelevant modulo qstate *)
 (* XXX move to ERelevance *)
 
+val get_variances : evar_map -> InferCumulativity.variances option
+val set_variances : evar_map -> InferCumulativity.variances -> evar_map
+
 val universe_binders : evar_map -> UnivNames.universe_binders
 
 val new_univ_level_variable : ?loc:Loc.t -> ?name:Id.t -> rigid -> evar_map -> evar_map * Univ.Level.t
@@ -624,9 +627,9 @@ val universes : evar_map -> UGraph.t
     constraints of [evm] and orders the universes *)
 val to_universe_context : evar_map -> UVars.UContext.t
 
-val univ_entry : poly:PolyFlags.t -> evar_map -> UState.named_universes_entry
+val univ_entry : poly:PolyFlags.t -> ?variances:Entries.variance_declaration_entry -> evar_map -> UState.named_universes_entry
 
-val check_univ_decl : poly:PolyFlags.t -> evar_map -> UState.universe_decl -> UState.named_universes_entry
+val check_univ_decl : poly:PolyFlags.t -> kind:PolyFlags.construction_kind -> evar_map -> UState.universe_decl -> UState.named_universes_entry
 
 (** An early check of compatibility of the universe declaration before
     starting to build a declaration interactively *)

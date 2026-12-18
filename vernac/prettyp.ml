@@ -81,12 +81,7 @@ let print_ref env reduce ref udecl =
   let typ = Arguments_renaming.rename_type env typ ref in
   let impargs = select_stronger_impargs (implicits_of_global ref) in
   let impargs = List.map binding_kind_of_status impargs in
-  let variance = let open GlobRef in match ref with
-    | VarRef _ | ConstRef _ -> None
-    | IndRef (ind,_) | ConstructRef ((ind,_),_) ->
-      let mind = Environ.lookup_mind ind env in
-      mind.Declarations.mind_variance
-  in
+  let variances = Environ.variances env ref in
   let inst =
     if Environ.is_polymorphic env ref
     then Printer.pr_universe_instance sigma inst
@@ -94,7 +89,7 @@ let print_ref env reduce ref udecl =
   in
   let priv = None in (* We deliberately don't print private univs in About. *)
   hov 0 (pr_global ref ++ inst ++ str " :" ++ spc () ++ pr_ltype_env env sigma ~impargs typ ++
-         Printer.pr_abstract_universe_ctx sigma ?variance univs ?priv)
+         Printer.pr_abstract_universe_ctx sigma ?variances univs ?priv)
 
 (** Command [Print Implicit], somehow subsumed by [About] *)
 
@@ -227,9 +222,11 @@ let pr_template_variables env ref =
 let print_polymorphism env ref =
   let poly = Environ.is_polymorphic env ref in
   let template_poly = Environ.is_template_polymorphic env ref in
+  let cumulative = Environ.is_cumulative env ref in
   hov 2
     (pr_global ref ++ str " is " ++
-     (if poly then str "universe polymorphic"
+     (if poly then
+        str "universe polymorphic" ++ (if cumulative then str " and cumulative" else mt())
       else if template_poly then
         str "template universe polymorphic"
         ++ if !PrintingFlags.print_universes then spc() ++ surround (pr_template_variables env ref) else mt()

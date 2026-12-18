@@ -336,11 +336,7 @@ sort_quality_var: [
 ]
 
 univ_decl: [
-| "@{" OPT [ LIST0 ident OPT "+" ";" ] LIST0 ident OPT "+" OPT [ "|" LIST0 sort_constraint SEP "," OPT "+" ] "}"
-]
-
-cumul_univ_decl: [
-| "@{" OPT [ LIST0 ident OPT "+" ";" ] LIST0 ( OPT [ "+" | "=" | "*" ] ident ) OPT "+" OPT [ "|" LIST0 sort_constraint SEP "," OPT "+" ] "}"
+| "@{" OPT [ LIST0 ident OPT "+" ";" ] LIST0 ( OPT [ "+" | "-" | "=" | "*" ] ident ) OPT "+" OPT [ "|" LIST0 sort_constraint SEP "," OPT "+" ] "}"
 ]
 
 sort_constraint: [
@@ -593,7 +589,7 @@ field_val: [
 ]
 
 inductive_definition: [
-| ident OPT cumul_univ_decl LIST0 binder OPT [ "|" LIST0 binder ] OPT [ ":" type ] ":=" OPT [ OPT "|" LIST1 constructor SEP "|" ] OPT decl_notations
+| ident_decl LIST0 binder OPT [ "|" LIST0 binder ] OPT [ ":" type ] ":=" OPT [ OPT "|" LIST1 constructor SEP "|" ] OPT decl_notations
 ]
 
 constructor: [
@@ -979,6 +975,7 @@ command: [
 | "Sort" LIST1 ident
 | "Sorts" LIST1 ident
 | "Constraint" LIST1 sort_constraint SEP ","
+| "Cumulativity" "Transparent" qualid
 | "Rewrite" [ "Rule" | "Rules" ] ident ":=" OPT "|" LIST1 rewrite_rule SEP "|"
 | "CoInductive" inductive_definition LIST0 ( "with" inductive_definition )
 | "CoInductive" record_definition LIST0 ( "with" record_definition )

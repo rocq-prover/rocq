@@ -37,3 +37,7 @@ val normalize_context_set : UGraph.t -> Univ.ContextSet.t ->
   UnivFlex.t (* The defined and undefined variables *) ->
   extra ->
   UnivFlex.t * Univ.ContextSet.t
+
+val update_variances : InferCumulativity.variances -> Level.t -> Level.Set.t -> InferCumulativity.variances
+(** [update_variances variances l ls] adds the variances of [l] to the ones of
+    the levels of [ls] which have variances. *)

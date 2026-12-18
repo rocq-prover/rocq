@@ -70,7 +70,7 @@ type universes_entry =
 | Monomorphic_entry of Univ.ContextSet.t * UVars.universe_level_subst
   (** The context only mentions global levels, the substitution maps the
       unification levels it replaces to them. *)
-| Polymorphic_entry of UVars.UContext.t
+| Polymorphic_entry of UVars.UContext.t * Entries.variance_entry
 
 module UNameMap = Id.Map
 
@@ -416,6 +416,8 @@ type t =
    initial_universes : UGraph.t; (** The graph at the creation of the evar_map + local universes
                                      (but not local constraints) *)
    minim_extra : UnivMinim.extra;
+   variances : InferCumulativity.variances option;
+   (** The variances of the universes, as registered by the inference *)
    supply : UnivGen.Supply.t;
    (** Fresh w.r.t. the unification levels and sort variables of the state *)
  }
@@ -428,11 +430,13 @@ let empty =
     universes = UGraph.initial_universes;
     initial_universes = UGraph.initial_universes;
     minim_extra = UnivMinim.empty_extra;
+    variances = None;
     supply = UnivGen.Supply.empty; }
 
 let is_empty uctx =
   PContextSet.is_empty uctx.local &&
-  UnivFlex.is_empty uctx.univ_variables
+  UnivFlex.is_empty uctx.univ_variables &&
+  Option.is_empty uctx.variances
 
 let id_of_level uctx l =
   try (Level.Map.find l (snd (snd uctx.names))).uname
@@ -544,6 +548,7 @@ let merge ~into:uctx uctx' =
                                (PContextSet.levels uctx.local) in
     let newus = Level.Set.diff newus (UnivFlex.domain uctx.univ_variables) in
     let extra = UnivMinim.extra_union uctx.minim_extra uctx'.minim_extra in
+    let variances = Option.union InferCumulativity.union_variances uctx.variances uctx'.variances in
     let declarenew g =
       Level.Set.fold (fun u g -> UGraph.add_universe u ~strict:false g) newus g
     in
@@ -566,6 +571,7 @@ let merge ~into:uctx uctx' =
              let cstrsr = PContextSet.univ_constraints uctx'.local in
              merge_univ_constraints uctx cstrsr (declarenew uctx.universes));
         minim_extra = extra;
+        variances;
         supply = UnivGen.Supply.union uctx.supply uctx'.supply;
       }
 
@@ -629,10 +635,12 @@ let entry_subst = function
   | Monomorphic_entry (_, subst), _ -> subst
   | Polymorphic_entry _, _ -> Level.Map.empty
 
-let univ_entry ~poly uctx =
+let univ_entry ~poly ?variances uctx =
   let (binders, _) = uctx.names in
-  if PolyFlags.univ_poly poly then Polymorphic_entry (context uctx), binders
-  else uctx_monomorphic_entry uctx (check_mono_sort_constraints uctx) binders
+  if PolyFlags.univ_poly poly then Polymorphic_entry (context uctx, variances), binders
+  else
+    (assert (Option.is_empty variances);
+     uctx_monomorphic_entry uctx (check_mono_sort_constraints uctx) binders)
 
 type universe_opt_subst = UnivFlex.t
 
@@ -805,7 +813,7 @@ let process_constraints uctx cstrs =
     | QElimTo (a, b) -> QElimTo (Quality.subst (qnormalize sorts) a, Quality.subst (qnormalize sorts) b)
     | QLeq (a, b) -> QLeq (Quality.subst (qnormalize sorts) a, Quality.subst (qnormalize sorts) b)
     | QEq (a, b) -> QEq (Quality.subst (qnormalize sorts) a, Quality.subst (qnormalize sorts) b)
-    | ULub (u, v) -> ULub (level_subst_of normalize u, level_subst_of normalize v)
+    | ULub (c, u, v) -> ULub (c, level_subst_of normalize u, level_subst_of normalize v)
     | UWeak (u, v) -> UWeak (level_subst_of normalize u, level_subst_of normalize v)
     | UEq (u, v) -> UEq (normalize_sort sorts u, normalize_sort sorts v)
     | ULe (u, v) -> ULe (normalize_sort sorts u, normalize_sort sorts v)
@@ -871,7 +879,7 @@ let process_constraints uctx cstrs =
     if UGraph.check_eq univs l r then local
     else univ_inconsistency Eq (Sorts.sort_of_univ l) (Sorts.sort_of_univ r)
   in
-  let unify_universes cst local =
+  let rec unify_universes cst local =
     let cst = nf_constraint local.local_sorts cst in
     if UnivProblem.is_trivial cst then local
     else
@@ -939,8 +947,17 @@ let process_constraints uctx cstrs =
         | UMax (_, l) ->
           Univ.Level.Set.fold (fun l' accu -> add_univ_local (l', Le, r') accu) l local
       end
-    | ULub (l, r) ->
+    | ULub (Eq, l, r) ->
       equalize_variables true l r local
+    | ULub ((Le | Lt) as c, l, r) ->
+      (* A first-order constraint: only flexible universes may be constrained,
+         otherwise it must already hold *)
+      if is_local l || is_local r then
+        let l = Universe.make l in
+        let l = if c == Lt then Universe.super l else l in
+        unify_universes (ULe (Sorts.sort_of_univ l, Sorts.sort_of_univ (Universe.make r))) local
+      else if UGraph.check_constraint univs (l, c, r) then local
+      else raise UniversesDiffer
     | UWeak (l, r) ->
       if weak_constraints ()
       then { local with local_weak = UPairSet.add (l, r) local.local_weak }
@@ -1067,7 +1084,7 @@ let check_constraint uctx (c:UnivProblem.t) =
     Inductive.eliminates_to (QState.elims uctx.sort_variables) a b
   | ULe (u,v) -> UGraph.check_leq_sort (fun q1 q2 -> check_eq_quality uctx q1 q2) uctx.universes u v
   | UEq (u,v) -> UGraph.check_eq_sort (fun q1 q2 -> check_eq_quality uctx q1 q2) uctx.universes u v
-  | ULub (u,v) -> UGraph.check_eq_level uctx.universes u v
+  | ULub (c,u,v) -> UGraph.check_constraint uctx.universes (u,c,v)
   | UWeak _ -> true
 
 let check_constraints uctx csts =
@@ -1078,17 +1095,20 @@ let constrain_variables diff uctx =
   let (us, ucst), vars = UnivFlex.constrain_variables diff uctx.univ_variables (us, ucst) in
   { uctx with local = (us, (qcst, ucst)); univ_variables = vars }
 
-type ('a, 'b, 'c, 'd) gen_universe_decl = {
+type ('a, 'b, 'c, 'd, 'e) gen_universe_decl = {
   univdecl_qualities : 'a;
   univdecl_extensible_qualities : bool;
   univdecl_elim_constraints : 'b;
   univdecl_instance : 'c; (* Declared universes *)
   univdecl_extensible_instance : bool; (* Can new universes be added *)
-  univdecl_univ_constraints : 'd; (* Declared univ constraints *)
+  univdecl_variances : 'd; (* Universe variance information *)
+  univdecl_univ_constraints : 'e; (* Declared univ constraints *)
   univdecl_extensible_constraints : bool; (* Can new constraints (elim or univ) be added *) }
 
+type pre_variances = UVars.Variance.t option list option
+
 type universe_decl =
-  (QVar.t list, Sorts.ElimConstraints.t, Level.t list, Univ.UnivConstraints.t) gen_universe_decl
+  (QVar.t list, Sorts.ElimConstraints.t, Level.t list, pre_variances, Univ.UnivConstraints.t) gen_universe_decl
 
 let default_univ_decl =
   { univdecl_qualities = [];
@@ -1099,6 +1119,7 @@ let default_univ_decl =
     univdecl_elim_constraints = ElimConstraints.empty;
     univdecl_instance = [];
     univdecl_extensible_instance = true;
+    univdecl_variances = None;
     univdecl_univ_constraints = UnivConstraints.empty;
     univdecl_extensible_constraints = true }
 
@@ -1265,7 +1286,110 @@ let check_mono_univ_decl uctx decl =
     let () = check_implication uctx (univ_decl_csts decl) csts in
     levels, decl.univdecl_univ_constraints
 
-let check_poly_univ_decl uctx decl =
+let debug = CDebug.create ~name:"ustate_variances" ()
+
+let extend_variances inst variances =
+  let open UVars in
+  let _, ulen = Instance.length inst in
+  let variances = Array.of_list variances in
+  let vlen = Array.length variances in
+  if Int.equal vlen ulen then variances
+  else if vlen > ulen then CErrors.user_err Pp.(str"More variance annotations than bound universes")
+  else Array.append variances (Array.make (ulen - vlen) None)
+
+let force_variance ~force_in_term ?(kind=PolyFlags.Definition) fv (VarianceOccurrence.{ in_binders = (binder_mode, occs); in_term; in_type; _ } as vocc) =
+  let open VariancePair in
+  let bindersv = Option.map (fun var -> { var with cumul_variance = Variance.sup var.cumul_variance fv }) binder_mode in
+  let in_term =
+    if force_in_term then Some { cumul_variance = Invariant;
+      typing_variance = if kind == PolyFlags.Assumption then fv else Option.default Variance.Irrelevant (Option.map typing_variance in_term) }
+    else Option.map (fun var -> { cumul_variance = Variance.sup var.cumul_variance fv; typing_variance = fv }) in_term
+  in
+  { vocc with in_binders = bindersv, occs; in_term; in_type = in_type }
+
+let computed_variances cumulative kind ivariances inst =
+  let inferred_variance level =
+    match Level.Map.find_opt level ivariances with
+    | None -> None
+    | Some o ->
+      let occ = InferCumulativity.forget_infer_variance_occurrence o in
+      if cumulative then Some occ
+      else Some (force_variance ~force_in_term:true ~kind Invariant occ)
+  in
+  let arr = Array.map inferred_variance (snd (Instance.to_array inst)) in
+  if not cumulative && Array.for_all Option.is_empty arr then None
+  else
+    let arr =
+      Array.map (function None -> VarianceOccurrence.default_occ | Some v -> v) arr
+    in Some (UVars.Variances.make arr)
+
+let pr_pre_variances =
+  let open Pp in
+  let pr = pr_opt Variance.pr in
+  prlist_with_sep spc pr
+
+let check_variances ~cumulative ~kind names ivariances inst variances =
+  debug Pp.(fun () -> str"Checking variance annotation with cumulative = " ++ bool cumulative);
+  debug Pp.(fun () -> str"Checking variance annotation: " ++ Option.cata pr_pre_variances (str" no annotation") variances);
+  debug Pp.(fun () -> str"Inferred variances: " ++ Option.cata (InferCumulativity.pr_variances Level.raw_pr) (str" no inferred variances") ivariances);
+  let variances = Option.map (extend_variances inst) variances in
+  match variances with
+  | None -> (match ivariances with
+    | None -> if cumulative then CErrors.anomaly Pp.(str"Variance was not inferred when checking universe declaration of cumulative definition") else None
+    | Some ivariances -> computed_variances cumulative kind ivariances inst)
+  | Some variances ->
+    if not cumulative then
+      CErrors.user_err
+        Pp.(strbrk "Universe variance was specified but this definition will not be cumulative.")
+    else
+      match ivariances with
+      | None -> CErrors.anomaly Pp.(str"Variance was not inferred when checking universe declaration of cumulative definition")
+      | Some ivariances ->
+        let check_var level variance =
+          match Univ.Level.Map.find_opt level ivariances with
+          | None -> CErrors.user_err Pp.(str"Variance annotation " ++ pr_opt UVars.Variance.pr variance ++ str" for unused universe binder " ++
+            (pr_uctx_level_names names level))
+          | Some iv ->
+            debug Pp.(fun () -> str"Checking variance annotation: " ++ pr_opt UVars.Variance.pr variance ++ str " vs inferred variances " ++
+              InferCumulativity.pr_variance_occurrence iv);
+            let iv = InferCumulativity.forget_infer_variance_occurrence iv in
+            match variance with
+            | None -> iv
+            | Some variance ->
+              let ivariance = UVars.VarianceOccurrence.typing_variances iv in
+              (* FIXME should we force only the cumulativity variance ? *)
+              if UVars.Variance.le ivariance variance then force_variance ~force_in_term:false variance iv
+              else CErrors.user_err Pp.(str"Variance annotation " ++ Variance.pr variance ++ str" for universe binder " ++
+                (pr_uctx_level_names names level) ++ str" is incorrect, inferred variances are " ++
+                  VarianceOccurrence.pr iv ++ str" and typing variance is hence " ++ Variance.pr ivariance)
+        in
+        Some (UVars.Variances.make (Array.map2 check_var (snd (Instance.to_array inst)) variances))
+
+let update_variances_qvars qs variances =
+  let upd vocc =
+    match vocc.InferCumulativity.infer_under_impred_qvars with
+    | None -> vocc
+    | qvars ->
+      let upd qv = Some (QState.repr qv qs) in
+      { vocc with infer_under_impred_qvars = UVars.update_impred_qvars upd qvars }
+  in
+  Univ.Level.Map.Smart.map upd variances
+
+(* The registered variances of the levels defined since their registration are
+   merged into the variances of the levels of their definition *)
+let normalized_variances uctx variances =
+  let fold l _occ acc =
+    let u = nf_universe uctx (Universe.make l) in
+    match Universe.level u with
+    | Some l' when Level.equal l l' -> acc
+    | _ ->
+      let acc = UnivMinim.update_variances acc l (Universe.levels u) in
+      Level.Map.remove l acc
+  in
+  let variances = Level.Map.fold fold variances variances in
+  update_variances_qvars uctx.sort_variables variances
+
+let check_poly_univ_decl ~cumulative ~kind uctx decl =
   (* Note: if [decl] is [default_univ_decl], behave like [context uctx] *)
   let levels, (elim_csts,univ_csts) = uctx.local in
   let qvars = QState.undefined uctx.sort_variables in
@@ -1287,13 +1411,23 @@ let check_poly_univ_decl uctx decl =
       decl.univdecl_elim_constraints
     end
   in
+  (* The sort variables on which the impredicativity of the occurrences depends may have been
+     defined since the variances were inferred: they must not remain in the declaration *)
+  let inferred = Option.map (normalized_variances uctx) uctx.variances in
+  let variances = check_variances ~cumulative ~kind uctx.names inferred inst decl.univdecl_variances in
   let uctx = UContext.make nas (inst, (elim_csts,univ_csts)) in
-  uctx
+  uctx, variances
 
-let check_univ_decl ~poly uctx decl =
+let check_univ_decl ~poly ~kind uctx decl =
   let (binders, _) = uctx.names in
-  if PolyFlags.univ_poly poly then Polymorphic_entry (check_poly_univ_decl uctx decl), binders
-  else uctx_monomorphic_entry uctx (check_mono_univ_decl uctx decl) binders
+  if PolyFlags.univ_poly poly then
+    let uctx, variances = check_poly_univ_decl ~cumulative:(PolyFlags.cumulative poly) ~kind uctx decl in
+    Polymorphic_entry (uctx, Option.map (fun v -> Entries.Check_variances v) variances), binders
+  else
+    if not (Option.is_empty decl.univdecl_variances) then
+      CErrors.user_err
+        Pp.(strbrk "Universe variance was specified but this definition will not be cumulative.")
+    else uctx_monomorphic_entry uctx (check_mono_univ_decl uctx decl) binders
 
 let restrict_universe_context (univs, univ_csts) keep =
   let removed = Level.Set.diff univs keep in
@@ -1379,10 +1513,14 @@ let merge_universe_context_set ?loc ~sideff rigid uctx (levels, ucst) =
       let uvars' = UnivFlex.add_levels levels ~algebraic:b uctx.univ_variables in
       { uctx with univ_variables = uvars' }
   in
+  let variances =
+    let fold u variances = Level.Map.add u InferCumulativity.default_occ variances in
+    Option.map (Level.Set.fold fold levels) uctx.variances
+  in
   let (us, (qcst, ucst0)) = uctx.local in
   let local = (Univ.Level.Set.union us levels, (qcst, Univ.UnivConstraints.union ucst0 ucst)) in
   let supply = UnivGen.Supply.add_levels levels uctx.supply in
-  { uctx with names; local; universes;
+  { uctx with names; local; universes; variances;
               initial_universes = initial; supply }
 
 let merge_sort_variables ?loc ?(sort_rigid=false) ?src ~sideff uctx (qvars, csts) =
@@ -1514,13 +1652,14 @@ let add_universe ?loc name strict uctx u =
   let initial_universes = UGraph.add_universe ~strict u uctx.initial_universes in
   let universes = UGraph.add_universe ~strict u uctx.universes in
   let local = PContextSet.add_level u uctx.local in
+  let variances = Option.map (Level.Map.add u InferCumulativity.default_occ) uctx.variances in
   let names =
     match name with
     | Some n -> add_names ?loc n u uctx.names
     | None -> add_loc u loc uctx.names
   in
   let supply = UnivGen.Supply.add_levels (Level.Set.singleton u) uctx.supply in
-  { uctx with names; local; initial_universes; universes; supply }
+  { uctx with names; local; initial_universes; universes; variances; supply }
 
 let with_supply uctx f =
   let supply, x = f uctx.supply in
@@ -1634,6 +1773,9 @@ let normalize_variables uctx =
 let fix_undefined_variables uctx =
   { uctx with univ_variables = UnivFlex.fix_undefined_variables uctx.univ_variables }
 
+let get_variances uctx = Option.map (normalized_variances uctx) uctx.variances
+let set_variances uctx variances = { uctx with variances = Some variances }
+
 let collapse_sort_variables ?except ~only_above_prop uctx =
   let sorts = QState.collapse ?except ~only_above_prop uctx.sort_variables in
   normalize_quality_variables { uctx with sort_variables = sorts }
@@ -1655,6 +1797,7 @@ let minimize uctx =
         universes = universes;
         initial_universes = uctx.initial_universes;
         minim_extra = UnivMinim.empty_extra; (* weak constraints are consumed *)
+        variances = uctx.variances;
         supply = uctx.supply; }
 
 let universe_context_inst_decl decl qvars levels names =
@@ -1747,6 +1890,8 @@ let pr ctx =
        UnivFlex.pr prl (subst ctx) ++ fnl() ++
        str"SORTS:"++brk(0,1)++
        h (pr_sort_opt_subst ctx) ++ fnl() ++
+       (pr_opt (fun variances -> str"VARIANCES:"++brk(0,1)++
+       h (InferCumulativity.pr_variances prl variances) ++ fnl ()) ctx.variances) ++
        str "WEAK CONSTRAINTS:"++brk(0,1)++
        h (pr_weak prl ctx) ++ fnl ())
 

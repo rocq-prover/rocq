@@ -356,7 +356,7 @@ let typecheck_params_and_fields ~kind ~(flags:ComInductive.flags) ~primitive_pro
   let is_template =
     List.exists (fun { DataI.arity; _} -> Option.cata check_anonymous_type true arity) records in
   let unconstrained_sorts = not (PolyFlags.univ_poly flags.poly) && not def && is_template in
-  let sigma, udecl, variances = Constrintern.interp_cumul_univ_decl_opt env0 udecl in
+  let sigma, udecl = Constrintern.interp_univ_decl_opt env0 udecl in
   let () = List.iter check_parameters_must_be_named params in
   let sigma, (impls_env, ((_env1,params), impls, _paramlocs)) =
     Constrintern.interp_context_evars ~program_mode:false ~unconstrained_sorts ~poly:flags.poly env0 sigma params in
@@ -386,6 +386,7 @@ let typecheck_params_and_fields ~kind ~(flags:ComInductive.flags) ~primitive_pro
   if def then
     (* XXX to fix: if we enter [Class Foo : typ := Bar : nat.], [typ] will get unfolded here *)
     let sigma, sort, projtyp = def_class_levels ~def ~env_ar_params sigma aritysorts fields in
+    let sigma = UnivVariances.register_universe_variances_of_record env0 sigma ~env_ar_pars:env_ar_params ~params ~fields ~types:[EConstr.mkSort sort] in
     let sigma, params, sort, typ, projtyp =
       (* named and rel context in the env don't matter here
          (they will be replaced by the ones of the unsolved evars in the error message
@@ -397,7 +398,7 @@ let typecheck_params_and_fields ~kind ~(flags:ComInductive.flags) ~primitive_pro
       | _ -> assert false
     in
     let projname = CAst.map Nameops.Name.get_id projname in
-    let univs = Evd.check_univ_decl ~poly:flags.poly sigma udecl in
+    let univs = Evd.check_univ_decl ~poly:flags.poly ~kind:PolyFlags.Definition sigma udecl in
     (* definitional classes are encoded as 1 constructor with 1
        field whose type is the projection type *)
     let projimpls = match field_impls with
@@ -442,7 +443,7 @@ let typecheck_params_and_fields ~kind ~(flags:ComInductive.flags) ~primitive_pro
     in
     let env_ar = Environ.pop_rel_context nparams env_ar_params in
     let default_dep_elim, mie, ubinders, global_univs =
-      ComInductive.interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances
+      ComInductive.interp_mutual_inductive_constr ~sigma ~flags ~udecl
         ~ctx_params:params ~indnames ~arities_explicit ~arities:typs ~constructors
         ~template_syntax ~env_ar ~private_ind:false
     in
@@ -601,7 +602,7 @@ let check_add_elimination_constraints ~primitive (entry, binders as univs) elim_
     if eliminates_to qgraph record_quality proj_quality then univs, None
     else
       let entry, new_field_elim_cstrs = match entry with
-        | UState.Polymorphic_entry uctx when not @@ UVars.UContext.is_empty uctx ->
+        | UState.Polymorphic_entry (uctx, variances) when not @@ UVars.UContext.is_empty uctx ->
           let open Sorts in
           let new_elim_cstr = record_quality, ElimConstraint.ElimTo, proj_quality in
           let (elim_cstrs, univ_cstrs) = UVars.UContext.constraints uctx in
@@ -609,7 +610,7 @@ let check_add_elimination_constraints ~primitive (entry, binders as univs) elim_
           let elim_cstrs' = ElimConstraints.add new_elim_cstr elim_cstrs in
           let elim_cstrs' = ElimConstraints.union related_elim_cstrs elim_cstrs' in
           let uctx' = UVars.UContext.make (UVars.UContext.names uctx) (UVars.UContext.instance uctx, (elim_cstrs', univ_cstrs)) in
-          UState.Polymorphic_entry uctx', Some elim_cstrs'
+          UState.Polymorphic_entry (uctx', variances), Some elim_cstrs'
         | _ -> entry, None
       in
       (entry, binders), new_field_elim_cstrs
@@ -721,7 +722,7 @@ let declare_projections indsp ~kind ~inhabitant_id flags ?fieldlocs fieldimpls =
   in
   let univs = match mib.mind_universes with
     | Template _ -> UState.Monomorphic_entry (Univ.ContextSet.empty, Univ.Level.Map.empty)
-    | Polymorphic auctx -> UState.Polymorphic_entry (UVars.AbstractContext.repr auctx)
+    | Polymorphic (auctx, variances) -> UState.Polymorphic_entry (UVars.AbstractContext.repr auctx, Option.map (fun _ -> Infer_variances) variances)
   in
   let univs = univs, UnivNames.empty_binders in
   let elim_cstrs_map = Cmap.empty in
@@ -977,8 +978,9 @@ let declare_class_constant entry (data:Data.t) =
     | UState.Monomorphic_entry (_, subst), ubinders ->
       (* the universes are declared with the class, the projection shares them *)
       UVars.Instance.empty, (UState.Monomorphic_entry (Univ.ContextSet.empty, subst), ubinders)
-    | UState.Polymorphic_entry uctx, _ ->
-      UVars.UContext.instance uctx, univs
+    | UState.Polymorphic_entry (uctx, variances), ubinders ->
+      UVars.UContext.instance uctx,
+      (UState.Polymorphic_entry (uctx, Option.map (fun _ -> Entries.Infer_variances) variances), ubinders)
   in
   let cstu = (cst, inst) in
   let binder =

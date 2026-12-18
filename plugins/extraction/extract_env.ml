@@ -114,7 +114,8 @@ module Visit : VISIT = struct
     spec_iter_references (fun r -> add_ref v r) (fun r -> add_ref v r) (fun r -> add_ref v r) spec
 end
 
-let get_mono_inst_univs uctx = InfvInst.generate uctx
+let get_mono_inst_univs = function
+  (uctx, _variances) -> InfvInst.generate uctx
 
 let get_mono_inst = function
 | SFBconst cb -> get_mono_inst_univs cb.const_universes

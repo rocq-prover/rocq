@@ -3188,6 +3188,7 @@ let interp_elim_constraints env evd cstrs =
 
 let interp_univ_decl ?sigma env decl =
   let open UState in
+  let variances = decl.univdecl_variances in
   let evd = match sigma with Some sigma -> sigma | None -> Evd.from_env env in
   let evd, qualities = List.fold_left_map (fun evd lid ->
       Evd.new_quality_variable ?loc:lid.loc ~name:lid.v evd)
@@ -3207,48 +3208,16 @@ let interp_univ_decl ?sigma env decl =
     univdecl_elim_constraints = elim_cstrs;
     univdecl_instance = instance;
     univdecl_extensible_instance = decl.univdecl_extensible_instance;
+    univdecl_variances = variances;
     univdecl_univ_constraints = univ_cstrs;
     univdecl_extensible_constraints = decl.univdecl_extensible_constraints;
   }
   in evd, decl
 
-let interp_cumul_univ_decl env decl =
-  let open UState in
-  let binders = List.map fst decl.univdecl_instance in
-  let variances = Array.map_of_list snd decl.univdecl_instance in
-  let evd = Evd.from_env env in
-  let evd, qualities = List.fold_left_map (fun evd lid ->
-      Evd.new_quality_variable ?loc:lid.loc ~name:lid.v evd)
-      evd
-      decl.univdecl_qualities
-  in
-  let evd, instance = List.fold_left_map (fun evd lid ->
-      Evd.new_univ_level_variable ?loc:lid.loc univ_rigid ~name:lid.v evd)
-      evd
-      binders
-  in
-  let evd, univ_cstrs = interp_univ_constraints env evd decl.univdecl_univ_constraints in
-  let evd, elim_cstrs = interp_elim_constraints env evd decl.univdecl_elim_constraints in
-  let decl = {
-    univdecl_qualities = qualities;
-    univdecl_extensible_qualities = decl.univdecl_extensible_qualities;
-    univdecl_elim_constraints = elim_cstrs;
-    univdecl_instance = instance;
-    univdecl_extensible_instance = decl.univdecl_extensible_instance;
-    univdecl_univ_constraints = univ_cstrs;
-    univdecl_extensible_constraints = decl.univdecl_extensible_constraints;
-  }
-  in
-  evd, decl, variances
-
 let interp_univ_decl_opt ?sigma env l =
   match l with
   | None -> (match sigma with Some sigma -> sigma | None -> Evd.from_env env), UState.default_univ_decl
   | Some decl -> interp_univ_decl ?sigma env decl
-
-let interp_cumul_univ_decl_opt env = function
-  | None -> Evd.from_env env, UState.default_univ_decl, [| |]
-  | Some decl -> interp_cumul_univ_decl env decl
 
 let interp_mutual_univ_decl_opt env udecls =
   let udecl =
@@ -3260,6 +3229,9 @@ let interp_mutual_univ_decl_opt env udecls =
         let open UState in
         let lsu = ls.univdecl_instance and usu = us.univdecl_instance in
         if not (CList.for_all2eq (fun x y -> Id.equal x.CAst.v y.CAst.v) lsu usu) then
+          CErrors.user_err Pp.(str "Mutual definitions should all have the same universe binders.");
+        let lsv = ls.univdecl_variances and usv = us.univdecl_variances in
+        if not (Option.equal (CList.for_all2eq (Option.equal UVars.Variance.equal)) lsv usv) then
           CErrors.user_err Pp.(str "Mutual definitions should all have the same universe binders.");
         Some us) udecls None
   in

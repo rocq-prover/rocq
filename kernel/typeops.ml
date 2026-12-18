@@ -479,9 +479,12 @@ let type_case_scrutinee env (mib, _mip) (u', largs) u pms (pctx, p) c =
   in
   (* We use l2r:true for compat with old versions which used CONV with arguments
      flipped. It is relevant for performance eg in bedrock / Kami. *)
-  let qcst, ucst = match mib.mind_variance with
-  | None -> UVars.enforce_eq_instances u u' (UVars.QPairSet.empty, Univ.UnivConstraints.empty)
-  | Some variance -> UVars.enforce_leq_variance_instances variance u' u (UVars.QPairSet.empty, Univ.UnivConstraints.empty)
+  let qcst, ucst = match Declareops.inductive_variances mib with
+  | None -> UVars.enforce_eq_instances u u'
+                                             (UVars.QPairSet.empty, Univ.UnivConstraints.empty)
+  | Some variance ->
+     UVars.enforce_leq_variance_instances ~nargs:UVars.FullyApplied variance u' u
+       (UVars.QPairSet.empty, Univ.UnivConstraints.empty)
   in
   let () = check_pconstraints (qcst, ucst) env in
   let subst = Vars.subst_of_rel_context_instance_list pctx (realargs @ [c]) in
@@ -712,11 +715,11 @@ and execute_aux tbl env cstr =
         let mib, mip = Inductive.lookup_mind_specif env ci.ci_ind in
         let pmst = execute_array tbl env pms in
         let pms = Array.map self pms in
-        let cst, params = match Declareops.inductive_template mib with
-        | None ->
+        let cst, params = match mib.mind_universes with
+        | Polymorphic _ ->
           let cst = Inductive.instantiate_inductive_constraints mib u in
           cst, mib.mind_params_ctxt
-        | Some _ ->
+        | Template _ ->
           let args = make_param_univs env (ci.ci_ind, u) (mib, mip) pms pmst in
           let (cst, params, _) = instantiate_template_universes mib args in
           cst, params
@@ -967,7 +970,7 @@ let type_of_prim env u t =
                        tr_type n arg_ty, nary_op (n + 1) ret_ty r)
   in
   let params, args_ty, ret_ty = types t in
-  assert (UVars.AbstractContext.size (univs t) = UVars.Instance.length u);
+  assert (UVars.AbstractContext.size (fst (univs t)) = UVars.Instance.length u);
   Vars.subst_instance_constr u
     (Term.it_mkProd_or_LetIn (nary_op 0 ret_ty args_ty) params)
 

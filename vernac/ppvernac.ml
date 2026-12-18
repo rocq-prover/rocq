@@ -109,12 +109,15 @@ let pr_univ_decl_qualities l extensible =
   if List.is_empty l then mt()
   else prlist_with_sep spc pr_lident l ++ strbrk " ; "
 
-let pr_univ_decl_instance l extensible =
-  prlist_with_sep spc pr_lident l ++
-  (if extensible then str"+" else mt ())
+let pr_opt_variances l v =
+  match v with
+  | None -> prlist_with_sep spc pr_lident l
+  | Some v ->
+     let l = List.combine l v in
+     prlist_with_sep spc pr_variance_lident l
 
-let pr_cumul_univ_decl_instance l extensible =
-  prlist_with_sep spc pr_variance_lident l ++
+let pr_univ_decl_instance l v extensible =
+  pr_opt_variances l v ++
   (if extensible then str"+" else mt ())
 
 let pr_univ_decl_constraints elims univs extensible =
@@ -130,26 +133,12 @@ let pr_universe_decl l =
   | Some l ->
     str"@{" ++
     pr_univ_decl_qualities l.univdecl_qualities l.univdecl_extensible_qualities ++
-    pr_univ_decl_instance l.univdecl_instance l.univdecl_extensible_instance ++
-    pr_univ_decl_constraints l.univdecl_elim_constraints l.univdecl_univ_constraints l.univdecl_extensible_constraints ++
-    str "}"
-
-let pr_cumul_univ_decl l =
-  let open UState in
-  match l with
-  | None -> mt ()
-  | Some l ->
-    str"@{" ++
-    pr_univ_decl_qualities l.univdecl_qualities l.univdecl_extensible_qualities ++
-    pr_cumul_univ_decl_instance l.univdecl_instance l.univdecl_extensible_instance ++
+    pr_univ_decl_instance l.univdecl_instance l.univdecl_variances l.univdecl_extensible_instance ++
     pr_univ_decl_constraints l.univdecl_elim_constraints l.univdecl_univ_constraints l.univdecl_extensible_constraints ++
     str "}"
 
 let pr_ident_decl (lid, l) =
   pr_lident lid ++ pr_universe_decl l
-
-let pr_cumul_ident_decl (lid, l) =
-  pr_lident lid ++ pr_cumul_univ_decl l
 
 let string_of_fqid fqid =
   String.concat "." (List.map Id.to_string fqid)
@@ -971,7 +960,7 @@ let pr_synpure_vernac_expr v =
     let pr_oneind key (((coe,iddecl),(indupar,indpar),s,lc),ntn) =
       hov 0 (
         str key ++ spc() ++
-        str(match coe with AddCoercion -> "> " | NoCoercion -> "") ++ pr_cumul_ident_decl iddecl ++
+        str(match coe with AddCoercion -> "> " | NoCoercion -> "") ++ pr_ident_decl iddecl ++
         pr_and_type_binders_arg indupar ++
         pr_opt (fun p -> str "|" ++ spc() ++ pr_and_type_binders_arg p) indpar ++
         pr_opt (fun s -> str":" ++ spc() ++ pr_lconstr_expr s) s ++
@@ -1049,6 +1038,10 @@ let pr_synpure_vernac_expr v =
     return (
       hov 2 (keyword "Constraint" ++ spc () ++
              prlist_with_sep (fun _ -> str",") pr_pconstraint v)
+    )
+  | VernacCumulativityTransparent gr ->
+     return (
+      hov 2 (keyword "Cumulativity Transparent" ++ spc () ++ pr_smart_global gr)
     )
 
   (* Gallina extensions *)

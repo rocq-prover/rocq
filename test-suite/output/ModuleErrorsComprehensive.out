@@ -39,7 +39,9 @@ Signature components for field x do not match: expected type
 File "./output/ModuleErrorsComprehensive.v", line 92, characters 0-55:
 The command has indeed failed with message:
 Signature components for field I do not match:
-a cumulative declaration was expected, but a non-cumulative declaration was found.
+incompatible variance information:  (= (* for typing) in term) but expected
+*
+(incompatible variances).
 File "./output/ModuleErrorsComprehensive.v", line 101, characters 0-52:
 The command has indeed failed with message:
 Signature components for field x do not match:
@@ -87,7 +89,9 @@ incompatible polymorphic binders: got @{u v | v < u} but expected
 File "./output/ModuleErrorsComprehensive.v", line 197, characters 0-55:
 The command has indeed failed with message:
 Signature components for field I do not match:
-incompatible variance information.
+incompatible variance information:  (= (* for typing) in term) but expected
+(+ (* for typing) in term)
+(incompatible variances).
 File "./output/ModuleErrorsComprehensive.v", line 205, characters 2-24:
 The command has indeed failed with message:
 Signature components for field t do not match:

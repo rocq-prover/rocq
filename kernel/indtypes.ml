@@ -486,9 +486,10 @@ let sec_univs_instance secunivs =
   let open UVars in
   List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
 
-let build_inductive env ~in_section ~sec_univs ~hyps names prv univs variance
+let build_inductive env ~sec_univs ~hyps names prv univs sec_variance
     paramsctxt kn isrecord isfinite inds nmr recargs not_prim_or_has_eta =
   let ntypes = Array.length inds in
+  (* Compute the set of used section variables *)
   let nparamargs = Context.Rel.nhyps paramsctxt in
   let univctx = match univs with Template _ -> empty_universes | Polymorphic univs -> univs in
   let u = UVars.make_abstract_instance (universes_context univctx) in
@@ -571,29 +572,17 @@ let build_inductive env ~in_section ~sec_univs ~hyps names prv univs variance
         mind_reloc_tbl = rtbl;
       } in
   let packets = Array.map3_i build_one_packet names inds recargs in
-  let univ_hyps = sec_univs_instance sec_univs in
-  let variance, sec_variance = match variance with
-    | None -> None, None
-    | Some variance ->
-      if not in_section then Some variance, None
-      else
-        (* no variance for qualities *)
-        let _nsecq, nsecu = UVars.Instance.length univ_hyps in
-        Some (Array.sub variance nsecu (Array.length variance - nsecu)),
-        Some (Array.sub variance 0 nsecu)
-  in
   (* Build the mutual inductive *)
   { mind_finite = isfinite;
     mind_aliasing = None;
     mind_hyps = hyps;
     mind_univ_ctx = sec_univs;
-    mind_univ_hyps = univ_hyps;
+    mind_univ_hyps = sec_univs_instance sec_univs;
     mind_nparams = nparamargs;
     mind_nparams_rec = nmr;
     mind_params_ctxt = paramsctxt;
     mind_packets = packets;
     mind_universes = univs;
-    mind_variance = variance;
     mind_sec_variance = sec_variance;
     mind_private = prv;
     mind_typing_flags = Environ.typing_flags env;
@@ -604,8 +593,7 @@ let build_inductive env ~in_section ~sec_univs ~hyps names prv univs variance
 
 let check_inductive env ~sec_univs kn mie =
   (* First type-check the inductive definition *)
-  let in_section = Option.has_some sec_univs in
-  let (env_ar_par, hyps, sec_univs, univs, variance, record, not_prim_reason_or_has_eta, paramsctxt, inds) =
+  let (env_ar_par, hyps, sec_univs, univs, sec_variance, record, not_prim_reason_or_has_eta, paramsctxt, inds) =
     IndTyping.typecheck_inductive env ~sec_univs mie
   in
   (* Then check positivity conditions *)
@@ -619,7 +607,8 @@ let check_inductive env ~sec_univs kn mie =
   in
   (* Build the inductive packets *)
   let mib =
-    build_inductive env ~in_section ~sec_univs ~hyps names mie.mind_entry_private univs variance
+    build_inductive env ~sec_univs ~hyps names mie.mind_entry_private
+      univs sec_variance
       paramsctxt kn record mie.mind_entry_finite
       inds nmr recargs not_prim_reason_or_has_eta
   in

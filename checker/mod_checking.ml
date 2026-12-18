@@ -52,7 +52,9 @@ let check_constant_declaration env st kn cb =
   Flags.if_verbose Feedback.msg_notice (str "  checking cst:" ++ KerName.print kn);
   let env = CheckFlags.set_local_flags cb.const_typing_flags env in
   let env =
-    let ctx = UVars.AbstractContext.repr cb.const_universes in
+    let (auctx, _variances) = cb.const_universes in
+    (* FIXME check variances *)
+    let ctx = UVars.AbstractContext.repr auctx in
     (* [env] contains De Bruijn universe variables *)
     let () = check_ucontext ctx env in
     let env = push_context ~strict:false ctx env in
@@ -121,7 +123,7 @@ let check_quality_mask env qmask lincheck =
 
 let check_instance_mask env udecl umask lincheck =
   match udecl, umask with
-    | uctx, (qmask, umask) ->
+    | (uctx, _), (qmask, umask) ->
         let lincheck = Array.fold_left_i (fun i lincheck mask -> check_quality_mask env mask lincheck) lincheck qmask in
         let lincheck = Array.fold_left_i (fun i lincheck mask -> Partial_subst.maybe_add_univ mask () lincheck) lincheck umask in
         if (Array.length qmask, Array.length umask) <> UVars.AbstractContext.size uctx then CErrors.anomaly Pp.(str "Bad univ mask length.");

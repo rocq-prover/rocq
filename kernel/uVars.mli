@@ -16,22 +16,179 @@ open Sorts
 
 module Variance :
 sig
-  (** A universe position in the instance given to a cumulative
-     inductive can be the following. Note there is no Contravariant
-     case because [forall x : A, B <= forall x : A', B'] requires [A =
-     A'] as opposed to [A' <= A]. *)
-  type t = Irrelevant | Covariant | Invariant
+  (** A universe variance in the instance given to a cumulative
+     inductive or definition can be the following. *)
+  type t = Irrelevant | Covariant | Contravariant | Invariant
 
-  (** [check_subtype x y] holds if variance [y] is also an instance of [x] *)
-  val check_subtype : t -> t -> bool
+  (** [le x y] holds if variance [x] is also an instance of [y].
+    I.e. [x] is smaller than [y] for the order
 
+    Irrelevant <= Covariant, Contravariant <= Invariant
+
+            (=) Invariant
+              |   |
+              v   v
+    (+) Covariant  (-) Contravariant
+              |   |
+              v   v
+            * Irrelevant
+    *)
+  val le : t -> t -> bool
+
+  (** [sup x y] computes the supremum of [x] and [y] for the order above *)
   val sup : t -> t -> t
+
+  val sup_variances : t list -> t option
+  (** [sup_variances l] computes the supremum of all the given variances, returning [None]
+    if the list is empty *)
 
   val pr : t -> Pp.t
 
   val equal : t -> t -> bool
 
+  val opp : t -> t
+  (** Flips Co and Contra variance, no-op on Invariant and Irrelevant *)
 end
+
+type application = FullyApplied | NumArgs of int
+val is_applied : application -> int -> bool
+val is_applied_enough : application -> int -> bool
+
+module Position :
+sig
+  type t =
+  | InBinder of int
+  | InTopFixBinder of int
+  | InTerm | InType
+
+  val equal : t -> t -> bool
+  val le : t -> t -> bool
+
+  val pr : t -> Pp.t
+
+  (* Lifting for binder positions *)
+  val lift : int -> t -> t
+end
+
+(** {6 Variance occurrences} *)
+
+type impred_qvars_status =
+  | Predicative
+  | Impredicative of Sorts.QVar.Set.t
+  (** Set of potentially impredicative QVars under which the universe lives.
+    If there is an occurrence under a non-impredicative QVar somewhere,
+    this is empty. *)
+type impred_qvars = impred_qvars_status option (* None = not occurring *)
+
+val impred_qvars_of_quality : Quality.t -> impred_qvars_status
+val update_impred_qvars : (Sorts.QVar.t -> Quality.t option) -> impred_qvars -> impred_qvars
+val pr_impred_qvars : impred_qvars -> Pp.t
+val union_impred_qvars : impred_qvars -> impred_qvars -> impred_qvars
+
+module VariancePair :
+sig
+
+  type t =
+  { cumul_variance : Variance.t;
+    typing_variance : Variance.t }
+
+  val cumul_variance : t -> Variance.t
+  val typing_variance : t -> Variance.t
+
+  val irrelevant_pair : t
+
+  val equal : t -> t -> bool
+  val le : t -> t -> bool
+
+  val sup : t -> t -> t
+
+  val pr : t -> Pp.t
+
+  val sup_cumul_variances : t -> t -> Variance.t
+  val sup_typing_variances : t -> t -> Variance.t
+
+end
+
+module VariancePos :
+sig
+  type t = Variance.t * Position.t
+
+  val make : Variance.t -> Position.t -> t
+  val pr : t -> Pp.t
+  val equal : t -> t -> bool
+  val le : t -> t -> bool
+  val lift : int -> t -> t
+
+  val variance : application -> t -> Variance.t
+end
+
+module VarianceOccurrence :
+sig
+
+  (** Irrelevance and not appearing are represented both by [None] *)
+  type t =
+    { in_binders : VariancePair.t option * int list;
+      in_topfix_binders : VariancePair.t option * int list;
+      (** Supremum of the variances, binders where the level occurs *)
+      in_term : VariancePair.t option;
+      in_type : VariancePair.t option;
+      under_impred_qvars : impred_qvars }
+
+  val default_occ : t
+
+  val lift : int -> t -> t
+  (** [lift n occ] Lifts the [InBinder] annotation in [occ] by [n] *)
+
+  val pr : t -> Pp.t
+
+  val le : t -> t -> bool
+  val equal : t -> t -> bool
+
+  val typing_variances : t -> Variance.t
+
+  type input_universe = bool
+
+  val typing_and_cumul_variance : nargs:int -> t ->
+    input_universe * VariancePair.t
+
+  val typing_and_cumul_variance_app : ?with_type:bool -> application -> t ->
+    input_universe * VariancePair.t
+
+  val variance_app : application -> t -> VariancePair.t
+
+  val under_impred_qvars : t -> impred_qvars
+
+end
+
+module Variances :
+sig
+  type t
+
+  val make : VarianceOccurrence.t array -> t
+
+  val repr : t -> VarianceOccurrence.t array
+
+  val lift : int -> t -> t
+
+  val split : int -> t -> t * t
+  val append : t -> t -> t
+
+  val pr : t -> Pp.t
+
+  val le : t -> t -> bool
+  val equal : t -> t -> bool
+
+  val equal_cumul : t -> t -> bool
+
+  val eq_sizes : t -> t -> bool
+
+  (** True if at least one cumulativity variance is not [Invariant] *)
+  val cumulative : t -> bool
+
+  val is_empty : t -> bool
+end
+
+type variances = Variances.t
 
 (** {6 Universe instances} *)
 
@@ -66,7 +223,7 @@ sig
   val hash : t -> int
   (** Hash value *)
 
-  val pr : Sorts.printer -> ?variance:Variance.t array -> t -> Pp.t
+  val pr : Sorts.printer -> ?variances:variances -> t -> Pp.t
   (** Pretty-printing, no comments *)
 
   val levels : t -> Quality.Set.t * Level.Set.t
@@ -91,8 +248,8 @@ type 'a pconstraints_function = 'a -> 'a -> QPairSet.t * UnivConstraints.t -> QP
 
 val enforce_eq_instances : Instance.t pconstraints_function
 
-val enforce_eq_variance_instances : Variance.t array -> Instance.t pconstraints_function
-val enforce_leq_variance_instances : Variance.t array -> Instance.t pconstraints_function
+val enforce_eq_variance_instances : nargs:application -> Variances.t -> Instance.t pconstraints_function
+val enforce_leq_variance_instances : nargs:application -> Variances.t -> Instance.t pconstraints_function
 
 type 'a puniverses = 'a * Instance.t
 val out_punivs : 'a puniverses -> 'a
@@ -151,7 +308,7 @@ sig
   val to_context_set : t -> Sorts.QContextSet.t * Univ.ContextSet.t
   (** Discard the names and order of the universes *)
 
-  val pr : Sorts.printer -> ?variance:Variance.t array -> t -> Pp.t
+  val pr : Sorts.printer -> ?variances:variances -> t -> Pp.t
 end
 (** A value in a universe context. *)
 type 'a in_universe_context = 'a * UContext.t
@@ -201,7 +358,7 @@ sig
   val refine_names : bound_names -> t -> t
   (** Use names to name the possibly yet unnamed universes *)
 
-  val pr : Sorts.printer -> ?variance:Variance.t array -> t -> Pp.t
+  val pr : Sorts.printer -> ?variances:variances -> t -> Pp.t
 end
 
 type 'a univ_abstracted = {
@@ -247,6 +404,8 @@ val subst_sort_level_quality : sort_level_subst -> Quality.t -> Quality.t
 val subst_sort_level_sort : sort_level_subst -> Sorts.t -> Sorts.t
 
 val subst_sort_level_relevance : sort_level_subst -> relevance -> relevance
+
+val subst_sort_level_variances : sort_level_subst -> Variances.t -> Variances.t
 
 (** Substitution of instances *)
 val subst_instance_instance : Instance.t -> Instance.t -> Instance.t

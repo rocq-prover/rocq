@@ -492,8 +492,6 @@ let compute_section_universes ctx inds =
   let used = Vars.universes_of_named_context ~init:used ctx in
   used
 
-(* The section universe contexts restricted to the universes used by the
-   inductive types, and the ones they are constrained with. *)
 let used_section_universes sec_univs univs ctx inds =
   match sec_univs with
   | None -> []
@@ -501,7 +499,7 @@ let used_section_universes sec_univs univs ctx inds =
     match univs with
     | Entries.Monomorphic_ind_entry -> []
     | Entries.Template_ind_entry _ -> []
-    | Entries.Polymorphic_ind_entry uctx ->
+    | Entries.Polymorphic_ind_entry (uctx, _) ->
       let used = compute_section_universes ctx inds in
       let _qcstrs, ucstrs = UContext.constraints (AbstractContext.repr uctx) in
       let used = Univ.UnivConstraints.levels ~init:used ucstrs in
@@ -516,17 +514,16 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
   mind_check_names env mie;
   assert (List.is_empty (Environ.rel_context env));
 
-  (* Abstract universes *)
   let env_univs, univs, template = match mie.mind_entry_universes with
   | Monomorphic_ind_entry ->
     env, None, None
   | Template_ind_entry { uctx = auctx; default_univs } ->
     let env = Environ.Internal.push_template_context (AbstractContext.repr auctx) env in
     env, None, Some (default_univs, auctx)
-  | Polymorphic_ind_entry auctx ->
+  | Polymorphic_ind_entry (auctx, variances) ->
     let () = check_ucontext (AbstractContext.repr auctx) env in
     let env = Environ.push_context (AbstractContext.repr auctx) env in
-    env, Some auctx, None
+    env, Some (auctx, variances), None
   in
 
   let params = mie.mind_entry_params in
@@ -594,37 +591,42 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
         let data = List.map map data in
         data, Some None, Some reason (* back to FakeRecord with a reason why *)
   in
-
   let hyps = used_section_variables env data in
-  let sec_univs' = used_section_universes sec_univs mie.mind_entry_universes hyps data in
+  let sec_univs = used_section_universes sec_univs mie.mind_entry_universes hyps data in
 
-  let variance = match mie.mind_entry_variance with
-    | None -> None
-    | Some variances ->
+
+  let univs, sec_variance =
       match univs with
       | None ->
-        CErrors.user_err Pp.(str "Inductive cannot be both monomorphic and universe cumulative.")
-      | Some auctx ->
-        (* no variance for qualities *)
-        let _qualities, univs = Instance.to_array @@ UContext.instance @@ AbstractContext.repr auctx in
-        let univs = Array.map2 (fun a b -> a,b) univs variances in
-        let univs = match sec_univs with
-          | None -> univs
-          | Some _ ->
-            (* no variance for qualities *)
-            let _, sec_univs = UVars.Instance.to_array (sec_univs_instance sec_univs') in
-            let sec_univs = Array.map (fun u -> u, None) sec_univs in
-            Array.append sec_univs univs
+        begin match template with
+        | None -> Polymorphic Declareops.empty_universes, None
+        | Some templ -> Template templ, None
+        end
+      | Some (auctx, variance) ->
+        assert (Option.is_empty template);
+        let variance, sec_variance = match variance with
+        | None -> None, None
+        | Some variances ->
+          (* no variance for qualities *)
+          let _qualities, univs = Instance.to_array @@ UContext.instance (AbstractContext.repr auctx) in
+          let univs =
+            match variances with
+            | Infer_variances -> Array.map (fun a -> a, None) univs
+            | Check_variances variances -> Array.map2 (fun a b -> a,Some b) univs (UVars.Variances.repr variances)
+          in
+          let arities, ctors = List.split @@ List.map (fun (_, arity, lc) -> (arity, lc)) blocks in
+          let variance, sec_variance = InferCumulativity.infer_inductive ~env:env_univs ~env_ar_par
+            ~evars:(CClosure.default_evar_handler env)
+            ~in_ctx:hyps
+            ~sec_univs:(Some (sec_univs_instance sec_univs))
+            ~params
+            ~arities
+            ~ctors
+            univs
+          in Some variance, sec_variance
         in
-        let arities, ctors = List.split @@ List.map (fun (_, arity, lc) -> (arity, lc)) blocks in
-        let nparams = Context.Rel.length params in
-        let variances =
-          InferCumulativity.infer_inductive ~env_params ~env_ar_par ~nparams
-            ~arities ~ctors univs
-        in
-        Some variances
+        Polymorphic (auctx, variance), sec_variance
   in
-
   let check_packet env (_, _, univ_info, _) =
     if not (List.is_empty univ_info.missing)
     then raise (InductiveError (env, MissingUnivConstraints (univ_info.missing,univ_info.ind_univ)));
@@ -635,10 +637,4 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
     ((arity, lc), b, univs.ind_squashed, relies_on_indices_not_mattering)
   in
   let data = List.map map data in
-  let univs = match univs, template with
-    | None, None -> Polymorphic Declareops.empty_universes
-    | None, Some templ -> Template templ
-    | Some auctx, None -> Polymorphic auctx
-    | Some _, Some _ -> assert false
-  in
-  env_ar_par, hyps, sec_univs', univs, variance, record, not_prim_reason_or_has_eta, params, Array.of_list data
+  env_ar_par, hyps, sec_univs, univs, sec_variance, record, not_prim_reason_or_has_eta, params, Array.of_list data

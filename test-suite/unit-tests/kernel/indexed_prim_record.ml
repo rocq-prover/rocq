@@ -39,7 +39,6 @@ let reject_indexed_prim_record () =
       ];
     }];
     mind_entry_universes = Monomorphic_ind_entry;
-    mind_entry_variance = None;
     mind_entry_private = None;
   } in
   let rejected =
@@ -66,7 +65,6 @@ let reject_letin_arity_prim_record () =
       ];
     }];
     mind_entry_universes = Monomorphic_ind_entry;
-    mind_entry_variance = None;
     mind_entry_private = None;
   } in
   let rejected =
@@ -94,7 +92,6 @@ let accept_non_indexed_prim_record () =
         ];
       }];
       mind_entry_universes = Monomorphic_ind_entry;
-      mind_entry_variance = None;
       mind_entry_private = None;
     } senv
   in

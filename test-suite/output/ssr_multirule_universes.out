@@ -13,6 +13,13 @@ SORTS:
      Type -> Prop
           -> SProp
      
+
+VARIANCES:
+ ext1.ℓ7
+ ℓ4: infer: = (* for typing) in type,  predicative
+ ℓ3: infer: = (* for typing) in type,  predicative
+ ℓ2: infer: = (* for typing) in type,  predicative
+ i: infer: = in 1st binder,  predicative
 WEAK CONSTRAINTS:
  
 

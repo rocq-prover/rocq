@@ -28,11 +28,9 @@ type inductive_arity = { user_arity : Constr.types; sort : Sorts.t }
 (** Type checking for some inductive entry.
     Returns:
     - environment with inductives + parameters in rel context
-    - used section variables
-    - used section universe contexts
+    - used section variable
     - abstracted universes
-    - checked variance info
-      (variance for section universes is at the beginning of the array)
+    - checked section universes variances
     - record entry (checked to be OK)
     - if primitive record was requested, either: (1) if it's not ok, then why, or (2) whether it has eta
     - parameters
@@ -47,7 +45,7 @@ val typecheck_inductive : env -> sec_univs:UVars.UContext.t list option
   * Constr.named_context
   * UVars.UContext.t list
   * ind_universes
-  * UVars.Variance.t array option
+  * UVars.variances option
   * Names.Id.t array option option
   * (Declarations.has_eta, NotPrimRecordReason.t) result option
   * Constr.rel_context

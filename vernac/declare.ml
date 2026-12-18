@@ -232,6 +232,10 @@ type symbol_entry = {
 let default_univ_entry = UState.Monomorphic_entry (Univ.ContextSet.empty, Univ.Level.Map.empty)
 let default_named_univ_entry = default_univ_entry, UnivNames.empty_binders
 
+let map_variances f = function
+  | Entries.Infer_variances -> Entries.Infer_variances
+  | Entries.Check_variances vs -> Entries.Check_variances (f vs)
+
 let subst_univs usubst c = Vars.subst_univs_level_constr usubst c
 
 (* The substitution either abstracts the universes of a polymorphic entry or
@@ -239,14 +243,16 @@ let subst_univs usubst c = Vars.subst_univs_level_constr usubst c
 let extract_monomorphic = function
   | UState.Monomorphic_entry (ctx, subst) ->
     (Sorts.QVar.Map.empty, subst), Entries.Monomorphic_entry, ctx
-  | UState.Polymorphic_entry uctx ->
+  | UState.Polymorphic_entry (uctx, variances) ->
     let uinst, auctx = UVars.abstract_universes uctx in
     let usubst = UVars.make_instance_subst uinst in
-    usubst, Entries.Polymorphic_entry auctx, Univ.ContextSet.empty
+    let variances = Option.map (map_variances (UVars.subst_sort_level_variances usubst)) variances in
+    usubst, Entries.Polymorphic_entry (auctx, variances), Univ.ContextSet.empty
 
-let instance_of_univs = function
+let instance_of_univs entry =
+  match entry with
   | UState.Monomorphic_entry _, _ -> UVars.Instance.empty
-  | UState.Polymorphic_entry uctx, _ -> UVars.UContext.instance uctx
+  | UState.Polymorphic_entry (uctx, _variances), _ -> (UVars.UContext.instance uctx)
 
 let make_ubinders uctx (univs, ubinders as u) = match univs with
   | UState.Monomorphic_entry (_, subst) -> (UState.Monomorphic_entry (uctx, subst), ubinders)
@@ -291,7 +297,7 @@ let make_univs_immediate_private_mono ~initial_euctx ~uctx ~udecl ~eff ~used_uni
 let make_univs_immediate_private_poly ~poly ~uctx ~udecl ~eff ~used_univs body typ =
   let used_univs_typ, used_univs = universes_of_body_type ~used_univs body typ in
   let uctx' = UState.restrict uctx used_univs_typ in
-  let utyp = UState.check_univ_decl ~poly uctx' udecl in
+  let utyp = UState.check_univ_decl ~poly ~kind:PolyFlags.Definition uctx' udecl in
   let ubody =
     let uctx = UState.restrict uctx used_univs in
     (* XXX we don't check anything on sort variables *)
@@ -312,7 +318,7 @@ let make_univs_immediate_default ~poly ~opaque ~uctx ~udecl ~eff ~used_univs bod
      the actually used universes.
      TODO: check if restrict is really necessary now. *)
   let uctx = UState.restrict uctx used_univs in
-  let utyp = UState.check_univ_decl ~poly uctx udecl in
+  let utyp = UState.check_univ_decl ~poly ~kind:PolyFlags.Definition uctx udecl in
   let utyp = match fst utyp with
     | Polymorphic_entry _ -> utyp
     | Monomorphic_entry (uctx, subst) ->
@@ -339,10 +345,31 @@ let make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~ef
   then make_univs_immediate_private_poly ~poly ~uctx ~udecl ~eff ~used_univs body typ
   else make_univs_immediate_default ~poly ~opaque ~uctx ~udecl ~eff ~used_univs body typ
 
+let extend_variances univs =
+  let open UState in
+  let us, binders = univs in
+  let us = match us with
+  | Monomorphic_entry _ -> us
+  | Polymorphic_entry (uctx, variances) ->
+    let _, ulen = UVars.UContext.size uctx in
+    let extend = function
+    | Entries.Check_variances vars ->
+      let avars = UVars.Variances.repr vars in
+      if Array.length avars = ulen then Entries.Check_variances vars
+      else if Array.length avars > ulen then CErrors.user_err Pp.(str"More variance annotations than bound universes")
+      else CErrors.user_err Pp.(str"More bound universes than variance annotations")
+       (* UVars.Variances.of_array (Array.append avars (Array.make (ulen - Array.length avars) (UVars.(VariancePos.make Variance.Invariant Position.InTerm)))) *)
+    | Entries.Infer_variances -> Entries.Infer_variances
+    in
+    Polymorphic_entry (uctx, Option.map extend variances)
+  in
+  us, binders
+
 (** [univsbody] are universe-constraints attached to the body-only,
    used in vio-delayed opaque constants and private poly universes *)
 let definition_entry_core ?using ?(inline=false) ?types
     ?(univs=default_named_univ_entry) body =
+  let univs = extend_variances univs in
   { proof_entry_body = body;
     proof_entry_secctx = Option.default (MissingUsing None) using;
     proof_entry_type = types;
@@ -772,7 +799,7 @@ let declare_variable ~name ~kind ~typing_flags d =
           let () = DeclareUniv.name_mono_section_univs (fst uctx) in
           let () = Global.push_context_set uctx in
           subst
-        | UState.Polymorphic_entry uctx ->
+        | UState.Polymorphic_entry (uctx, _variances) ->
           let uctx, subst = UnivGen.globalize_section_context uctx in
           let () = Global.push_section_context uctx in
           subst
@@ -793,7 +820,7 @@ let declare_variable ~name ~kind ~typing_flags d =
           let () = DeclareUniv.name_mono_section_univs (fst uctx) in
           let () = Global.push_context_set (Univ.ContextSet.union uctx body_uctx) in
           default_named_univ_entry, subst
-        | UState.Polymorphic_entry uctx ->
+        | UState.Polymorphic_entry (uctx, _variances) ->
           let uctx, subst = UnivGen.globalize_section_context uctx in
           Global.push_section_context uctx;
           let body_uctx, subst = UnivGen.globalize_context_set ~subst body_uctx in
@@ -803,7 +830,7 @@ let declare_variable ~name ~kind ~typing_flags d =
           in
           Global.push_section_context
             (UVars.UContext.of_context_set mk_anon_names (Sorts.QContextSet.empty, body_uctx));
-          (UState.Polymorphic_entry UVars.UContext.empty, UnivNames.empty_binders), subst
+          (UState.Polymorphic_entry (UVars.UContext.empty, None), UnivNames.empty_binders), subst
       in
       let glob = Vars.subst_univs_level_constr (Sorts.QVar.Map.empty, subst) in
       let body = glob body in
@@ -926,8 +953,10 @@ let process_proof ~info:Info.({ udecl; poly }) ?(is_telescope=false) = function
     (* The entries share the global levels replacing their unification levels:
        each entry is made from the universe state where the previous ones are declared *)
     snd (List.fold_left2_map (fun (used_univs, uctx) (body, typ) opaque ->
+        (* FIXME variances already computed in declare_definition for example *)
+        let sigma = UnivVariances.register_universe_variances_of_constr (Global.env ()) (Evd.from_ustate uctx) ?typ body in
         let uctx', univs, used_univs, body =
-          make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~eff ~used_univs body typ in
+          make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx:(Evd.ustate sigma) ~udecl ~eff ~used_univs body typ in
         let uctx = UState.demote_global_univ_entry (fst univs) uctx in
         ((used_univs, uctx), (definition_entry_core ~using ~univs ?types:typ body, uctx')))
         (Univ.Level.Set.empty, uctx) entries opaques)
@@ -1081,7 +1110,8 @@ let declare_possibly_mutual_parameters ~info ~cinfo ~sec_vars typs =
       let uctx = List.fold_right (fun (_, univs) uctx ->
           UState.demote_global_univ_entry (fst univs) uctx) csts uctx in
       let uctx' = UState.restrict uctx (Vars.universes_of_constr typ) in
-      let univs = UState.check_univ_decl ~poly uctx' udecl in
+      let sigma = UnivVariances.register_universe_variances_of_type (Global.env ()) (Evd.from_ustate uctx') (EConstr.of_constr typ) in
+      let univs = UState.check_univ_decl ~poly ~kind:Assumption (Evd.ustate sigma) udecl in
       let typ = Vars.replace_vars subst typ in
       let pe = {
           parameter_entry_secctx = sec_vars;
@@ -1168,6 +1198,7 @@ let declare_definition ~info ~cinfo ~opaque ~obls ~body ?using sigma =
   Option.iter (check_evars_are_solved env sigma) typ;
   check_evars_are_solved env sigma body;
   let poly = info.Info.poly in
+  let sigma = UnivVariances.register_universe_variances_of env sigma ?typ body in
   let sigma = Evd.minimize_universes ~poly sigma in
   let body = EConstr.to_constr sigma body in
   let typ = Option.map (EConstr.to_constr sigma) typ in
@@ -1186,6 +1217,7 @@ let prepare_obligations ~name poly ?types ~body env sigma =
     | Some t -> t
     | None -> Retyping.get_type_of env sigma body
   in
+  let sigma = UnivVariances.register_universe_variances_of env sigma ~typ:types body in
   let sigma, (body, types) = Evarutil.finalize ~abort_on_undefined_evars:false ~poly
       sigma (fun nf -> nf body, nf types)
   in
@@ -1198,10 +1230,11 @@ let prepare_obligations ~name poly ?types ~body env sigma =
 let prepare_parameter ~poly ~udecl ~types sigma =
   let env = Global.env () in
   Pretyping.check_evars_are_solved ~program_mode:false env sigma;
+  let sigma = UnivVariances.register_universe_variances_of_type env sigma types in
   let sigma, typ = Evarutil.finalize ~abort_on_undefined_evars:true ~poly
       sigma (fun nf -> nf types)
   in
-  let univs = Evd.check_univ_decl ~poly sigma udecl in
+  let univs = Evd.check_univ_decl ~poly ~kind:PolyFlags.Assumption sigma udecl in
   let pe = {
       parameter_entry_secctx = None;
       parameter_entry_type = typ;
@@ -1665,11 +1698,13 @@ let declare_mutual_definitions ~pm l =
       CInfo.make ?loc ~name ~typ ~impargs ()) defs first.prg_deps in
   let fixdefs, fixtypes, _ = List.split3 defs in
   let possible_guard = Option.get first.prg_possible_guard in
+  let sigma = UnivVariances.register_universe_variances_of_fix (Global.env ()) (Evd.from_ustate first.prg_uctx) (List.map EConstr.of_constr fixtypes)
+    (List.map (fun x -> Some (EConstr.of_constr x)) fixdefs) in
   (* Declare the recursive definitions *)
   let kns, uctx =
     declare_mutual_definitions_gen ~info:first.prg_info
       ~eff:Evd.empty_side_effects (* FIXME? *)
-      ~uctx:first.prg_uctx ~bodies:fixdefs ~possible_guard ~opaque:first.prg_opaque
+      ~uctx:(Evd.ustate sigma) ~bodies:fixdefs ~possible_guard ~opaque:first.prg_opaque
       ~cinfo:fixitems ?using:first.prg_using ()
   in
   (* Only for the first constant *)
@@ -2209,15 +2244,17 @@ let prepare_proof ?(warn_incomplete=true) { proof; pinfo; sideff } =
     Proof.unfocus_all proof
   in
   let eff = SideEff.make @@ Evd.eval_side_effects evd in
-  let evd = Evd.minimize_universes ~poly evd in
   let to_constr c =
     match EConstr.to_constr_opt evd c with
     | Some p -> p
     | None -> raise_non_ground_proof evd pid c
   in
   let proofs = List.map (fun (_, body, typ) -> (to_constr body, to_constr typ)) initial_goals in
-  let proofs, evd = match pinfo.possible_guard with
-    | None -> proofs, evd
+  let evd = UnivVariances.register_universe_variances_of_proofs (Global.env()) evd proofs in
+  let evd = Evd.minimize_universes ~poly evd in
+  let proofs = List.map (fun (body, typ) -> (Evarutil.nf_evars_universes evd body, Evarutil.nf_evars_universes evd typ)) proofs in
+  let proofs = match pinfo.possible_guard with
+    | None -> proofs
     | Some (possible_guard, fixrelevances) ->
       let env = Safe_typing.push_private_constants (Global.env()) (SideEff.get eff) in
       let fixbodies, fixtypes = List.split proofs in
@@ -2225,7 +2262,7 @@ let prepare_proof ?(warn_incomplete=true) { proof; pinfo; sideff } =
       let rec_declaration = prepare_recursive_declaration pinfo.cinfo fixtypes fixrelevances fixbodies in
       let typing_flags = pinfo.info.typing_flags in
       let proofs, sigma, _ = (make_recursive_bodies ~sigma:evd env ~typing_flags ~possible_guard ~rec_declaration) in
-      proofs, evd
+      proofs
   in
   let proofs = List.map (fun (body, typ) -> (body, Some typ)) proofs in
   let () = if warn_incomplete then check_incomplete_proof evd in
@@ -2379,6 +2416,7 @@ let save_admitted ~pm ~proof =
   let sigma = Evd.from_ustate proof.initial_euctx in
   List.iter (check_type_evars_solved (Global.env()) sigma) typs;
   let sec_vars = compute_proof_using_for_admitted proof.pinfo proof typs iproof in
+  let sigma = UnivVariances.register_universe_variances_of_proof_statements (Global.env ()) sigma typs in
   let sigma = Evd.minimize_universes ~poly sigma in
   let uctx = Evd.ustate sigma in
   let typs = List.map (fun typ -> (EConstr.to_constr sigma typ, uctx)) typs in
@@ -2710,8 +2748,10 @@ let solve_obligation ?check_final prg num tac =
     let name = Internal.get_name prg in
     Proof_ending.End_obligation {name; num; auto; check_final}
   in
+  let etyp = EConstr.of_constr obl.obl_type in
+  let evd = UnivVariances.register_universe_variances_of_type (Global.env ()) evd etyp in
   let cinfo = CInfo.make ?loc:(fallback_loc ~warn:false obl.obl_name None)
-      ~name:obl.obl_name ~typ:(EConstr.of_constr obl.obl_type) ()
+      ~name:obl.obl_name ~typ:etyp ()
   in
   let using =
     let using = Internal.get_using prg in

@@ -428,3 +428,13 @@ let normalize_context_set g ctx (us:UnivFlex.t) {weak_constraints=weak;above_pro
   in
   let us = UnivFlex.normalize us in
   us, (ctx', UnivConstraints.union noneqs eqs)
+
+let update_variances (variances : InferCumulativity.variances) l ls =
+  match Level.Map.find_opt l variances with
+  | None -> variances
+  | Some loccs ->
+    let update_one l' variances =
+      let upd = function None -> None | Some l'occs -> Some (InferCumulativity.sup_occs loccs l'occs) in
+      Level.Map.update l' upd variances
+    in
+    Level.Set.fold update_one ls variances

@@ -20,7 +20,7 @@ type universes_entry =
 | Monomorphic_entry of Univ.ContextSet.t * UVars.universe_level_subst
   (** The context only mentions global levels, the substitution maps the
       unification levels it replaces to them. *)
-| Polymorphic_entry of UVars.UContext.t
+| Polymorphic_entry of UVars.UContext.t * Entries.variance_entry
 
 exception UniversesDiffer
 
@@ -101,8 +101,9 @@ val context : t -> UVars.UContext.t
 
 type named_universes_entry = universes_entry * UnivNames.universe_binders
 
-val univ_entry : poly:PolyFlags.t -> t -> named_universes_entry
-(** Pick from {!context} or {!context_set} based on [poly]. A monomorphic
+val univ_entry : poly:PolyFlags.t -> ?variances:Entries.variance_declaration_entry -> t -> named_universes_entry
+(** Pick from {!context} or {!context_set} based on [poly]. Variances can only be given
+    in the [poly = true] case. A monomorphic
     entry replaces the unification levels by global levels: the ones defined
     to global levels, e.g. by a previous declaration (see
     {!demote_global_univ_entry}), are replaced by them and not declared
@@ -298,19 +299,29 @@ val fix_undefined_variables : t -> t
 (** Universe minimization *)
 val minimize : t -> t
 
+(** Variances *)
+
+val get_variances : t -> InferCumulativity.variances option
+(** The registered variances, merged on the levels defined since their registration *)
+
+val set_variances : t -> InferCumulativity.variances -> t
+
 val collapse_sort_variables : ?except:QVar.Set.t -> only_above_prop:bool -> t -> t
 
-type ('a, 'b, 'c, 'd) gen_universe_decl = {
+type ('a, 'b, 'c, 'd, 'e) gen_universe_decl = {
   univdecl_qualities : 'a;
   univdecl_extensible_qualities : bool;
   univdecl_elim_constraints : 'b;
   univdecl_instance : 'c; (* Declared universes *)
   univdecl_extensible_instance : bool; (* Can new universes be added *)
-  univdecl_univ_constraints : 'd; (* Declared univ constraints *)
+  univdecl_variances : 'd; (* Universe variance information *)
+  univdecl_univ_constraints : 'e; (* Declared univ constraints *)
   univdecl_extensible_constraints : bool; (* Can new constraints (elim or univ) be added *) }
 
+type pre_variances = UVars.Variance.t option list option
+
 type universe_decl =
-  (QVar.t list, Sorts.ElimConstraints.t, Level.t list, Univ.UnivConstraints.t) gen_universe_decl
+  (QVar.t list, Sorts.ElimConstraints.t, Level.t list, pre_variances, Univ.UnivConstraints.t) gen_universe_decl
 
 val default_univ_decl : universe_decl
 
@@ -325,7 +336,8 @@ val default_univ_decl : universe_decl
    When polymorphic, the universes corresponding to
    [decl.univdecl_instance] come first in the order defined by that
    list. *)
-val check_univ_decl : poly:PolyFlags.t -> t -> universe_decl -> named_universes_entry
+val check_univ_decl : poly:PolyFlags.t -> kind:PolyFlags.construction_kind ->
+  t -> universe_decl -> named_universes_entry
 val check_univ_decl_rev : t -> universe_decl -> t * UVars.UContext.t
 val check_uctx_impl : fail:(Pp.t -> unit) -> t -> t -> unit
 

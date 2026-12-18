@@ -1262,8 +1262,8 @@ let make_bl_scheme env handle mind =
     Inductive.inductive_nonrec_rec_paramdecls (mib,u) in
   let bl_goal = compute_bl_goal env handle (ind,u) lnamesparrec nparrec in
   let bl_goal = EConstr.of_constr bl_goal in
-  let univ_poly = Declareops.inductive_is_polymorphic mib in
-  let poly = PolyFlags.of_univ_poly univ_poly in (* FIXME cumulativity not handled *)
+  let univ_poly, cumulative = Declareops.inductive_is_polymorphic mib, Declareops.inductive_is_cumulative mib in
+  let poly = PolyFlags.make ~univ_poly ~cumulative ~collapse_sort_variables:true in
   let uctx = if univ_poly then Evd.ustate (fst (Typing.sort_of env (Evd.from_ustate uctx) bl_goal)) else uctx in
   let (ans, _, _, uctx) = Subproof.build_by_tactic ~poly env ~uctx ~typ:bl_goal
     (compute_bl_tact handle (ind, EConstr.EInstance.make u) lnamesparrec nparrec)

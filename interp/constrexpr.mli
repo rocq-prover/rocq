@@ -50,12 +50,9 @@ type sort_constraint_expr =
   | UnivCst of univ_constraint_expr
   | ElimCst of elim_constraint_expr
 
-type universe_decl_expr = (lident list, elim_constraint_expr list, lident list, univ_constraint_expr list) UState.gen_universe_decl
-type cumul_univ_decl_expr =
-  (lident list, elim_constraint_expr list, (lident * UVars.Variance.t option) list, univ_constraint_expr list) UState.gen_universe_decl
+type universe_decl_expr = (lident list, elim_constraint_expr list, lident list, (UVars.Variance.t option) list option, univ_constraint_expr list) UState.gen_universe_decl
 
 type ident_decl = lident * universe_decl_expr option
-type cumul_ident_decl = lident * cumul_univ_decl_expr option
 type name_decl = lname * universe_decl_expr option
 
 type notation_with_optional_scope = LastLonelyNotation | NotationInScope of string

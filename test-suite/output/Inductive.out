@@ -61,7 +61,8 @@ Expands to: Inductive Inductive.sempty
 Declared in library Inductive, line 44, characters 22-28
 ssig@{q1 q2 q3 ; a b} :
 forall A : Univ@{q1 ; a}, (A -> Univ@{q2 ; b}) -> Univ@{q3 ; max(a,b)}
-(* q1 q2 q3 ; a b |  *)
+(* q1 q2 q3 ; (= in 1st binder, = (* for typing) in term, + in type)a (= in 2nd binder, = (* for typing) in term, + in type)b | 
+    *)
 
 ssig is universe polymorphic
 ssig@{q1 q2 q3 ; a b} may only be eliminated to produce values whose type is in sort quality q3,
@@ -72,8 +73,10 @@ ssig@{q1 q2 q3 ; a b} may only be eliminated to produce values whose type is in 
 Arguments ssig A%_type_scope B%_function_scope
 Expands to: Inductive Inductive.ssig
 Declared in library Inductive, line 48, characters 22-26
-BoxP@{q ; a} : Univ@{q ; a} -> Prop
-(* q ; a |  *)
+BoxP@{q ; a} :
+Univ@{q ; a} -> Prop
+(* q ; (= in 1st binder, = (* for typing) in term)a | 
+    *)
 
 BoxP is universe polymorphic
 BoxP@{q ; a} may only be eliminated to produce values whose type is SProp or Prop,

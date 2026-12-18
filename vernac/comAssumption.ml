@@ -26,7 +26,15 @@ module NamedDecl = Context.Named.Declaration
     - with implicit arguments (impls)
     - with implicit status for discharge (impl)
     - virtually with named universes *)
+
+let clear_entry_variances univs =
+  let open UState in
+  match univs with
+  | Monomorphic_entry _, _ -> univs
+  | Polymorphic_entry (uctx, variances), binders -> Polymorphic_entry (uctx, None), binders
+
 let declare_local ~coe ~try_assum_as_instance ~kind ~univs ~impargs ~impl ~name body typ =
+  let univs = clear_entry_variances univs in
   let decl = match body with
     | None ->
       Declare.SectionLocalAssum {typ; impl; univs}
@@ -50,7 +58,7 @@ let declare_variable ~coe ~kind ~univs ~impargs ~impl ~name typ =
   declare_local ~coe ~try_assum_as_instance:true ~kind:(Decls.IsAssumption kind) ~univs ~impargs ~impl ~name None typ
 
 let instance_of_univ_entry = function
-  | UState.Polymorphic_entry univs -> UVars.UContext.instance univs
+  | UState.Polymorphic_entry (univs, _) -> UVars.UContext.instance univs
   | UState.Monomorphic_entry _ -> UVars.Instance.empty
 
 (** Declares a global axiom/parameter, possibly declaring it:
@@ -100,10 +108,11 @@ let interp_assumption ~program_mode ~poly env sigma impl_env bl c =
   let ty = EConstr.it_mkProd_or_LetIn ty ctx in
   sigma, ty, impls1@impls2
 
-let empty_poly_univ_entry = UState.Polymorphic_entry UVars.UContext.empty, UnivNames.empty_binders
-let clear_univs scope univ =
-  match scope, univ with
-  | Locality.Global _, (UState.Polymorphic_entry _, _ as univs) -> univs
+let empty_poly_univ_entry = UState.Polymorphic_entry (UVars.UContext.empty, None), UnivNames.empty_binders
+let clear_univs scope univs =
+  match scope, univs with
+  | Locality.Global _, (UState.Polymorphic_entry (uctx, _variances), binders) ->
+    UState.Polymorphic_entry (uctx, None), binders
   | _, (UState.Monomorphic_entry (_, subst), _) ->
     (* the universes are declared with the first assumption *)
     UState.Monomorphic_entry (Univ.ContextSet.empty, subst), UnivNames.empty_binders
@@ -116,11 +125,11 @@ let declare_context ~try_global_assum_as_instance ~scope ~univs ?user_warns ~inl
   (* Section universes are declared with the first variable, the other ones
      need to share the same global levels *)
   let univs, ctx = match scope, univs with
-    | Locality.Discharge, (UState.Polymorphic_entry uctx, binders) ->
+    | Locality.Discharge, (UState.Polymorphic_entry (uctx, variances), binders) ->
       let uctx, usubst = UnivGen.globalize_section_context uctx in
       let glob = Vars.subst_univs_level_constr (Sorts.QVar.Map.empty, usubst) in
       let ctx = List.map (fun (id, b, t, infos) -> (id, Option.map glob b, glob t, infos)) ctx in
-      (UState.Polymorphic_entry uctx, binders), ctx
+      (UState.Polymorphic_entry (uctx, variances), binders), ctx
     | _ -> univs, ctx
   in
   let fn i subst d =
@@ -194,11 +203,19 @@ let find_binding_kind id impls =
     | _ -> None in
   Option.default Explicit (CList.find_map find impls)
 
-let interp_context_gen ~program_mode ~poly ~kind ~autoimp_enable ~coercions env sigma l =
+let interp_context_gen scope ~program_mode ~poly ~kind ~autoimp_enable ~coercions env sigma l =
   let initial = sigma in
+  let env0 = env in
   let sigma, (ienv, ((env, ctx), impls, locs)) = interp_named_context_evars ~program_mode ~poly ~autoimp_enable env sigma l in
   (* Note, we must use the normalized evar from now on! *)
   let sigma = solve_remaining_evars all_and_fail_flags env ~initial sigma in
+  let sigma =
+    let as_types, cumul_pb =
+      match scope with
+      | Locality.Discharge -> false, InferCumulativity.Conv
+      | Locality.Global _ -> true, InferCumulativity.Conv
+    in
+    UnivVariances.register_universe_variances_of_named_context env0 sigma ~as_types ~cumul_pb ctx in
   let sigma, ctx = Evarutil.finalize ~poly sigma @@ fun nf ->
     List.map (NamedDecl.map_constr_het (fun x -> x) nf) ctx
   in
@@ -228,8 +245,8 @@ let do_assumptions ~program_mode ~poly ~scope ~kind ?user_warns ~inline l =
     | Locality.Discharge -> None, process_assumptions_no_udecls l in
   let sigma, udecl = interp_univ_decl_opt env udecl in
   let coercions, ctx = local_binders_of_decls ~poly l in
-  let sigma, ctx = interp_context_gen ~program_mode ~poly ~kind ~autoimp_enable:true ~coercions env sigma ctx in
-  let univs = Evd.check_univ_decl ~poly sigma udecl in
+  let sigma, ctx = interp_context_gen scope ~program_mode ~poly ~kind ~autoimp_enable:true ~coercions env sigma ctx in
+  let univs = Evd.check_univ_decl ~poly ~kind:PolyFlags.Assumption sigma udecl in
   let () = Declare.Internal.export_side_effects (Evd.eval_side_effects sigma) in
   declare_context ~try_global_assum_as_instance:false ~scope ~univs ?user_warns ~inline ctx
 
@@ -265,7 +282,7 @@ let do_context ~program_mode ~poly ctx =
     if sec then Discharge
     else Global (if Lib.is_modtype () then ImportDefaultBehavior else ImportNeedQualified)
   in
-  let sigma, ctx = interp_context_gen ~program_mode ~poly ~kind:Context ~autoimp_enable:false ~coercions:Id.Set.empty env sigma ctx in
+  let sigma, ctx = interp_context_gen scope ~program_mode ~poly ~kind:Context ~autoimp_enable:false ~coercions:Id.Set.empty env sigma ctx in
   let univs = Evd.univ_entry ~poly sigma in (* No possibility to enforce variances here *)
   let () = Declare.Internal.export_side_effects (Evd.eval_side_effects sigma) in
   declare_context ~try_global_assum_as_instance:true ~scope ~univs ~inline:Declaremods.NoInline ctx
@@ -278,6 +295,6 @@ let interp_context env sigma ctx =
         let decl = (id, Option.map (Vars.subst_vars subst) b, Vars.subst_vars subst t, impl) in
         (id :: subst, decl :: ctx)) 1 ([],[]) ctx)) in
   let poly = PolyFlags.default in (* FIXME: no poly/sort poly here *)
-  let sigma, ctx = interp_context_gen ~program_mode:false ~poly ~kind:Context ~autoimp_enable:false ~coercions:Id.Set.empty env sigma ctx in
+  let sigma, ctx = interp_context_gen Locality.Discharge ~program_mode:false ~poly ~kind:Context ~autoimp_enable:false ~coercions:Id.Set.empty env sigma ctx in
   let ctx = List.map (fun (id,b,t,(impl,_,_,_)) -> (id.CAst.v,b,t,impl)) ctx in
   sigma, reverse_rel_context_of_reverse_named_context ctx

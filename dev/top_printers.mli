@@ -171,6 +171,13 @@ val ppustate : UState.t -> unit
 val ppconstraints : Univ.UnivConstraints.t -> unit
 val ppqconstraints : Sorts.ElimConstraints.t -> unit
 val ppuniverseconstraints : UnivProblem.Set.t -> unit
+val ppvariance : UVars.Variance.t -> unit
+val ppvariance_pair : UVars.VariancePair.t -> unit
+val ppvariance_pos : UVars.VariancePos.t -> unit
+val ppvariance_occurrence : UVars.VarianceOccurrence.t -> unit
+val ppvariances : UVars.Variances.t -> unit
+val ppinf_status : InferCumulativity.Inf.status -> unit
+val ppinferred_variances : InferCumulativity.variances -> unit
 val ppuniverse_context_future : UVars.UContext.t Future.computation -> unit
 val ppuniverses : UGraph.t -> unit
 val ppqualities : QGraph.t -> unit

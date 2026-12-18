@@ -13,7 +13,6 @@ open Names
 open Constr
 open Term
 open Declarations
-open UVars
 open Cooking
 
 module NamedDecl = Context.Named.Declaration
@@ -24,7 +23,10 @@ let pop_section_univ_ctx = function
   | [] -> []
   | _ :: outer -> outer
 
-let lift_univs info univ_hyps auctx =
+let debug = CDebug.create ~name:"discharge" ()
+
+let lift_univs info univ_hyps univs sec_variance =
+  let (auctx, variances) = univs in
   let info, (qn, un), auctx = lift_poly_univs info auctx in
   let univ_hyps =
     let open UVars.Instance in
@@ -33,7 +35,25 @@ let lift_univs info univ_hyps auctx =
     let us = Array.sub us 0 (Array.length us - un) in
     of_array (qs,us)
   in
-  info, univ_hyps, auctx
+  let variances, sec_variances =
+  match variances, sec_variance with
+  | None, None -> None, None
+  | None, Some _| Some _, None -> assert false
+  | Some variance, Some sec_variance ->
+    (* no variance for qualities *)
+    debug Pp.(fun () -> str"discharging with variances = " ++ UVars.Variances.pr variance ++
+        str " and sec_variance = " ++
+      UVars.Variances.pr sec_variance);
+    let sec_variance = UVars.Variances.repr sec_variance in
+    let sec_variance, newvariance =
+      Array.chop (Array.length sec_variance - un) sec_variance
+    in
+    let newbinders = List.count NamedDecl.is_local_assum (Cooking.named_context_of_cooking_info info) in
+    let variance = UVars.Variances.lift newbinders variance in
+    Some (UVars.Variances.make (Array.append newvariance (UVars.Variances.repr variance))),
+    Some (UVars.Variances.make sec_variance)
+  in
+  info, univ_hyps, (auctx, variances), sec_variances
 
 (********************************)
 (* Discharging opaque proof terms *)
@@ -59,7 +79,7 @@ let cook_opaque_proofterm info c =
 
 let cook_constant env info cb =
   (* Adjust the info so that it is meaningful under the block of quantified universe binders *)
-  let info, univ_hyps, univs = lift_univs info cb.const_univ_hyps cb.const_universes in
+  let info, univ_hyps, univs, sec_variance = lift_univs info cb.const_univ_hyps cb.const_universes cb.const_sec_variance in
   let cache = create_cache info in
   let map c = abstract_as_body cache c in
   let body = match cb.const_body with
@@ -82,6 +102,7 @@ let cook_constant env info cb =
     const_aliasing = (assert (Option.is_empty cb.const_aliasing); None);
     const_body_code = ();
     const_universes = univs;
+    const_sec_variance = sec_variance;
     const_relevance = lift_relevance info cb.const_relevance;
     const_inline_code = cb.const_inline_code;
     const_typing_flags = cb.const_typing_flags;
@@ -162,19 +183,18 @@ let cook_one_ind info cache ~params mip =
   }
 
 let cook_inductive info mib =
-  let info, cache, univ_hyps, mind_universes =
+  let info, cache, univ_hyps, mind_universes, mind_sec_variance =
     match mib.mind_universes with
     | Template {template_param_arguments=levels; template_context; template_concl; template_defaults;} ->
       let cache = create_cache info in
       let sec_levels = List.make (Context.Rel.nhyps (rel_context_of_cooking_cache cache)) None in
       let levels = List.rev_append sec_levels levels in
       assert (UVars.Instance.is_empty mib.mind_univ_hyps);
-      info, cache, mib.mind_univ_hyps,
-      Template {template_param_arguments=levels; template_context; template_concl; template_defaults}
+      info, cache, mib.mind_univ_hyps, Template {template_param_arguments=levels; template_context; template_concl; template_defaults}, None
     | Polymorphic univs ->
-      let info, univ_hyps, univs = lift_univs info mib.mind_univ_hyps univs in
+      let info, univ_hyps, univs, mind_sec_variance = lift_univs info mib.mind_univ_hyps univs mib.mind_sec_variance in
       let cache = create_cache info in
-      info, cache, univ_hyps, Polymorphic univs
+      info, cache, univ_hyps, Polymorphic univs, mind_sec_variance
   in
   let nnewparams = Context.Rel.nhyps (rel_context_of_cooking_cache cache) in
   let mind_params_ctxt = cook_rel_context cache mib.mind_params_ctxt in
@@ -183,18 +203,6 @@ let cook_inductive info mib =
   let mind_hyps =
     List.filter (fun d -> not (Id.Set.mem (NamedDecl.get_id d) names))
       mib.mind_hyps
-  in
-  let mind_variance, mind_sec_variance =
-    match mib.mind_variance, mib.mind_sec_variance with
-    | None, None -> None, None
-    | None, Some _ | Some _, None -> assert false
-    | Some variance, Some sec_variance ->
-      (* no variance for qualities *)
-      let ulen  = snd (AbstractContext.size (universe_context_of_cooking_info info)) in
-      let sec_variance, newvariance =
-        Array.chop (Array.length sec_variance - ulen) sec_variance
-      in
-      Some (Array.append newvariance variance), Some sec_variance
   in
   {
     mind_packets;
@@ -207,7 +215,6 @@ let cook_inductive info mib =
     mind_nparams_rec = mib.mind_nparams_rec + nnewparams;
     mind_params_ctxt;
     mind_universes;
-    mind_variance;
     mind_sec_variance;
     mind_private = mib.mind_private;
     mind_typing_flags = mib.mind_typing_flags;

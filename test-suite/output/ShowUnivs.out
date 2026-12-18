@@ -10,6 +10,11 @@ SORTS:
      Type -> Prop
           -> SProp
      
+
+VARIANCES:
+ w
+ v
+ u
 WEAK CONSTRAINTS:
  
 
@@ -40,6 +45,13 @@ SORTS:
    Type -> Prop
         -> SProp
    
+
+VARIANCES:
+ ℓ5
+ ℓ4
+ ℓ3
+ ℓ2
+ ℓ1
 WEAK CONSTRAINTS:
  
 

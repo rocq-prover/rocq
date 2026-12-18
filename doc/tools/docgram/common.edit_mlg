@@ -170,7 +170,7 @@ DELETE: [
 | test_leftsquarebracket_equal
 | test_sort_qvar
 | test_ltac2_ident
-| test_semicolon_cumul_univ_decl
+| test_semicolon_univ_decl
 | test_univ_cst
 ]
 
@@ -549,7 +549,7 @@ record_definition: [
 
 (* No mixed inductive-record definitions, opt_coercion is meaningless for Inductive *)
 inductive_definition: [
-| cumul_ident_decl binders OPT [ "|" binders ] OPT [ ":" type ] ":=" OPT [ OPT "|" LIST1 constructor SEP "|" ] decl_notations
+| ident_decl binders OPT [ "|" binders ] OPT [ ":" type ] ":=" OPT [ OPT "|" LIST1 constructor SEP "|" ] decl_notations
 ]
 
 (* No mutual recursion, no inductive classes, type must be a sort *)
@@ -641,15 +641,9 @@ univ_level_or_quality: [
 ]
 
 univ_decl: [
-| REPLACE "@{" LIST0 identref OPT "+" ";" LIST0 identref OPT "+" univ_decl_constraints
-| WITH    "@{" OPT [ LIST0 identref OPT "+" ";" ] LIST0 identref  OPT "+"  OPT [ "|" LIST0 sort_constraint SEP "," OPT "+" ] "}"
-| DELETE "@{" LIST0 identref OPT "+" univ_decl_constraints
-]
-
-cumul_univ_decl: [
-| REPLACE "@{" LIST0 identref OPT "+" ";" LIST0 variance_identref OPT "+" univ_decl_constraints
+| REPLACE "@{" LIST0 identref OPT "+" ";" variances_opt OPT "+" univ_decl_constraints
 | WITH "@{" OPT [ LIST0 identref OPT "+" ";" ] LIST0 variance_identref    OPT "+"   OPT [ "|" LIST0 sort_constraint SEP "," OPT "+" ] "}"
-| DELETE "@{" LIST0 variance_identref OPT "+" univ_decl_constraints
+| DELETE "@{" variances_opt OPT "+" univ_decl_constraints
 ]
 
 of_type: [
@@ -2420,9 +2414,9 @@ SPLICE: [
 | firstorder_rhs
 | firstorder_using
 | ref_or_pattern_occ
-| cumul_ident_decl
 | variance
 | variance_identref
+| variances_opt
 | rewriter
 | clause_dft_all
 | or_and_intropattern_loc

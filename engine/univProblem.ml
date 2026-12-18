@@ -17,7 +17,7 @@ type t =
   | QElimTo of Quality.t * Quality.t
   | ULe of Sorts.t * Sorts.t
   | UEq of Sorts.t * Sorts.t
-  | ULub of Level.t * Level.t
+  | ULub of UnivConstraint.kind * Level.t * Level.t
   | UWeak of Level.t * Level.t
 
 let is_trivial = function
@@ -25,11 +25,14 @@ let is_trivial = function
   | QLeq (a, b) | QEq (a, b) -> Quality.equal a b
   | QElimTo (a, b) -> Inductive.raw_eliminates_to a b
   | ULe (u, v) | UEq (u, v) -> Sorts.equal u v
-  | ULub (u, v) | UWeak (u, v) -> Level.equal u v
+  | ULub ((Eq | Le), u, v) | UWeak (u, v) -> Level.equal u v
+  | ULub (Lt, _, _) -> false
 
 let force = function
   | QEq _ | QElimTo _ | QLeq _ | ULe _ | UEq _ | UWeak _ as cst -> cst
-  | ULub (u,v) -> UEq (Sorts.sort_of_univ @@ Universe.make u, Sorts.sort_of_univ @@ Universe.make v)
+  | ULub (Eq, u, v) -> UEq (Sorts.sort_of_univ @@ Universe.make u, Sorts.sort_of_univ @@ Universe.make v)
+  | ULub (Le, u, v) -> ULe (Sorts.sort_of_univ @@ Universe.make u, Sorts.sort_of_univ @@ Universe.make v)
+  | ULub (Lt, u, v) -> ULe (Sorts.sort_of_univ @@ Universe.super (Universe.make u), Sorts.sort_of_univ @@ Universe.make v)
 
 let check_eq_level g u v = UGraph.check_eq_level g u v
 
@@ -57,7 +60,15 @@ module Set = struct
         if Int.equal i 0 then Sorts.compare v v'
         else if Sorts.equal u v' && Sorts.equal v u' then 0
         else i
-      | ULub (u, v), ULub (u', v') | UWeak (u, v), UWeak (u', v') ->
+      | ULub (c, u, v), ULub (c', u', v') ->
+        let i = UnivConstraint.compare_kind c c' in
+        if Int.equal i 0 then
+          let i = Level.compare u u' in
+          if Int.equal i 0 then Level.compare v v'
+          else if c == Eq && Level.equal u v' && Level.equal v u' then 0
+          else i
+        else i
+      | UWeak (u, v), UWeak (u', v') ->
         let i = Level.compare u u' in
         if Int.equal i 0 then Level.compare v v'
         else if Level.equal u v' && Level.equal v u' then 0
@@ -88,7 +99,9 @@ module Set = struct
     | QElimTo (a, b) -> Quality.raw_pr a ++ str " -> " ++ Quality.raw_pr b
     | ULe (u, v) -> Sorts.debug_print u ++ str " <= " ++ Sorts.debug_print v
     | UEq (u, v) -> Sorts.debug_print u ++ str " = " ++ Sorts.debug_print v
-    | ULub (u, v) -> Level.raw_pr u ++ str " /\\ " ++ Level.raw_pr v
+    | ULub (Eq, u, v) -> Level.raw_pr u ++ str " /\\ " ++ Level.raw_pr v
+    | ULub (Le, u, v) -> Level.raw_pr u ++ str " <=fo " ++ Level.raw_pr v
+    | ULub (Lt, u, v) -> Level.raw_pr u ++ str " <fo " ++ Level.raw_pr v
     | UWeak (u, v) -> Level.raw_pr u ++ str " ~ " ++ Level.raw_pr v
 
   let pr c =
@@ -106,7 +119,7 @@ type 'a constraint_function = 'a -> 'a -> Set.t -> Set.t
 
 let enforce_eq_instances_univs strict x y c =
   let mkU u = Sorts.sort_of_univ @@ Universe.make u in
-  let mk u v = if strict then ULub (u, v) else UEq (mkU u, mkU v) in
+  let mk u v = if strict then ULub (Eq, u, v) else UEq (mkU u, mkU v) in
   if not (UVars.eq_sizes (UVars.Instance.length x) (UVars.Instance.length y)) then
     CErrors.anomaly Pp.(str "Invalid argument: enforce_eq_instances_univs called with" ++
                         str " instances of different lengths.");
@@ -127,20 +140,30 @@ let enforce_eq_qualities qs qs' cstrs =
       if Sorts.Quality.equal a b then c else Set.add (QEq (a, b)) c)
     cstrs qs qs'
 
-let compare_cumulative_instances  cv_pb variances u u' cstrs =
-  let make u = Sorts.sort_of_univ @@ Univ.Universe.make u in
+let compare_cumulative_instances ?(flex=false) cv_pb ~nargs variances u u' cstrs =
   let qs, us = UVars.Instance.to_array u
   and qs', us' = UVars.Instance.to_array u' in
   let cstrs = enforce_eq_qualities qs qs' cstrs in
+  let mkU u = Sorts.sort_of_univ @@ Universe.make u in
+  let mk c u v = if flex then ULub (c, u, v) else
+    match c with
+    | Eq -> UEq (mkU u, mkU v)
+    | Le -> ULe (mkU u, mkU v)
+    | Lt -> assert false
+  in
   CArray.fold_left3
     (fun cstrs v u u' ->
        let open UVars.Variance in
-       match v with
+       let v = UVars.VarianceOccurrence.variance_app nargs v in
+       match v.cumul_variance with
        | Irrelevant -> Set.add (UWeak (u,u')) cstrs
        | Covariant ->
          (match cv_pb with
-          | Conversion.CONV -> Set.add (UEq (make u, make u')) cstrs
-          | Conversion.CUMUL -> Set.add (ULe (make u, make u')) cstrs)
-       | Invariant ->
-         Set.add (UEq (make u, make u')) cstrs)
-    cstrs variances us us'
+          | Conversion.CONV -> Set.add (mk Eq u u') cstrs
+          | Conversion.CUMUL -> Set.add (mk Le u u') cstrs)
+       | Contravariant ->
+         (match cv_pb with
+          | Conversion.CONV -> Set.add (mk Eq u u') cstrs
+          | Conversion.CUMUL -> Set.add (mk Le u' u) cstrs)
+       | Invariant -> Set.add (mk Eq u u') cstrs)
+    cstrs (UVars.Variances.repr variances) us us'

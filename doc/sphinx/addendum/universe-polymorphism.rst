@@ -354,6 +354,16 @@ Insufficiently restrictive variance annotations lead to errors:
 
    Fail Polymorphic Cumulative Record bad@{*a} := {p : Type@{a}}.
 
+.. cmd:: Cumulativity Transparent @qualid
+
+   By default, the inference of the variances of universes does not
+   unfold constants: the universes given to a constant are constrained
+   by the variances of the constant's own universes.  This command makes
+   the inference unfold the constant :n:`@qualid` instead, which can
+   give more general variances when :n:`@qualid` does not use all its
+   arguments, as for the identity function or a coercion.  It is also
+   in effect in the files which require the current one.
+
 .. example:: Demonstration of universe variances
 
    .. rocqtop:: in
@@ -542,15 +552,14 @@ Explicit Universes
    | SProp
    | Type
    | @qualid
-   univ_decl ::= @%{ {? {* @ident } {? + } ; } {* @ident } {? + } {? %| {*, @sort_constraint } {? + } } %}
-   cumul_univ_decl ::= @%{ {? {* @ident } {? + } ; } {* {? {| + | = | * } } @ident } {? + } {? %| {*, @sort_constraint } {? + } } %}
+   univ_decl ::= @%{ {? {* @ident } {? + } ; } {* {? {| + | - | = | * } } @ident } {? + } {? %| {*, @sort_constraint } {? + } } %}
    sort_constraint ::= @universe_name {| < | = | <= } @universe_name
    | @sort_quality_var -> @sort_quality_var
 
 The syntax has been extended to allow users to explicitly bind names
 to universes and explicitly instantiate polymorphic definitions.
 
-In :n:`@univ_decl` or in :n:`@cumul_univ_decl`, the :g:`+` sign allows
+In :n:`@univ_decl`, the :g:`+` sign allows
 Rocq to declare additional sorts or universe levels if needed for
 the object being declared.
 In :n:`@univ_annot`, the :g:`+` sign lets Rocq fill out the rest of the

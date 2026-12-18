@@ -228,7 +228,7 @@ type inductive_params_expr = local_binder_expr list * local_binder_expr list opt
 (** If the option is nonempty the "|" marker was used *)
 
 type inductive_expr =
-  cumul_ident_decl with_coercion
+  ident_decl with_coercion
   * inductive_params_expr * constr_expr option
   * constructor_list_or_record_decl_expr
 
@@ -433,6 +433,7 @@ type nonrec synpure_vernac_expr =
   | VernacUniverse of lident list
   | VernacSort of lident list
   | VernacConstraint of sort_constraint_expr list
+  | VernacCumulativityTransparent of qualid or_by_notation
   | VernacAddRewRule of lident * (universe_decl_expr option * constr_expr * constr_expr) list
 
   (* Gallina extensions *)

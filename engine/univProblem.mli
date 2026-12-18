@@ -26,7 +26,7 @@ type t =
   | QElimTo of Sorts.Quality.t * Sorts.Quality.t
   | ULe of Sorts.t * Sorts.t
   | UEq of Sorts.t * Sorts.t
-  | ULub of Level.t * Level.t
+  | ULub of UnivConstraint.kind * Level.t * Level.t
   | UWeak of Level.t * Level.t
 
 val is_trivial : t -> bool
@@ -39,7 +39,7 @@ module Set : sig
 
   val pr : t -> Pp.t
 
-  (** Replace ULub constraints by UEq *)
+  (** Replace ULub constraints by UEq or ULe *)
   val force : t -> t
 end
 
@@ -49,4 +49,4 @@ val enforce_eq_instances_univs : bool -> Instance.t constraint_function
 
 val enforce_eq_qualities : Sorts.Quality.t array constraint_function
 
-val compare_cumulative_instances : Conversion.conv_pb -> Variance.t array -> Instance.t constraint_function
+val compare_cumulative_instances : ?flex:bool -> Conversion.conv_pb -> nargs:application -> Variances.t -> Instance.t constraint_function

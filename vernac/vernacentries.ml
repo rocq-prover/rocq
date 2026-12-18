@@ -133,7 +133,7 @@ module DefAttributes = struct
       CErrors.user_err Pp.(fmt "Attribute %s is not supported by this command when it opens a proof.@ Terminate the proof with %s instead." sealed term)
 
   (* [XXX] EJGA: coercion is unused here *)
-  let def_attributes_gen ?(coercion=false) ?(discharge=NoDischarge,"","") ?mayseal () =
+  let def_attributes_gen ?(coercion=false) ?(discharge=NoDischarge,"","") ?mayseal ?(ass_or_def=PolyFlags.Definition) () =
     let discharge, deprecated_thing, replacement = discharge in
     let clearbody = match discharge with DoDischarge -> clearbody | NoDischarge -> return None in
     (* It is important because it prevents early evaluation of [active_hooks ()] *)
@@ -143,7 +143,7 @@ module DefAttributes = struct
       | Some mayseal -> if mayseal then sealed else reject_sealed
     in
     (locality ++ sealed ++ user_warns_with_use_globref_instead ++
-     poly PolyFlags.Definition ++ program ++
+     poly ass_or_def ++ program ++
      canonical_instance ++ typing_flags ++ using ++
      reversible ++ clearbody ++ active_hooks ()) >>=
     fun ((((((((((locality, sealed), user_warns), poly), program),
@@ -159,15 +159,15 @@ module DefAttributes = struct
                user_warns; canonical_instance; typing_flags;
                using; reversible; clearbody }
 
-  let parse ?coercion ?discharge ?mayseal f (* : DefAttributes.t  *) =
-    Attributes.parse (def_attributes_gen ?coercion ?discharge ?mayseal ()) f
+  let parse ?coercion ?discharge ?mayseal ?ass_or_def f (* : DefAttributes.t  *) =
+    Attributes.parse (def_attributes_gen ?coercion ?discharge ?mayseal ?ass_or_def ()) f
 
   let def_attributes = def_attributes_gen ()
 
 end
 
-let with_def_attributes ?coercion ?discharge ?mayseal ~atts f =
-  let atts = DefAttributes.parse ?coercion ?discharge ?mayseal atts in
+let with_def_attributes ?coercion ?discharge ?mayseal ?ass_or_def ~atts f =
+  let atts = DefAttributes.parse ?coercion ?discharge ?mayseal ?ass_or_def atts in
   if atts.DefAttributes.program then Declare.Obls.check_program_libraries ();
   f ~atts
 
@@ -1108,14 +1108,14 @@ module Preprocessed_Mind_decl = struct
   type flags = ComInductive.flags
   type record = {
     flags : flags;
-    udecl : Constrexpr.cumul_univ_decl_expr option;
+    udecl : Constrexpr.universe_decl_expr option;
     primitive_proj : bool;
     kind : Vernacexpr.inductive_kind;
     records : Record.Ast.t list;
   }
   type inductive = {
     flags : flags;
-    udecl : Constrexpr.cumul_univ_decl_expr option;
+    udecl : Constrexpr.universe_decl_expr option;
     typing_flags : Declarations.typing_flags option;
     private_ind : bool;
     uniform : ComInductive.uniform_inductive_flag;
@@ -1457,6 +1457,9 @@ let vernac_constraint ~poly l =
                  (str"Polymorphic constraints can only be declared"
                   ++ str " inside sections, use Monomorphic Constraint instead.");
   DeclareUniv.do_constraint ~poly l
+let vernac_cumulativity_transparent qid =
+  let gr = smart_global qid in
+  UnivVariances.add_cumulativity_transparent_state gr
 
 (**********************)
 (* Modules            *)
@@ -2011,6 +2014,14 @@ let () =
       optkey   = ["Kernel"; "Conversion"; "Height"; "Heuristic"];
       optread  = (fun () -> (Global.typing_flags ()).Declarations.unfold_height_heuristic);
       optwrite = Global.set_unfold_height_heuristic }
+
+let () =
+  declare_bool_option
+    { optstage = Summary.Stage.Interp;
+      optdepr  = None;
+      optkey   = ["Kernel"; "Cumulativity"; "Zeta"];
+      optread  = (fun () -> (Global.typing_flags ()).Declarations.cumulativity_zeta);
+      optwrite = Global.set_cumulativity_zeta }
 
 let () =
   declare_int_option
@@ -2825,17 +2836,17 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
     let atts, refine = Attributes.(parse_with_extra Classes.refine_att) atts in
     if refine then
       vtopenproof(fun () ->
-        with_def_attributes ~coercion ~mayseal:false ~discharge:(discharge, "\"Let\"", "\"#[local] Definition\"") ~atts
+        with_def_attributes ~coercion ~mayseal:false ~ass_or_def:PolyFlags.Definition ~discharge:(discharge, "\"Let\"", "\"#[local] Definition\"") ~atts
          vernac_definition_refine dkind lid bl red_option c typ)
     else
       vtmodifyprogram (fun ~pm ->
-        with_def_attributes ~mayseal:true ~coercion
+        with_def_attributes ~mayseal:true ~ass_or_def:PolyFlags.Definition ~coercion
           ~discharge:(discharge, "\"Let\"", "\"#[local] Definition\"") ~atts
         vernac_definition ~pm dkind lid bl red_option c typ)
   | VernacDefinition ((discharge,kind as dkind),lid,ProveBody(bl,typ)) ->
     let coercion = match kind with Decls.Coercion -> true | _ -> false in
     vtopenproof(fun () ->
-      with_def_attributes ~coercion ~mayseal:false ~discharge:(discharge, "\"Let\"", "\"#[local] Definition\"") ~atts
+      with_def_attributes ~coercion ~mayseal:false ~ass_or_def:PolyFlags.Definition ~discharge:(discharge, "\"Let\"", "\"#[local] Definition\"") ~atts
        vernac_definition_interactive dkind lid bl typ)
 
   | VernacStartTheoremProof (k,l) ->
@@ -2847,7 +2858,7 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacAssumption ((discharge,kind),nl,l) ->
     vtdefault(fun () ->
-        with_def_attributes ~atts
+        with_def_attributes ~ass_or_def:PolyFlags.Assumption ~atts
           ~discharge:(discharge,
                       "\"Variable\" or \"Hypothesis\"",
                       "\"#[local] Parameter\" or \"#[local] Axiom\"")
@@ -2915,6 +2926,9 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacConstraint l ->
     vtdefault(fun () -> vernac_constraint ~poly:(only_polymorphism atts) l)
+
+  | VernacCumulativityTransparent qid ->
+    vtdefault (fun () -> vernac_cumulativity_transparent qid)
 
   | VernacAddRewRule (id, c) ->
     vtdefault (fun () ->

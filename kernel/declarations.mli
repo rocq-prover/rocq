@@ -58,8 +58,9 @@ type ('a, 'opaque, 'rules) constant_def =
   | Symbol of 'rules                      (** or a symbol *)
 
 (** The universes a global declaration quantifies over, empty for a
-    monomorphic declaration. *)
-type universes = UVars.AbstractContext.t
+    monomorphic declaration, and their variances, [None] when the
+    declaration is not cumulative. *)
+type universes = UVars.AbstractContext.t * UVars.Variances.t option
 
 type ind_universes =
   | Template of template_universes
@@ -101,6 +102,9 @@ type typing_flags = {
   (** If [true], use definitional height heuristic when unfolding constants during conversion.
       A strategy level is assigned to each constant when it's defined.
       The level is [-h] where [h] is the definitional height of the constant. *)
+  cumulativity_zeta : bool;
+  (** Reduce let-bound variables during cumulativity inference
+      (can have a huge performance impact) *)
 
   enable_VM : bool;
   (** If [false], all VM conversions fall back to interpreted ones *)
@@ -138,6 +142,12 @@ type ('opaque, 'bytecode) pconstant_body = {
     const_relevance : Sorts.relevance;
     const_body_code : 'bytecode;
     const_universes : universes;
+
+    const_sec_variance : UVars.variances option;
+    (** Variance info for section polymorphic universes. [None]
+       outside sections. The final variance once all sections are
+       discharged is [const_sec_variance ++ const_universes.variance]. *)
+
     const_inline_code : bool;
     const_typing_flags : typing_flags; (** The typing options which
                                            were used for
@@ -311,12 +321,10 @@ type mutual_inductive_body = {
 
     mind_universes : ind_universes; (** Information about template/polymorphic inductives and their universes *)
 
-    mind_variance : UVars.Variance.t array option; (** Variance info, [None] when non-cumulative. *)
-
-    mind_sec_variance : UVars.Variance.t array option;
+    mind_sec_variance : UVars.variances option;
     (** Variance info for section polymorphic universes. [None]
        outside sections. The final variance once all sections are
-       discharged is [mind_sec_variance ++ mind_variance]. *)
+       discharged is [mind_sec_variance ++ mind_universes.variance]. *)
 
     mind_private : bool option; (** allow pattern-matching: Some true ok, Some false blocked *)
 

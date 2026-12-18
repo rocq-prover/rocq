@@ -1030,9 +1030,9 @@ let to_universe_context evd = UState.context evd.universes
 let quality_printer evd = UState.quality_printer (ustate evd)
 let sort_printer evd = UState.sort_printer (ustate evd)
 
-let univ_entry ~poly evd = UState.univ_entry ~poly evd.universes
+let univ_entry ~poly ?variances evd = UState.univ_entry ~poly ?variances evd.universes
 
-let check_univ_decl ~poly evd decl = UState.check_univ_decl ~poly evd.universes decl
+let check_univ_decl ~poly ~kind evd decl = UState.check_univ_decl ~poly ~kind evd.universes decl
 
 let check_univ_decl_early ~poly ~with_obls sigma udecl terms =
   let () =
@@ -1048,7 +1048,7 @@ let check_univ_decl_early ~poly ~with_obls sigma udecl terms =
   let uctx = ustate sigma in
   let uctx = UState.collapse_sort_variables ~only_above_prop:(not @@ PolyFlags.collapse_sort_variables poly) uctx in
   let uctx = UState.restrict uctx vars in
-  ignore (UState.check_univ_decl ~poly uctx udecl)
+  ignore (UState.check_univ_decl ~poly ~kind:(PolyFlags.Assumption) uctx udecl)
 
 let restrict_ustate evd vars =
   { evd with universes = UState.restrict evd.universes vars }
@@ -1267,6 +1267,9 @@ let universe_of_name evd s = UState.universe_of_name evd.universes s
 let quality_of_name evd s = UState.quality_of_name evd.universes s
 
 let is_rigid_qvar evd q = UState.is_rigid_qvar evd.universes q
+
+let get_variances evd = UState.get_variances evd.universes
+let set_variances evd variances = {evd with universes = UState.set_variances evd.universes variances}
 
 let universe_binders evd = UState.universe_binders evd.universes
 

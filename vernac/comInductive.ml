@@ -535,13 +535,19 @@ type should_template =
   | MaybeTemplate of { force_template : bool; }
   | NotTemplate
 
+let map_variances f = function
+  | Entries.Infer_variances -> Entries.Infer_variances
+  | Entries.Check_variances vs -> Entries.Check_variances (f vs)
+
 let nontemplate_univ_entry ~poly sigma udecl =
   let sigma = Evd.collapse_sort_variables ~only_above_prop:(not @@ PolyFlags.collapse_sort_variables poly) sigma in
-  let uentry, _ as ubinders = Evd.check_univ_decl ~poly sigma udecl in
+  let uentry, _ as ubinders = Evd.check_univ_decl ~poly ~kind:PolyFlags.Definition sigma udecl in
   let uentry, uinst, global = match uentry with
-    | UState.Polymorphic_entry uctx ->
+    | UState.Polymorphic_entry (uctx, variances) ->
       let (uinst, auctx) = UVars.abstract_universes uctx in
-      Polymorphic_ind_entry auctx, uinst, Univ.ContextSet.empty
+      let usubst = UVars.make_instance_subst uinst in
+      let variances = Option.map (map_variances (UVars.subst_sort_level_variances usubst)) variances in
+      Polymorphic_ind_entry (auctx, variances), uinst, Univ.ContextSet.empty
     | UState.Monomorphic_entry (uctx, _) ->
       Monomorphic_ind_entry, UVars.Instance.empty, uctx
   in
@@ -624,26 +630,7 @@ let restrict_inductive_universes sigma ctx_params arities constructors =
   let uvars = List.fold_right (fun (_,ctypes) -> List.fold_right merge_universes_of_constr ctypes) constructors uvars in
   Evd.restrict_ustate sigma uvars
 
-let check_trivial_variances variances =
-  Array.iter (function
-      | None | Some UVars.Variance.Invariant -> ()
-      | Some _ ->
-        CErrors.user_err
-          Pp.(strbrk "Universe variance was specified but this inductive will not be cumulative."))
-    variances
-
-let variance_of_entry ~cumulative ~variances uctx =
-  match uctx with
-  | Monomorphic_ind_entry | Template_ind_entry _ -> check_trivial_variances variances; None
-  | Polymorphic_ind_entry uctx ->
-    if not cumulative then begin check_trivial_variances variances; None end
-    else
-      let lvs = Array.length variances in
-      let _, lus = UVars.AbstractContext.size uctx in
-      assert (lvs <= lus);
-      Some (Array.append variances (Array.make (lus - lvs) None))
-
-let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances ~ctx_params ~indnames ~arities_explicit ~arities ~template_syntax ~constructors ~env_ar ~private_ind =
+let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~ctx_params ~indnames ~arities_explicit ~arities ~template_syntax ~constructors ~env_ar ~private_ind =
   let {
     poly;
     template;
@@ -666,6 +653,12 @@ let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances ~ctx_params ~
 
      We also need to restrict to avoid seeing spurious bounds from below
      (ie v <= template_u with v getting restricted away). *)
+  let nf_arities = List.map (fun ar ->
+    let ctx, s = Reductionops.whd_decompose_prod_decls env_ar_params sigma ar in
+    it_mkProd_or_LetIn s ctx) arities in
+  let sigma = UnivVariances.register_universe_variances_of_inductive
+                ~cumulative:(PolyFlags.cumulative poly) env_ar_params sigma ~udecl
+                ~params:ctx_params ~arities:nf_arities ~constructors in
   let sigma = Evd.minimize_universes_no_collapse sigma in
   let sigma = restrict_inductive_universes sigma ctx_params arities constructors in
 
@@ -701,7 +694,6 @@ let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances ~ctx_params ~
       })
       indnames arities constructors
   in
-  let variance = variance_of_entry ~cumulative:(PolyFlags.cumulative poly) ~variances univ_entry in
   (* Build the mutual inductive entry *)
   let mind_ent =
     { mind_entry_params = ctx_params;
@@ -710,13 +702,12 @@ let interp_mutual_inductive_constr ~sigma ~flags ~udecl ~variances ~ctx_params ~
       mind_entry_inds = entries;
       mind_entry_private = if private_ind then Some false else None;
       mind_entry_universes = univ_entry;
-      mind_entry_variance = variance;
     }
   in
   default_dep_elim, mind_ent, ubinders, global_univs
 
 let interp_params ~unconstrained_sorts ~poly env udecl uparamsl paramsl =
-  let sigma, udecl, variances = interp_cumul_univ_decl_opt env udecl in
+  let sigma, udecl = interp_univ_decl_opt env udecl in
   let sigma, (uimpls, ((env_uparams, ctx_uparams), useruimpls, _locs)) =
     interp_context_evars ~program_mode:false ~unconstrained_sorts ~poly env sigma uparamsl in
   let sigma, (impls, ((env_params, ctx_params), userimpls, _locs)) =
@@ -724,7 +715,7 @@ let interp_params ~unconstrained_sorts ~poly env udecl uparamsl paramsl =
   in
   (* Names of parameters as arguments of the inductive type (defs removed) *)
   sigma, env_params, (ctx_params, env_uparams, ctx_uparams,
-  userimpls, useruimpls, impls, udecl, variances)
+  userimpls, useruimpls, impls, udecl)
 
 (* When a hole remains for a param, pretend the param is uniform and
    do the unification.
@@ -766,7 +757,7 @@ let interp_mutual_inductive_gen env0 ~flags udecl (uparamsl,paramsl,indl) notati
   (* In case of template polymorphism, we need to compute more constraints *)
   let unconstrained_sorts = not (PolyFlags.univ_poly flags.poly) in
 
-  let sigma, env_params, (ctx_params, env_uparams, ctx_uparams, userimpls, useruimpls, impls, udecl, variances) =
+  let sigma, env_params, (ctx_params, env_uparams, ctx_uparams, userimpls, useruimpls, impls, udecl) =
     interp_params ~unconstrained_sorts ~poly:flags.poly env0 udecl uparamsl paramsl
   in
 
@@ -844,7 +835,7 @@ let interp_mutual_inductive_gen env0 ~flags udecl (uparamsl,paramsl,indl) notati
       indimpls cimpls
   in
   let arities_explicit = List.map (fun ar -> ar.ind_arity_explicit) indl in
-  let default_dep_elim, mie, binders, ctx = interp_mutual_inductive_constr ~flags ~sigma ~ctx_params ~udecl ~variances ~arities_explicit ~arities ~template_syntax ~constructors ~env_ar ~private_ind ~indnames in
+  let default_dep_elim, mie, binders, ctx = interp_mutual_inductive_constr ~flags ~sigma ~ctx_params ~udecl ~arities_explicit ~arities ~template_syntax ~constructors ~env_ar ~private_ind ~indnames in
   (default_dep_elim, mie, binders, impls, ctx)
 
 

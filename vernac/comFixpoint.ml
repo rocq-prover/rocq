@@ -259,10 +259,10 @@ let build_wellfounded env sigma poly udecl {CAst.v=recname; loc} ctx body ccl im
         let tuple_value = update tuple_value in
         let ccl = update ccl in
         let ctx = Context.Rel.map_het (ERelevance.kind sigma) update ctx in
-        let univs = UState.check_univ_decl ~poly uctx udecl in
+        let univs = UState.check_univ_decl ~poly ~kind:PolyFlags.Definition uctx udecl in
         let h_body =
           let inst = UState.(match fst univs with
-              | Polymorphic_entry uctx -> UVars.UContext.instance uctx
+              | Polymorphic_entry (uctx, _variances) -> UVars.UContext.instance uctx
               | Monomorphic_entry _ -> UVars.Instance.empty) in
           Constr.mkRef (dref, inst) in
         let body = Term.it_mkLambda_or_LetIn (Constr.mkApp (h_body, [|tuple_value|])) ctx in
@@ -475,6 +475,10 @@ let interp_mutual_definition env ~program_mode ~poly ~function_mode rec_order fi
            interp_fix_body ~program_mode env' ctx sigma impls body (Vars.lift (Context.Rel.length extradecl) ccl))
         sigma fixctximpenvs fixextras fixctxs fixl fixccls)
       () in
+
+  (* Instantiate evars and check all are resolved *)
+  let sigma = Evarconv.solve_unif_constraints_with_heuristics env sigma in
+  let sigma = UnivVariances.register_universe_variances_of_fix env sigma fixtypes fixdefs in
 
   (* Build the fix declaration block *)
   let fix = {fixnames=fixlnames;fixrs;fixdefs;fixtypes;fixctxs;fiximps;fixntns;fixwfs} in

@@ -219,12 +219,12 @@ let name_of_ident_decl : ident_decl -> name_decl =
 let test_variance_ident =
   let open Procq.Lookahead in
   to_entry "test_variance_ident" begin
-    lk_kws ["=";"+";"*"] >> lk_ident
+    lk_kws ["=";"+";"-";"*"] >> lk_ident
   end
 
-let test_semicolon_cumul_univ_decl =
+let test_semicolon_univ_decl =
   let open Procq.Lookahead in
-  to_entry "test_semicolon_cumul_univ_decl" (lk_ident_list >> (lk_kw "+" <+> lk_empty) >> lk_kw ";")
+  to_entry "test_semicolon_univ_decl" (lk_ident_list >> (lk_kw "+" <+> lk_empty) >> lk_kw ";")
 
 let test_univ_cst =
   let open Procq.Lookahead in
@@ -313,6 +313,7 @@ GRAMMAR EXTEND Gram
       | IDENT "Sort"; l = LIST1 identref -> { VernacSort l }
       | IDENT "Sorts"; l = LIST1 identref -> { VernacSort l }
       | IDENT "Constraint"; l = LIST1 sort_constraint SEP "," -> { VernacConstraint l }
+      | IDENT "Cumulativity"; IDENT "Transparent"; qid = global -> { VernacCumulativityTransparent (CAst.make ~loc @@ AN qid) }
       | IDENT "Rewrite"; IDENT "Rule"; id = identref; ":="; OPT"|"; rules = LIST1 rewrite_rule SEP "|" ->
           { VernacAddRewRule (id, rules) }
       | IDENT "Rewrite"; IDENT "Rules"; id = identref; ":="; OPT"|"; rules = LIST1 rewrite_rule SEP "|" ->
@@ -368,34 +369,9 @@ GRAMMAR EXTEND Gram
         ext = [ "+" -> { true } | -> { false } ]; "}" -> { (l',ext) }
       | ext = [ "}" -> { true } | bar_cbrace -> { false } ] -> { ([], ext) } ] ]
   ;
-  univ_decl:
-    [ [ "@{" ; l0 = LIST0 identref; qext = OPT "+"; ";";
-        l = LIST0 identref; ext = OPT "+";
-        cs = univ_decl_constraints
-        ->
-         { let open UState in
-         { univdecl_qualities = l0;
-           univdecl_extensible_qualities = Option.has_some qext;
-           univdecl_elim_constraints = elim_constraints @@ fst cs;
-           univdecl_instance = l;
-           univdecl_extensible_instance = Option.has_some ext;
-           univdecl_univ_constraints = univ_constraints @@ fst cs;
-           univdecl_extensible_constraints = snd cs } }
-    | "@{" ; l = LIST0 identref; ext = OPT "+";
-         cs = univ_decl_constraints
-         ->
-         { let open UState in
-         { univdecl_qualities = [];
-           univdecl_extensible_qualities = false;
-           univdecl_elim_constraints = elim_constraints @@ fst cs;
-           univdecl_instance = l;
-           univdecl_extensible_instance = Option.has_some ext;
-           univdecl_univ_constraints = univ_constraints @@ fst cs;
-           univdecl_extensible_constraints = snd cs } }
-    ] ]
-  ;
   variance:
     [ [ "+" -> { UVars.Variance.Covariant }
+      | "-" -> { UVars.Variance.Contravariant }
       | "=" -> { UVars.Variance.Invariant }
       | "*" -> { UVars.Variance.Irrelevant }
     ] ]
@@ -407,40 +383,48 @@ GRAMMAR EXTEND Gram
            between "+" before ident (covariance) and trailing "+" (extra univs allowed) *)
     ] ]
   ;
-  cumul_univ_decl:
-    [ [ "@{" ; test_semicolon_cumul_univ_decl;
+  variances_opt:
+    [ [ l = LIST0 variance_identref -> {
+      let instance, variances = List.split l in
+      if List.for_all Option.is_empty variances then
+         (instance, None)
+      else (instance, Some variances)
+    }
+  ] ];
+  univ_decl:
+    [ [ "@{" ; test_semicolon_univ_decl;
         l0 = LIST0 identref; qext = OPT "+"; ";";
-        l = LIST0 variance_identref; ext = OPT "+";
+        l = variances_opt; ext = OPT "+";
          cs = univ_decl_constraints
          ->
          { let open UState in
+           let instance, variances = l in
          { univdecl_qualities = l0;
            univdecl_extensible_qualities = Option.has_some qext;
            univdecl_elim_constraints = elim_constraints @@ fst cs;
-           univdecl_instance = l;
+           univdecl_instance = instance;
            univdecl_extensible_instance = Option.has_some ext;
+           univdecl_variances = variances;
            univdecl_univ_constraints = univ_constraints @@ fst cs;
            univdecl_extensible_constraints = snd cs } }
 
-       | "@{" ; l = LIST0 variance_identref; ext = OPT "+";
+       | "@{" ; l = variances_opt; ext = OPT "+";
          cs = univ_decl_constraints
          ->
          { let open UState in
+           let instance, variances = l in
          { univdecl_qualities = [];
            univdecl_extensible_qualities = false;
            univdecl_elim_constraints = elim_constraints @@ fst cs;
-           univdecl_instance = l;
+           univdecl_instance = instance;
            univdecl_extensible_instance = Option.has_some ext;
+           univdecl_variances = variances;
            univdecl_univ_constraints = univ_constraints @@ fst cs;
            univdecl_extensible_constraints = snd cs } }
     ] ]
   ;
   ident_decl:
     [ [ i = identref; l = OPT univ_decl -> { (i, l) }
-  ] ]
-  ;
-  cumul_ident_decl:
-    [ [ i = identref; l = OPT cumul_univ_decl -> { (i, l) }
   ] ]
   ;
   inductive_token:
@@ -492,7 +476,7 @@ GRAMMAR EXTEND Gram
       | -> { RecordDecl (None, [], None) } ] ]
   ;
   inductive_or_record_definition:
-    [ [ oc = opt_coercion; id = cumul_ident_decl; indpar = binders;
+    [ [ oc = opt_coercion; id = ident_decl; indpar = binders;
         extrapar = OPT [ "|"; p = binders -> { p } ];
         c = OPT [ ":"; c = lconstr -> { c } ];
         lc=opt_constructors_or_fields; ntn = decl_notations ->

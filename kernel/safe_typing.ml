@@ -278,6 +278,10 @@ let set_unfold_height_heuristic b senv =
   let flags = Environ.typing_flags senv.env in
   set_typing_flags { flags with unfold_height_heuristic = b} senv
 
+let set_cumulativity_zeta b senv =
+  let flags = Environ.typing_flags senv.env in
+  set_typing_flags { flags with cumulativity_zeta = b } senv
+
 let set_VM b senv =
   let flags = Environ.typing_flags senv.env in
   set_typing_flags { flags with enable_VM = b } senv
@@ -319,6 +323,7 @@ let stricter_flags f1 f2 =
     cache_conversion = _;
     unfold_dep_heuristic = _;
     unfold_height_heuristic = _;
+    cumulativity_zeta = _;
     enable_VM = _;
     enable_native_compiler = _;
   } = f1
@@ -338,6 +343,7 @@ let stricter_flags f1 f2 =
     cache_conversion = _;
     unfold_dep_heuristic = _;
     unfold_height_heuristic = _;
+    cumulativity_zeta = _;
     enable_VM = _;
     enable_native_compiler = _;
   } = f2
@@ -997,7 +1003,8 @@ let constant_entry_of_side_effect eff =
   let (_hbody, cb) = eff.seff_body in
   let open Entries in
   let univs =
-    Polymorphic_entry cb.const_universes
+    let (auctx, variances) = cb.const_universes in
+    Polymorphic_entry (auctx, Option.map (fun x -> Check_variances x) variances)
   in
   let p =
     match cb.const_body with
@@ -1772,7 +1779,7 @@ let register_inline kn senv =
 
 let check_register_ind (type t) ind (r : t CPrimitives.prim_ind) (mb, ob as spec) =
   let ind = match mb.mind_universes with
-    | Polymorphic univs ->
+    | Polymorphic (univs, _) ->
       if not (UVars.AbstractContext.is_empty univs) then
          CErrors.user_err Pp.(str "A universe monomorphic inductive type is expected.");
       Constr.mkIndU (ind, UVars.Instance.empty)

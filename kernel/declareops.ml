@@ -33,6 +33,7 @@ let safe_flags oracle = {
   cache_conversion = false;
   unfold_dep_heuristic = false;
   unfold_height_heuristic = false;
+  cumulativity_zeta = false;
   enable_VM = Coq_config.bytecode_compiler;
   enable_native_compiler = configure_enabled_native;
   indices_matter = true;
@@ -60,19 +61,31 @@ let hcons_template_universe ar =
     template_defaults = noh UVars.Instance.hcons ar.template_defaults;
   }
 
-let empty_universes = UVars.AbstractContext.empty
-let is_empty_universes univs = UVars.AbstractContext.is_empty univs
-let universes_context ctx = ctx
+let empty_universes = (UVars.AbstractContext.empty, None)
+let is_empty_universes (ctx, variance as univs) =
+  univs == empty_universes || (UVars.AbstractContext.is_empty ctx && variance == None)
+let universes_context (ctx, _) = ctx
 
 let abstract_universes = function
-  | Entries.Monomorphic_entry -> empty_universes
-  | Entries.Polymorphic_entry auctx -> auctx
+  | Entries.Monomorphic_entry ->
+    empty_universes
+  | Entries.Polymorphic_entry (auctx, variances) ->
+    let variances = match variances with None | Some Infer_variances -> None | Some (Check_variances v) -> Some v in
+    (auctx, variances)
+
+let has_cumulative_variance = function
+  | Some v -> UVars.Variances.cumulative v
+  | None -> false
 
 (** {6 Constants } *)
 
 let constant_is_polymorphic cb =
-  not (is_empty_universes cb.const_universes)
+  let (univs, _) = cb.const_universes in
+  not (UVars.AbstractContext.is_empty @@ univs)
 
+let constant_is_cumulative cb =
+  let  (_, variances) = cb.const_universes in
+  has_cumulative_variance variances
 
 let constant_has_body cb = match cb.const_body with
   | Undef _ | Primitive _ | Symbol _ -> false
@@ -80,6 +93,8 @@ let constant_has_body cb = match cb.const_body with
 
 let constant_polymorphic_context cb =
   universes_context cb.const_universes
+
+let universes_variances (_, variance) = variance
 
 let is_opaque cb = match cb.const_body with
   | OpaqueDef _ -> true
@@ -128,6 +143,7 @@ let subst_const_body subst cb =
         const_type = type';
         const_body_code = Vmemitcodes.subst_body_code subst cb.const_body_code;
         const_universes = cb.const_universes;
+        const_sec_variance = cb.const_sec_variance;
         const_relevance = cb.const_relevance;
         const_inline_code = cb.const_inline_code;
         const_typing_flags = cb.const_typing_flags;
@@ -153,7 +169,9 @@ let hcons_const_def ?(hbody=noh Constr.hcons) = function
     Def (hbody l_constr)
   | OpaqueDef _ as x -> x (* hashconsed when turned indirect *)
 
-let hcons_universes ctx = noh UVars.AbstractContext.hcons ctx
+let hcons_universes (ctx, variances) =
+  (* FIXME hashcons variances? *)
+  (noh UVars.AbstractContext.hcons ctx, variances)
 
 let hcons_const_body ?hbody cb =
   { cb with
@@ -277,7 +295,6 @@ let subst_mind_body subst mib =
       Context.Rel.map (subst_mps subst) mib.mind_params_ctxt;
     mind_packets = Array.Smart.map (subst_mind_packet subst) mib.mind_packets ;
     mind_universes = mib.mind_universes;
-    mind_variance = mib.mind_variance;
     mind_sec_variance = mib.mind_sec_variance;
     mind_private = mib.mind_private;
     mind_typing_flags = mib.mind_typing_flags;
@@ -288,12 +305,12 @@ let mind_ntypes mib = Array.length mib.mind_packets
 let inductive_polymorphic_context mib =
   match mib.mind_universes with
   | Template _ -> UVars.AbstractContext.empty
-  | Polymorphic univs -> univs
+  | Polymorphic (univs, _) -> univs
 
 let inductive_is_polymorphic mib =
   match mib.mind_universes with
   | Template _ -> false
-  | Polymorphic univs -> not (is_empty_universes univs)
+  | Polymorphic (univs, _) -> not (UVars.AbstractContext.is_empty @@ univs)
 
 let inductive_is_template mib =
   match mib.mind_universes with
@@ -305,13 +322,21 @@ let inductive_universes mib =
   | Template _ -> empty_universes
   | Polymorphic univs -> univs
 
+let inductive_is_cumulative mib =
+  match mib.mind_universes with
+  | Template _ -> false
+  | Polymorphic univs -> has_cumulative_variance (universes_variances univs)
+
+let inductive_variances mib =
+  match mib.mind_universes with
+  | Template _ -> None
+  | Polymorphic univs -> universes_variances univs
+
 let inductive_template mib =
   match mib.mind_universes with
   | Template templ -> Some templ
   | Polymorphic _ -> None
 
-let inductive_is_cumulative mib =
-  Option.has_some mib.mind_variance
 
 let inductive_make_projection ind mib ~proj_arg =
   match mib.mind_packets.(snd ind).mind_record with

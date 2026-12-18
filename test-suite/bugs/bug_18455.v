@@ -1,6 +1,6 @@
 Set Universe Polymorphism.
 Set Implicit Arguments.
-Cumulative Record prod@{s;*a *b|} (A : Univ@{s;a}) (B : Univ@{s;b}) : Univ@{s;max(a,b)} := pair {
+Cumulative Record prod@{s;a b|} (A : Univ@{s;a}) (B : Univ@{s;b}) : Univ@{s;max(a,b)} := pair {
   fst : A;
   snd : B
   }.

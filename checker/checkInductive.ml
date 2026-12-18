@@ -46,7 +46,7 @@ let to_entry mind (mb:mutual_inductive_body) : Entries.mutual_inductive_entry =
   in
   let mind_entry_universes = match mb.mind_universes with
     | Template template -> template_univ_entry template
-    | Polymorphic auctx -> Polymorphic_ind_entry auctx
+    | Polymorphic (auctx, variances) -> Polymorphic_ind_entry (auctx, Option.map (fun v -> Check_variances v) variances)
   in
   let ntyps = Array.length mb.mind_packets in
   let mind_entry_params = match Declareops.inductive_template mb with
@@ -93,14 +93,12 @@ let to_entry mind (mb:mutual_inductive_body) : Entries.mutual_inductive_entry =
       })
       mb.mind_packets
   in
-  let mind_entry_variance = Option.map (Array.map (fun v -> Some v)) mb.mind_variance in
   {
     mind_entry_record;
     mind_entry_finite = mb.mind_finite;
     mind_entry_params;
     mind_entry_inds;
     mind_entry_universes;
-    mind_entry_variance;
     mind_entry_private = mb.mind_private;
   }
 
@@ -209,7 +207,7 @@ let check_inductive env mind mb retro =
   let entry = to_entry mind mb in
   let { mind_packets; mind_aliasing; mind_finite; mind_hyps; mind_univ_ctx; mind_univ_hyps;
         mind_nparams; mind_nparams_rec; mind_params_ctxt;
-        mind_universes; mind_variance; mind_sec_variance;
+        mind_universes; mind_sec_variance;
         mind_private; mind_typing_flags; }
     =
     (* Locally set typing flags for further typechecking *)
@@ -231,7 +229,7 @@ let check_inductive env mind mb retro =
   check "mind_finite" (mb.mind_finite == mind_finite);
   check "mind_hyps" (List.is_empty mind_hyps);
   check "mind_univ_hyps" (List.is_empty mind_univ_ctx);
-  check "mind_univ_hyps" (UVars.Instance.is_empty mind_univ_hyps);
+  check "mind_univ_hyps" (Instance.is_empty mind_univ_hyps);
   check "mind_nparams" Int.(equal mb.mind_nparams mind_nparams);
 
   check "mind_nparams_rec" (mb.mind_nparams_rec <= mind_nparams_rec);
@@ -244,9 +242,7 @@ let check_inductive env mind mb retro =
     | Template template, Template mind_template -> check "mind_template" (check_template template mind_template)
     | Polymorphic _, Polymorphic _ -> ()
     | _, _ -> check "mind_universes" false);
-  check "mind_variance" (Option.equal (Array.equal UVars.Variance.equal)
-                           mb.mind_variance mind_variance);
-  check "mind_sec_variance" (Option.is_empty mind_sec_variance);
+  check "mind_sec_variance" (match mind_sec_variance with None -> true | Some arr -> UVars.Variances.is_empty arr);
   ignore mind_private; (* passed through Indtypes *)
 
   ignore mind_aliasing (* add_mind checks that mind_aliasing matches mind *);

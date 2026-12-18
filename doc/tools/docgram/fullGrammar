@@ -979,6 +979,7 @@ gallina: [
 | "Sort" LIST1 identref
 | "Sorts" LIST1 identref
 | "Constraint" LIST1 sort_constraint SEP ","
+| "Cumulativity" "Transparent" global
 | "Rewrite" "Rule" identref ":=" OPT "|" LIST1 rewrite_rule SEP "|"
 | "Rewrite" "Rules" identref ":=" OPT "|" LIST1 rewrite_rule SEP "|"
 ]
@@ -1035,13 +1036,9 @@ univ_decl_constraints: [
 | [ "}" | bar_cbrace ]
 ]
 
-univ_decl: [
-| "@{" LIST0 identref OPT "+" ";" LIST0 identref OPT "+" univ_decl_constraints
-| "@{" LIST0 identref OPT "+" univ_decl_constraints
-]
-
 variance: [
 | "+"
+| "-"
 | "="
 | "*"
 ]
@@ -1051,17 +1048,17 @@ variance_identref: [
 | test_variance_ident variance identref
 ]
 
-cumul_univ_decl: [
-| "@{" test_semicolon_cumul_univ_decl LIST0 identref OPT "+" ";" LIST0 variance_identref OPT "+" univ_decl_constraints
-| "@{" LIST0 variance_identref OPT "+" univ_decl_constraints
+variances_opt: [
+| LIST0 variance_identref
+]
+
+univ_decl: [
+| "@{" test_semicolon_univ_decl LIST0 identref OPT "+" ";" variances_opt OPT "+" univ_decl_constraints
+| "@{" variances_opt OPT "+" univ_decl_constraints
 ]
 
 ident_decl: [
 | identref OPT univ_decl
-]
-
-cumul_ident_decl: [
-| identref OPT cumul_univ_decl
 ]
 
 inductive_token: [
@@ -1107,7 +1104,7 @@ opt_constructors_or_fields: [
 ]
 
 inductive_or_record_definition: [
-| opt_coercion cumul_ident_decl binders OPT [ "|" binders ] OPT [ ":" lconstr ] opt_constructors_or_fields decl_notations
+| opt_coercion ident_decl binders OPT [ "|" binders ] OPT [ ":" lconstr ] opt_constructors_or_fields decl_notations
 ]
 
 constructors_or_record: [
