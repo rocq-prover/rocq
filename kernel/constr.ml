@@ -256,37 +256,39 @@ let[@inline always] stored_hash (T k) = match k with
    recursive argument, a Case or Proj on a constructor- or cofix-headed
    term, a Case with inversion data, a LetIn or a Cast); a constant. *)
 let rel_bound_bits = 6
-let rel_bound_value_mask = (1 lsl rel_bound_bits) - 1
-let rel_bound_unknown_bit = 1 lsl rel_bound_bits
+(* Position of the bound inside the summary, and its extracted form. *)
+let rb_shift = 4
+let rb_max = (1 lsl rel_bound_bits) - 1
+let rb_unknown = 1 lsl rel_bound_bits
+let rel_bound_value_mask = rb_max lsl rb_shift
+let rel_bound_unknown_bit = rb_unknown lsl rb_shift
 let rel_bound_mask = rel_bound_value_mask lor rel_bound_unknown_bit
-let may_have_evar_bit = 1 lsl (rel_bound_bits + 1)
-let may_have_meta_bit = 1 lsl (rel_bound_bits + 2)
-let may_have_univ_bit = 1 lsl (rel_bound_bits + 3)
-let may_have_var_bit = 1 lsl (rel_bound_bits + 4)
-let may_have_proj_bit = 1 lsl (rel_bound_bits + 5)
-let may_reduce_bit = 1 lsl (rel_bound_bits + 6)
+let may_have_evar_bit = 1 lsl 11
+let may_have_meta_bit = 1 lsl 12
+let may_have_univ_bit = 1 lsl 13
+let may_have_var_bit = 1 lsl 14
+let may_have_proj_bit = 1 lsl 15
+let may_reduce_bit = 1 lsl 16
 (* A constant.  Together with the other bits this tells closed terms that are
    normal for every reduction strategy in every environment, e.g. numerals. *)
-let may_have_const_bit = 1 lsl (rel_bound_bits + 7)
+let may_have_const_bit = 1 lsl 17
 let syntactic_flag_mask =
   may_have_evar_bit lor may_have_meta_bit lor may_have_univ_bit
   lor may_have_var_bit lor may_have_proj_bit lor may_reduce_bit
   lor may_have_const_bit
 let summary_mask = rel_bound_mask lor syntactic_flag_mask
-let summary_shift = 16
-(* The hash takes the low twelve bits.  Bits 12 to 15 are unused and always
-   zero. *)
+let summary_shift = 12
 let semantic_hash_mask = (1 lsl 12) - 1
 
 let[@inline] pack h summary =
-  assert (0 <= summary && summary <= summary_mask);
+  assert (summary land (lnot summary_mask) = 0);
   (h land semantic_hash_mask) lor (summary lsl summary_shift)
 
 let[@inline] hash_of_stored_hash h = h land semantic_hash_mask
 let[@inline] summary_of_stored_hash h =
   (h lsr summary_shift) land summary_mask
 let[@inline] rel_bound_of_stored_hash h =
-  summary_of_stored_hash h land rel_bound_mask
+  (h lsr (summary_shift + rb_shift)) land (rb_max lor rb_unknown)
 
 (* The hash is designed to be coarser than every syntactic equality on terms:
    it ignores binder names, relevance marks, casts, universe instances and
@@ -369,7 +371,7 @@ let[@inline] hash_differs_noevar_noproj c1 c2 =
    term which contains one is unknown, so that no shortcut applies to it. *)
 let[@inline] rel_bound_leaf n =
   if n <= 0 then rel_bound_unknown_bit
-  else if n <= rel_bound_value_mask then n
+  else if n <= rb_max then n lsl rb_shift
   else rel_bound_value_mask lor rel_bound_unknown_bit
 
 let[@inline] rel_bound_max b1 b2 =
@@ -379,7 +381,7 @@ let[@inline] rel_bound_max b1 b2 =
   lor ((b1 lor b2) land (rel_bound_unknown_bit lor syntactic_flag_mask))
 
 let[@inline] rel_bound_under n b =
-  let lo = (b land rel_bound_value_mask) - n in
+  let lo = (b land rel_bound_value_mask) - (n lsl rb_shift) in
   (if lo > 0 then lo else 0)
   lor (b land (rel_bound_unknown_bit lor syntactic_flag_mask))
 
@@ -645,14 +647,14 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
 
 let[@inline] max_rel c =
   let b = rel_bound c in
-  if b land rel_bound_unknown_bit = 0 then b else -1
+  if b land rb_unknown = 0 then b else -1
 
 let closedn_status n c =
   if n < 0 then Unknown
   else
     let b = rel_bound c in
-    let lower = b land rel_bound_value_mask in
-    if b land rel_bound_unknown_bit = 0 then
+    let lower = b land rb_max in
+    if b land rb_unknown = 0 then
       if lower <= n then Closed else Open
     else if lower > n then Open
     else Unknown
@@ -661,7 +663,7 @@ let closedn_status n c =
    comparison checks both that the bound is exact and that it is at most [n]. *)
 let[@inline] definitely_closedn n c =
   let b = rel_bound c in
-  b <= n && b < rel_bound_unknown_bit
+  b <= n && b < rb_unknown
 
 end
 
