@@ -47,7 +47,7 @@ struct
 
   let hcons = Hashcons.simple_hcons HId.generate HId.hcons ()
 
-  let make repr = snd (hcons { hash = String.hash repr; repr })
+  let make repr = snd (hcons { hash = String.hash repr land 0x3fffffff; repr })
 
   let check_valid ?(strict=true) x =
     let iter (fatal, x) = if fatal || strict then CErrors.user_err Pp.(str x) in

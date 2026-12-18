@@ -142,7 +142,7 @@ let check_metadata buf objects =
     let index = buf.indices.(i) in
     if index < 0 then begin
       let id : Names.Id.t = Obj.obj (LargeArray.get objects (lnot index)) in
-      if not (Int.equal (Names.Id.hash id) (CString.hash (Names.Id.to_string id))) then
+      if not (Int.equal (Names.Id.hash id) (CString.hash (Names.Id.to_string id) land 0x3fffffff)) then
         CErrors.user_err (Pp.str "Invalid identifier hash")
     end else begin
       let c : Constr.t = Obj.obj (LargeArray.get objects index) in
