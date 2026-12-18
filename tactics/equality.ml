@@ -210,8 +210,8 @@ let rewrite_db = "rewrite_instances"
 let tclNOTSAMEGOAL tac =
   let goal gl = Proofview.Goal.goal gl in
   Proofview.Goal.enter begin fun gl ->
-    let sigma = Proofview.Goal.sigma gl in
     let env = Proofview.Goal.env gl in
+    let sigma = Proofview.Goal.sigma gl in
     let ev = goal gl in
     tac >>= fun () ->
     Proofview.Goal.goals >>= fun gls ->
@@ -429,7 +429,7 @@ let level_init l sigma =
     | levels :: ls ->
       let sigma , new_level = Evd.new_univ_level_variable UState.univ_flexible sigma in
       let sigma , r = aux ls sigma in
-      sigma , new_level :: r
+      sigma , Univ.Universe.make new_level :: r
   in aux l sigma
 
 let lookup_eq_eliminator env sigma eq het_eq ~dep ~inccl ~l2r ~e_sort ~c_sort ~p_sort =
@@ -456,7 +456,7 @@ let lookup_eq_eliminator env sigma eq het_eq ~dep ~inccl ~l2r ~e_sort ~c_sort ~p
       let body = EConstr.mkLambda (EConstr.nameR namevar, mkRel 1 , body) in
       EConstr.mkLambda (EConstr.nameR name, typ , body) in
   (* This patch is to handle template poly equality with carrier in Prop, because of cumulatitivty of Prop into Type *)
-  let c_type = EConstr.mkSort (ESorts.make (Sorts.make c_quality (Univ.Universe.make (List.hd univs)))) in
+  let c_type = EConstr.mkSort (ESorts.make (Sorts.make c_quality (List.hd univs))) in
   let eq = if het_eq
     then eta_expand_het_eq (Id.of_string "A") (Id.of_string "x") c_type eq
     else eta_expand (Id.of_string "A") c_type eq in
@@ -1671,6 +1671,7 @@ let make_tuple_ctx env sigma typ data =
     let hd, args = decompose_app sigma (whd_all env sigma ty) in
     match EConstr.kind sigma hd, args with
     | Ind (_, u), [| a; b |] when isRefX env sigma sigdata.typ hd ->
+      let u = sigma_projections_instance env sigma sigdata u a b in
       let decl = Rel.Declaration.LocalAssum (anonR, a) in
       let ty = beta_applist sigma (lift 1 b, [mkRel 1]) in
       fold (push_rel decl env) (decl :: ctx) ((sigdata, u, a, b) :: tele) ty data

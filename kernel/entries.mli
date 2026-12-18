@@ -32,7 +32,7 @@ type inductive_universes_entry =
   | Template_ind_entry of {
       uctx : UVars.AbstractContext.t;
       (* The quality part of default_univs must be all qtype *)
-      default_univs : UVars.Instance.t;
+      default_univs : UVars.LevelInstance.t;
     }
 
 type 'a in_universes_entry = 'a * universes_entry

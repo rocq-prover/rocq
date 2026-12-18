@@ -56,14 +56,14 @@ struct
   let leq_constraint csts variance u u' =
     match variance with
     | Irrelevant -> csts
-    | Covariant -> enforce_leq_level u u' csts
-    | Contravariant -> enforce_leq_level u' u csts
-    | Invariant -> enforce_eq_level u u' csts
+    | Covariant -> enforce_leq u u' csts
+    | Contravariant -> enforce_leq u' u csts
+    | Invariant -> enforce_eq u u' csts
 
   let eq_constraint csts variance u u' =
     match variance with
     | Irrelevant -> csts
-    | Covariant | Contravariant | Invariant -> enforce_eq_level u u' csts
+    | Covariant | Contravariant | Invariant -> enforce_eq u u' csts
 
   let opp = function
     | Irrelevant | Invariant as x -> x
@@ -197,7 +197,10 @@ let pr_impred_qvars (qvars : impred_qvars) =
     let elems = Sorts.QVar.Set.elements qvars in
     if List.is_empty elems then str"impredicative"
     else str"(im)predicative depending on " ++ prlist_with_sep spc Sorts.QVar.raw_pr elems
-  in Pp.(pr_opt pr_pred qvars)
+  in
+  match qvars with
+  | None -> Pp.mt ()
+  | Some qvars -> pr_pred qvars
 
 let impred_qvars_of_quality q =
   let open Quality in
@@ -499,7 +502,7 @@ end
 
 type variances = Variances.t
 
-module Instance : sig
+module LevelInstance : sig
     type t
 
     val empty : t
@@ -519,12 +522,11 @@ module Instance : sig
 
     val subst_fn : (Sorts.QVar.t -> Quality.t) * (Level.t -> Level.t) -> t -> t
 
-    val pr : Sorts.printer -> ?variances:variances -> t -> Pp.t
+    val pr : Sorts.printer -> ?variances:Variances.t -> t -> Pp.t
     val levels : t -> Quality.Set.t * Level.Set.t
 
-    type ('q, 'u) mask = 'q Quality.pattern array * 'u array
-
-    val pattern_match : (int option, int option) mask -> t -> ('term, Quality.t, Level.t) Partial_subst.t -> ('term, Quality.t, Level.t) Partial_subst.t option
+    val lookup_quality : t -> int -> Quality.t
+    val lookup_level : t -> int -> Level.t
 end =
 struct
   type t = Quality.t array * Level.t array
@@ -604,8 +606,10 @@ struct
 
   let pr (printer:Sorts.printer) ?variances (q,u) =
     let ppu i u =
-      let v = Option.map (fun v -> v.(i)) variances in
-      pr_opt_no_spc VarianceOccurrence.pr v ++ printer.pru u
+      let v = Option.map (fun v ->
+        let v = Variances.repr v in
+        if i < Array.length v then v.(i) else VarianceOccurrence.default_occ (* TODO fix: bad caller somewhere *)) variances in
+      printer.pru u ++ pr_opt_no_spc VarianceOccurrence.pr v
     in
     (if Array.is_empty q then mt() else prvect_with_sep spc (Quality.pr printer.prq) q ++ strbrk " ; ")
     ++ prvecti_with_sep spc ppu u
@@ -614,13 +618,146 @@ struct
     CArray.equal Quality.equal xq yq
     && CArray.equal Level.equal xu yu
 
+  let lookup_quality (xq, _) n = xq.(n)
+  let lookup_level (_, xu) n = xu.(n)
+
+end
+
+module Instance : sig
+  type t
+
+  val empty : t
+  val is_empty : t -> bool
+  val has_universes : t -> bool
+
+  val of_array : Quality.t array * Universe.t array -> t
+  val to_array : t -> Quality.t array * Universe.t array
+  val of_level_instance : LevelInstance.t -> t
+  val abstract_instance : int * int -> t
+  (** Instance of the given size made of QVar/Level.var *)
+
+  val append : t -> t -> t
+  val equal : t -> t -> bool
+  val length : t -> int * int
+
+
+  val hcons : t -> int * t
+  val hash : t -> int
+
+  val subst_fn : (Sorts.QVar.t -> Quality.t) * (Level.t -> Universe.t) -> t -> t
+  val subst_opt_fn : (Sorts.QVar.t -> Quality.t option) * (Level.t -> Universe.t option) -> t -> t
+
+  val pr : Sorts.printer -> ?variances:Variances.t -> t -> Pp.t
+  val levels : t -> Quality.Set.t * Level.Set.t
+
   type ('q, 'u) mask = 'q Quality.pattern array * 'u array
 
-  let pattern_match (qmask, umask) (qs, us) tqus =
-    let tqus = Array.fold_left2 (fun tqus mask u -> Partial_subst.maybe_add_univ mask u tqus) tqus umask us in
-    match Array.fold_left2 (fun tqus mask q -> Quality.pattern_match mask q tqus |> function Some tqs -> tqs | None -> raise_notrace Exit) tqus qmask qs with
-    | tqs -> Some tqs
-    | exception Exit -> None
+  val pattern_match : (int option, int option) mask -> t -> ('term, Quality.t, Universe.t) Partial_subst.t ->
+                      ('term, Quality.t, Universe.t) Partial_subst.t option
+
+end =
+struct
+type t = Quality.t array * Universe.t array
+
+let empty : t = [||], [||]
+
+module HInstancestruct =
+struct
+  type nonrec t = t
+
+  let hashcons (aq, au as a) =
+    let qlen = Array.length aq in
+    let ulen = Array.length au in
+      if Int.equal qlen 0 && Int.equal ulen 0 then 0, empty
+      else
+        let hq, aq' = Hashcons.hashcons_array Quality.hcons aq in
+        let hu, au' = Hashcons.hashcons_array Universe.hcons au in
+        let a = if aq' == aq && au' == au then a else (aq',au') in
+        Hashset.Combine.combine hq hu, a
+
+  let eq t1 t2 =
+    CArray.equal (==) (fst t1) (fst t2)
+    && CArray.equal (==) (snd t1) (snd t2)
+
+  let hash (aq,au) =
+    let accu = ref 0 in
+      for i = 0 to Array.length aq - 1 do
+        let l = Array.unsafe_get aq i in
+        let h = Quality.hash l in
+          accu := Hashset.Combine.combine !accu h;
+      done;
+      for i = 0 to Array.length au - 1 do
+        let l = Array.unsafe_get au i in
+        let h = Universe.hash l in
+          accu := Hashset.Combine.combine !accu h;
+      done;
+      (* [h] must be positive. *)
+      let h = !accu land 0x3FFFFFFF in
+        h
+end
+
+
+module HInstance = Hashcons.Make(HInstancestruct)
+
+let hcons = Hashcons.simple_hcons HInstance.generate HInstance.hcons ()
+
+let hash : t -> int = HInstancestruct.hash
+
+let is_empty (x,y) = CArray.is_empty x && CArray.is_empty y
+
+let has_universes (_,y) = not (CArray.is_empty y)
+
+let append (xq,xu as x) (yq,yu as y) =
+  if is_empty x then y
+  else if is_empty y then x
+  else Array.append xq yq, Array.append xu yu
+
+let of_array a : t = a
+
+let to_array (a:t) = a
+
+let of_level_instance i =
+  let (qu, us) = LevelInstance.to_array i in
+  (qu, Array.map Universe.make us)
+
+let abstract_instance n = of_level_instance (LevelInstance.abstract_instance n)
+let length (aq,au) = Array.length aq, Array.length au
+
+let subst_fn (fq, fn) (q,u as orig) : t =
+  let q' = CArray.Smart.map (Quality.subst fq) q in
+  let u' = CArray.Smart.map (Universe.subst_fn fn) u in
+  if q' == q && u' == u then orig else q', u'
+
+let subst_opt_fn (fq, fn) (q,u as orig) : t =
+  let q' = CArray.Smart.map (Quality.subst_opt fq) q in
+  let u' = CArray.Smart.map (Universe.subst_opt_fn fn) u in
+  if q' == q && u' == u then orig else q', u'
+
+let levels (xq,xu) =
+  let q = Array.fold_left (fun acc x -> Quality.Set.add x acc) Quality.Set.empty xq in
+  let u = Array.fold_left (fun acc x -> Level.Set.union (Universe.levels x) acc) Level.Set.empty xu in
+  q, u
+
+let pr printer ?variances (q,u) =
+  let ppu i u =
+    let v = Option.map (fun v -> v.(i)) variances in
+    pr_opt_no_spc VarianceOccurrence.pr v ++ Universe.pr printer.Sorts.pru u
+  in
+  (if Array.is_empty q then mt() else prvect_with_sep spc (Quality.pr printer.prq) q ++ strbrk " ; ")
+  ++ prvecti_with_sep spc ppu u
+
+let equal (xq,xu) (yq,yu) =
+  CArray.equal Quality.equal xq yq
+  && CArray.equal Universe.equal xu yu
+
+type ('q, 'u) mask = 'q Quality.pattern array * 'u array
+
+let pattern_match (qmask, umask) (qs, us) tqus =
+  let tqus = Array.fold_left2 (fun tqus mask u -> Partial_subst.maybe_add_univ mask u tqus) tqus umask us in
+  match Array.fold_left2 (fun tqus mask q -> Quality.pattern_match mask q tqus |> function Some tqs -> tqs | None -> raise_notrace Exit) tqus qmask qs with
+  | tqs -> Some tqs
+  | exception Exit -> None
+
 end
 
 let eq_sizes (a,b) (a',b') = Int.equal a a' && Int.equal b b'
@@ -641,7 +778,7 @@ let enforce_eq_instances x y (qcs, ucs as orig) =
     CErrors.anomaly (Pp.(++) (Pp.str "Invalid argument: enforce_eq_instances called with")
                        (Pp.str " instances of different lengths."));
   let qcs' = CArray.fold_right2 enforce_eq_cumul_quality xq yq qcs in
-  let ucs' = CArray.fold_right2 enforce_eq_level xu yu ucs in
+  let ucs' = CArray.fold_right2 enforce_eq xu yu ucs in
   if qcs' == qcs && ucs' == ucs then orig else qcs', ucs'
 
 let enforce_eq_variance_instances ~nargs variances x y (qcs,ucs as orig) =
@@ -657,15 +794,20 @@ let enforce_leq_variance_instances ~nargs variances x y (qcs,ucs as orig) =
   let ucs' = Variances.leq_constraints ~nargs variances xu yu ucs in
   if qcs' == qcs && ucs' == ucs then orig else qcs', ucs'
 
-let subst_instance_level s l =
+let subst_instance_level_opt s l =
   match Level.var_index l with
-  | Some n -> (snd (Instance.to_array s)).(n)
-  | None -> l
+  | Some n -> Some (snd (Instance.to_array s)).(n)
+  | None -> None
 
 let subst_instance_qvar s v =
   match Sorts.QVar.var_index v with
   | Some n -> (fst (Instance.to_array s)).(n)
   | None -> Quality.QVar v
+
+let subst_instance_qvar_opt s v =
+  match Sorts.QVar.var_index v with
+  | Some n -> Some (fst (Instance.to_array s)).(n)
+  | None -> None
 
 let subst_instance_quality s l =
   match l with
@@ -675,15 +817,54 @@ let subst_instance_quality s l =
     end
   | Quality.QConstant _ | Quality.QGlobal _ -> l
 
+let subst_instance_universe subst u =
+  Universe.subst_opt_fn (subst_instance_level_opt subst) u
+
+let subst_instance_sort u s =
+  Sorts.subst_opt_fn ((subst_instance_qvar_opt u), (subst_instance_level_opt u)) s
+
+let subst_instance_relevance u r =
+  Sorts.relevance_subst_fn (subst_instance_qvar u) r
+
 let subst_instance_instance s i =
   let qs, us = Instance.to_array i in
   let qs' = Array.Smart.map (fun l -> subst_instance_quality s l) qs in
-  let us' = Array.Smart.map (fun l -> subst_instance_level s l) us in
+  let us' = Array.Smart.map (fun l -> subst_instance_universe s l) us in
   if qs' == qs && us' == us then i else Instance.of_array (qs', us')
 
-let subst_instance_universe s univ =
+let subst_instance_constraint subst_instance s (u,d,v as c) =
+  let u' = subst_instance s u in
+  let v' = subst_instance s v in
+    if u' == u && v' == v then c
+    else (u',d,v')
+
+let subst_level_instance_level s l =
+  match Level.var_index l with
+  | Some n -> LevelInstance.lookup_level s n
+  | None -> l
+
+let subst_level_instance_level_universe s l =
+  match Level.var_index l with
+  | Some n -> Universe.make @@ LevelInstance.lookup_level s n
+  | None -> Universe.make l
+
+let subst_level_instance_qvar s v =
+  match Sorts.QVar.var_index v with
+  | Some n -> LevelInstance.lookup_quality s n
+  | None -> Quality.QVar v
+
+let subst_level_instance_quality s l =
+  match l with
+  | Quality.QVar v ->
+    begin match Sorts.QVar.var_index v with
+      | Some n -> LevelInstance.lookup_quality s n
+      | None -> l
+    end
+  | _ -> l
+
+let subst_level_instance_universe s univ =
   let f (v,n as vn) =
-    let v' = subst_instance_level s v in
+    let v' = subst_level_instance_level s v in
     if v == v' then vn
     else v', n
   in
@@ -692,23 +873,29 @@ let subst_instance_universe s univ =
   if u == u' then univ
   else Universe.unrepr u'
 
-let subst_instance_sort u s =
-  Sorts.subst_fn ((subst_instance_qvar u), (subst_instance_universe u)) s
+let subst_level_instance_instance s i =
+  let qs, us = Instance.to_array i in
+  let qs' = Array.Smart.map (fun l -> subst_level_instance_quality s l) qs in
+  let us' = Array.Smart.map (fun l -> subst_level_instance_universe s l) us in
+  if qs' == qs && us' == us then i else Instance.of_array (qs', us')
 
-let subst_instance_relevance u r =
-  Sorts.relevance_subst_fn (subst_instance_qvar u) r
+let subst_level_instance_sort u s =
+  Sorts.subst_fn ((subst_level_instance_qvar u), (subst_level_instance_level_universe u)) s
 
-let subst_instance_constraint subst_instance s (u, d, v as c) =
-  let u' = subst_instance s u in
-  let v' = subst_instance s v in
-    if u' == u && v' == v then c
-    else (u', d, v')
+let subst_level_instance_relevance u r =
+  Sorts.relevance_subst_fn (subst_level_instance_qvar u) r
+
+(* let subst_level_instance_constraint s (u,d,v as c) = *)
+(*   let u' = subst_level_instance_universe s u in *)
+(*   let v' = subst_level_instance_universe s v in *)
+(*     if u' == u && v' == v then c *)
+(*     else (u', d, v') *)
 
 let subst_instance_elim_constraint =
   subst_instance_constraint subst_instance_quality
 
 let subst_instance_univ_constraint =
-  subst_instance_constraint subst_instance_level
+  subst_instance_constraint subst_instance_universe
 
 let subst_instance_constraints s csts =
   PConstraints.fold
@@ -734,25 +921,33 @@ let append_bound_names {quals = qnames; univs = unames} {quals = qnames'; univs 
 
 module UContext =
 struct
-  type t = bound_names * Instance.t constrained
+  type t = bound_names * LevelInstance.t constrained
 
   let make names (univs, _ as x) : t =
-    let qs, us = Instance.to_array univs in
+    let qs, us = LevelInstance.to_array univs in
     assert (Array.length names.quals = Array.length qs && Array.length names.univs = Array.length us);
     (names, x)
 
   (** Universe contexts (variables as a list) *)
-  let empty = (empty_bound_names, (Instance.empty, PConstraints.empty))
-  let is_empty (_, (univs, csts)) = Instance.is_empty univs && PConstraints.is_empty csts
+  let empty = (empty_bound_names, (LevelInstance.empty, PConstraints.empty))
+  let is_empty (_, (univs, csts)) = LevelInstance.is_empty univs && PConstraints.is_empty csts
 
   let pr printer ?variances (_, (univs, csts) as uctx) =
     if is_empty uctx then mt() else
-      h (Instance.pr printer ?variances univs ++ str " | ") ++ h (v 0 (PConstraints.pr printer csts))
+    match variances with
+    | None -> h (LevelInstance.pr printer univs ++ str " | ") ++ h (v 0 (PConstraints.pr printer csts))
+    | Some _ ->
+      (* With their variances, the universes do not fit on one line: they are wrapped, and the
+         constraints start below them, one per line *)
+      let csts =
+        if PConstraints.is_empty csts then mt () else cut () ++ v 0 (PConstraints.pr printer csts)
+      in
+      v 0 (hov 0 (LevelInstance.pr printer ?variances univs ++ str " |") ++ csts)
 
   let hcons ({quals = qnames; univs = unames}, (univs, csts)) =
     let hqnames, qnames = Hashcons.hashcons_array Names.Name.hcons qnames in
     let hunames, unames = Hashcons.hashcons_array Names.Name.hcons unames in
-    let hunivs, univs = Instance.hcons univs in
+    let hunivs, univs = LevelInstance.hcons univs in
     let hcsts, csts = PConstraints.hcons csts in
     Hashset.Combine.combine4 hqnames hunames hunivs hcsts, ({quals = qnames; univs = unames}, (univs, csts))
 
@@ -763,9 +958,9 @@ struct
   let elim_constraints (_, (_, (elims,_))) = elims
 
   let union (names, (univs, csts)) (names', (univs', csts')) =
-    append_bound_names names names', (Instance.append univs univs', PConstraints.union csts csts')
+    append_bound_names names names', (LevelInstance.append univs univs', PConstraints.union csts csts')
 
-  let size (_,(x,_)) = Instance.length x
+  let size (_,(x,_)) = LevelInstance.length x
 
   let refine_names names' (names, x) =
     let merge_names = Array.map2 Names.(fun old refined -> match refined with Anonymous -> old | Name _ -> refined) in
@@ -784,11 +979,11 @@ struct
            (Sorts.QVar.Set.elements qctx))
     in
     let levels = sort_levels (Array.of_list (Level.Set.elements levels)) in
-    let inst = Instance.of_array (qctx, levels) in
+    let inst = LevelInstance.of_array (qctx, levels) in
     (f inst, (inst, csts))
 
   let to_context_set (_, (inst, (qcsts, lcsts))) =
-    let qs, us = Instance.to_array inst in
+    let qs, us = LevelInstance.to_array inst in
     let us = Array.fold_left (fun acc x -> Level.Set.add x acc) Level.Set.empty us in
     let qs = Array.fold_left (fun acc -> function
         | Sorts.Quality.QVar x -> Sorts.QVar.Set.add x acc
@@ -802,6 +997,8 @@ end
 
 type universe_context = UContext.t
 type 'a in_universe_context = 'a * universe_context
+
+let hcons_universe_context = UContext.hcons
 
 module AbstractContext =
 struct
@@ -838,7 +1035,7 @@ struct
   let size (names, _) = Array.length names.quals, Array.length names.univs
 
   let repr (names, cst as self) : UContext.t =
-    let inst = Instance.abstract_instance (size self) in
+    let inst = LevelInstance.abstract_instance (size self) in
     (names, (inst, cst))
 
   let refine_names names' (names, x) =
@@ -854,6 +1051,8 @@ type 'a univ_abstracted = {
   univ_abstracted_binder : AbstractContext.t;
 }
 
+let hcons_abstract_universe_context = AbstractContext.hcons
+
 let map_univ_abstracted f {univ_abstracted_value;univ_abstracted_binder} =
   let univ_abstracted_value = f univ_abstracted_value in
   {univ_abstracted_value;univ_abstracted_binder}
@@ -866,27 +1065,41 @@ let map_univ_abstracted f {univ_abstracted_value;univ_abstracted_binder} =
 (** A universe level substitution, note that no algebraic universes are
     involved *)
 
-type universe_level_subst = Level.t Level.Map.t
+type universe_level_subst = Universe.t Level.Map.t
 
 (** Substitutions. *)
+
+(** A universe level to universe substitution *)
 
 let empty_level_subst = Level.Map.empty
 let is_empty_level_subst = Level.Map.is_empty
 
 (** Substitution functions *)
 
-(** With level to level substitutions. *)
+(** With level to universe substitutions. *)
 let subst_univs_level_level subst l =
   try Level.Map.find l subst
-  with Not_found -> l
+  with Not_found -> Universe.make l
 
-let subst_univs_level_universe subst =
-  Universe.map (fun u -> subst_univs_level_level subst u)
+let subst_univs_level_universe (subst : Universe.t Level.Map.t) u =
+  let modified = ref false in
+ let rec aux u' = function
+    | [] -> u'
+    | (l, k as e) :: tl ->
+      match Level.Map.find l subst with
+      | exception Not_found -> aux (e :: u') tl
+      | univ ->
+        modified := true;
+        aux (List.append (Universe.repr (Universe.addn univ k)) u') tl
+  in
+  let u' = aux [] (Universe.repr u) in
+  if not !modified then u
+  else Universe.sort u'
 
 let subst_univs_level_constraint subst (u,d,v) =
-  let u' = subst_univs_level_level subst u
-  and v' = subst_univs_level_level subst v in
-    if d != UnivConstraint.Lt && Level.equal u' v' then None
+  let u' = subst_univs_level_universe subst u
+  and v' = subst_univs_level_universe subst v in
+    if Universe.equal u' v' then None
     else Some (u',d,v')
 
 let subst_sort_level_qvar subst qv =
@@ -918,7 +1131,7 @@ let subst_poly_constraints (qsubst, usubst) (qctx, uctx) =
 (** Pretty-printing *)
 
 let pr_universe_level_subst prl =
-  Level.Map.pr prl (fun u -> str" := " ++ prl u ++ spc ())
+  Level.Map.pr prl (fun u -> str" := " ++ Universe.pr prl u ++ spc ())
 
 let pr_quality_level_subst (printer:Quality.printer) l =
   let open Pp in
@@ -932,14 +1145,14 @@ let is_empty_sort_subst (qsubst,usubst) = Sorts.QVar.Map.is_empty qsubst && is_e
 let empty_sort_subst = Sorts.QVar.Map.empty, empty_level_subst
 
 let subst_sort_level_instance (qsubst,usubst) i =
-  let i' = Instance.subst_fn (Quality.subst_fn qsubst, subst_univs_level_level usubst) i in
+  let i' = Instance.subst_fn (Quality.subst_fn qsubst, Universe.make_subst_fn usubst) i in
   if i == i' then i
   else i'
 
 let subst_instance_sort_level_subst s (i : sort_level_subst) =
   let qs, us = i in
   let qs' = Sorts.QVar.Map.map (fun l -> subst_instance_quality s l) qs in
-  let us' = Level.Map.map (fun l -> subst_instance_level s l) us in
+  let us' = Level.Map.map (fun l -> subst_instance_universe s l) us in
   if qs' == qs && us' == us then i else (qs', us')
 
 let subst_univs_level_abstract_universe_context subst (inst, csts) =
@@ -957,7 +1170,7 @@ let subst_sort_level_quality subst = function
 
 let subst_sort_level_sort (_,usubst as subst) s =
   let fq qv = subst_sort_level_qvar subst qv in
-  let fu u = subst_univs_level_universe usubst u in
+  let fu u = subst_univs_level_level usubst u in
   Sorts.subst_fn (fq,fu) s
 
 let subst_sort_level_relevance subst r =
@@ -973,7 +1186,7 @@ let subst_sort_level_variances usubst vs =
   Array.map (subst_sort_level_variance_occurrence usubst) vs
 
 let make_instance_subst i =
-  let qarr, uarr = Instance.to_array i in
+  let qarr, uarr = LevelInstance.to_array i in
   let qsubst =
     Array.fold_left_i (fun i acc l ->
       let l = match l with Quality.QVar l -> l | _ -> assert false in
@@ -982,13 +1195,15 @@ let make_instance_subst i =
   in
   let usubst =
     Array.fold_left_i (fun i acc l ->
-      Level.Map.add l (Level.var i) acc)
+      Level.Map.add l (Universe.make (Level.var i)) acc)
       Level.Map.empty uarr
   in
   qsubst, usubst
 
-let make_abstract_instance ctx =
+let make_abstract_level_instance ctx =
   UContext.instance (AbstractContext.repr ctx)
+let make_abstract_instance ctx =
+  Instance.of_level_instance (make_abstract_level_instance ctx)
 
 let abstract_universes uctx =
   let nas = UContext.names uctx in
@@ -998,6 +1213,9 @@ let abstract_universes uctx =
   in
   let ctx = (nas, cstrs) in
   instance, ctx
+
+let pr_universe_context = UContext.pr
+let pr_abstract_universe_context = AbstractContext.pr
 
 let dependencies used cstrs =
   let fold (acc, rest, used)  (_, (cls, _) as cl) =
@@ -1014,12 +1232,12 @@ let dependencies used cstrs =
 let restrict_uctx uctx used cstrs =
   let inst = UContext.instance uctx in
   let names = UContext.names uctx in
-  let qs, us = Instance.to_array inst in
+  let qs, us = LevelInstance.to_array inst in
   let us = Array.to_list us in
   let names', us = List.filter2 (fun _ i -> Univ.Level.Set.mem i used) (Array.to_list names.univs) us in
   let names = { quals = names.quals; univs = Array.of_list names' } in
   let us = Array.of_list us in
-  UContext.make names (Instance.of_array (qs, us), (UContext.elim_constraints uctx, cstrs))
+  UContext.make names (LevelInstance.of_array (qs, us), (UContext.elim_constraints uctx, cstrs))
 
 let debug = CDebug.create ~name:"restrict_contexts" ()
 let pr_secunivs l =

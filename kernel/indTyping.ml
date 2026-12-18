@@ -286,23 +286,29 @@ let check_record env ~ignore_elim data =
 
 (* Template univs must be unbounded from below for subject reduction
    (with partially applied template poly, cf RFC 90).
-
-   We also forbid strict bounds from above because they lead
-   to problems when instantiated with algebraic universes
-   (template_u < v can become w+1 < v which we cannot yet handle). *)
+*)
 let check_unbounded_from_below (univs, csts) =
+  let check_univ u =
+    Level.Set.fold (fun l accu ->
+      match accu with
+      | None ->
+        if Level.Set.mem l univs then Some l
+        else None
+      | _ -> accu) (Universe.levels u) None
+  in
   Univ.UnivConstraints.iter (fun (l,d,r) ->
+      let open UnivConstraint in
       let bad = match d with
-        | UnivConstraint.Eq | UnivConstraint.Lt ->
-          if Level.Set.mem l univs then Some l
-          else if Level.Set.mem r univs then Some r
-          else None
-        | UnivConstraint.Le -> if Level.Set.mem r univs then Some r else None
+        | Eq ->
+          (match check_univ l with
+          | None -> check_univ r
+          | Some _ as x -> x)
+        | Le -> check_univ r
       in
       bad |> Option.iter (fun bad ->
           CErrors.user_err Pp.(str "Universe level " ++ Level.raw_pr bad ++
                                str " cannot be template because it appears in constraint " ++
-                               Level.raw_pr l ++ UnivConstraint.pr_kind d ++ Level.raw_pr r)))
+                               Universe.raw_pr l ++ UnivConstraint.pr_kind d ++ Universe.raw_pr r)))
     csts
 
 let check_not_appearing_univs ~template_univs univs =
@@ -459,10 +465,10 @@ let get_template template_context default_univs params arity lc =
 
   (* don't forget to check the default_univs qualities are all QType *)
   let () =
-    let () = if not UVars.(eq_sizes (AbstractContext.size template_context) (Instance.length default_univs))
+    let () = if not UVars.(eq_sizes (AbstractContext.size template_context) (LevelInstance.length default_univs))
       then CErrors.anomaly Pp.(str "Incorrect default template universes declaration.")
     in
-    let default_qs, _ = UVars.Instance.to_array default_univs in
+    let default_qs, _ = UVars.LevelInstance.to_array default_univs in
     assert (Array.for_all Sorts.Quality.is_qtype default_qs)
   in
 
@@ -484,7 +490,7 @@ let used_section_variables env inds =
   keep_hyps env ids
 
 let sec_univs_instance secunivs =
-  List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
+  List.fold_right (fun uctx acc -> LevelInstance.append acc (UContext.instance uctx)) secunivs LevelInstance.empty
 
 let compute_section_universes ctx inds =
   let fold l c = Vars.universes_of_constr ~init:l c in
@@ -608,7 +614,7 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
         | None -> None, None
         | Some variances ->
           (* no variance for qualities *)
-          let _qualities, univs = Instance.to_array @@ UContext.instance (AbstractContext.repr auctx) in
+          let _qualities, univs = LevelInstance.to_array @@ UContext.instance (AbstractContext.repr auctx) in
           let univs =
             match variances with
             | Infer_variances -> Array.map (fun a -> a, None) univs

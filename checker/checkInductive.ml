@@ -112,7 +112,7 @@ let check_template ar1 ar2 = match ar1, ar2 with
   List.equal (Option.equal Sorts.equal) ar.template_param_arguments template_param_arguments &&
   check_abstract_uctx template_context ar.template_context &&
   Sorts.equal ar.template_concl template_concl &&
-  Instance.equal ar.template_defaults template_defaults
+  LevelInstance.equal ar.template_defaults template_defaults
 
 (* if the generated inductive is squashed the original one must be squashed *)
 let check_squashed orig generated = match orig, generated with
@@ -229,7 +229,7 @@ let check_inductive env mind mb retro =
   check "mind_finite" (mb.mind_finite == mind_finite);
   check "mind_hyps" (List.is_empty mind_hyps);
   check "mind_univ_hyps" (List.is_empty mind_univ_ctx);
-  check "mind_univ_hyps" (Instance.is_empty mind_univ_hyps);
+  check "mind_univ_hyps" (LevelInstance.is_empty mind_univ_hyps);
   check "mind_nparams" Int.(equal mb.mind_nparams mind_nparams);
 
   check "mind_nparams_rec" (mb.mind_nparams_rec <= mind_nparams_rec);

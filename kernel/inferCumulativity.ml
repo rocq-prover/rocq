@@ -83,12 +83,12 @@ let of_variance_occurrences ~infer_in_type (vs : (Level.t * UVars.VarianceOccurr
   Array.fold_left (fun vs (l, vocc) ->
     Level.Map.add l (Option.cata (make_checked_occ ~infer_in_type) default_occ vocc) vs) Level.Map.empty vs
 
-let pr_variance_occurrence (occ : infer_variance_occurrence) =
+let pr_variance_occurrence_items (occ : infer_variance_occurrence) =
   let open Pp in
   let pr_binders is_fix (m, (v, bs)) =
     if List.is_empty bs then [] else
     [pr_mode m ++ str":" ++ pr_opt VariancePair.pr v ++ spc () ++ str "in" ++ spc () ++
-      prlist_with_sep pr_comma (fun i -> pr_nth (succ i)) bs ++ (if is_fix then str" fix " else mt()) ++ str (String.plural (List.length bs) " binder")] in
+      prlist_with_sep pr_comma (fun i -> pr_nth (succ i)) bs ++ (if is_fix then str" fix" else mt()) ++ str (String.plural (List.length bs) " binder")] in
   let pr_term (m, v) = match v with
     | None -> []
     | Some v -> [pr_mode m ++ str": " ++ VariancePair.pr v ++ str" in term"]
@@ -103,10 +103,14 @@ let pr_variance_occurrence (occ : infer_variance_occurrence) =
     | Some _ as x -> [UVars.pr_impred_qvars x]
     | None -> []
   in
-  let variances = pr_binders false occ.infer_binders @ pr_binders true occ.infer_topfix_binders
-    @ pr_term occ.infer_term @ pr_type occ.infer_type @ pr_impred in
-    if List.is_empty variances then mt ()
-    else hov 0 (str": " ++ prlist_with_sep pr_comma identity variances)
+  pr_binders false occ.infer_binders @ pr_binders true occ.infer_topfix_binders
+  @ pr_term occ.infer_term @ pr_type occ.infer_type @ pr_impred
+
+let pr_variance_occurrence occ =
+  let open Pp in
+  match pr_variance_occurrence_items occ with
+  | [] -> mt ()
+  | variances -> hov 0 (str": " ++ prlist_with_sep pr_comma identity variances)
 
 let make_checked_occ (variance, position) =
   let open Position in
@@ -129,8 +133,20 @@ let make_checked_occ (variance, position) =
 let empty_variances = Univ.Level.Map.empty
 let is_empty_variances = Univ.Level.Map.is_empty
 
+(* All the variances on one line (breaking only when too long), separated by
+   semicolons as the occurrences themselves are separated by commas. A line
+   break happens only between the variances of two variables, unless the
+   variance of one variable does not fit on a line. *)
 let pr_variances prl variances =
-  Univ.Level.Map.pr prl pr_variance_occurrence variances
+  let open Pp in
+  let pr (l, occ) = match pr_variance_occurrence_items occ with
+    | [] -> prl l
+    | items ->
+      let pr = prl l ++ str ": " ++ prlist_with_sep pr_comma identity items in
+      let flat = unbreakable pr in
+      if Unicode.utf8_length (string_of_ppcmds flat) <= 70 then flat else hov 2 pr
+  in
+  hov 0 (prlist_with_sep (fun () -> str ";" ++ spc ()) pr (Univ.Level.Map.bindings variances))
 
 let mode_sup x y =
   match x, y with
@@ -217,6 +233,13 @@ let term_type_variances
   sup_vopt (Option.map (fun _ -> Invariant) infer_fix_binders) (Option.map cumul_variance infer_term),
   sup_vopt (Option.map typing_variance infer_binders) (Option.map typing_variance infer_type),
   sup_vopt (Option.map typing_variance infer_binders) (Option.map typing_variance infer_term)
+
+let declared_type_cumul_variance
+  ({ infer_binders = (_, (infer_binders, _)); infer_topfix_binders = (_, (infer_fix_binders, _));
+     infer_type = (_, infer_type); _ } : infer_variance_occurrence) =
+  let open VariancePair in
+  sup_vopt (sup_vopt (Option.map cumul_variance infer_binders) (Option.map cumul_variance infer_fix_binders))
+    (Option.map cumul_variance infer_type)
 
 type pre_variances = (Univ.Level.t * VarianceOccurrence.t option) array
 type infer_variance_occurrences = infer_variance_occurrence array
@@ -492,14 +515,14 @@ let infer_generic_instance_eq gr variances u =
                                              Instance.pr Sorts.raw_printer u
   );
   Array.fold_left (fun variances u ->
-    Level.Set.fold (fun l -> infer_level_eq ~typing_variance:Invariant None l) (Level.Set.singleton u) variances)
+    Level.Set.fold (fun l -> infer_level_eq ~typing_variance:Invariant None l) (Universe.levels u) variances)
     variances (instance_univs u)
 
 let extend_con_instance cb u =
-  Instance.append cb.const_univ_hyps u
+  Instance.append (Instance.of_level_instance cb.const_univ_hyps) u
 
 let extend_ind_instance mib u =
-  Instance.append mib.mind_univ_hyps u
+  Instance.append (Instance.of_level_instance mib.mind_univ_hyps) u
 
 let extended_mind_variance mind =
   match Declareops.(universes_variances (inductive_universes mind)), mind.mind_sec_variance with
@@ -537,7 +560,7 @@ let infer_cumulative_instance gr cv_pb (is_type, typing_v) nargs gvariances vari
     str" conv_pb = " ++ pr_cumul_pb cv_pb) ;
   Array.fold_left2 (fun variances vocc u ->
     let input_univ, VariancePair.{ cumul_variance; typing_variance } = VarianceOccurrence.typing_and_cumul_variance_app ~with_type:false nargs vocc in
-    debug_infer_term_variances Pp.(fun () -> str"infer_cumulative_instance, for: " ++ Level.raw_pr u ++
+    debug_infer_term_variances Pp.(fun () -> str"infer_cumulative_instance, for: " ++ Universe.raw_pr u ++
       str" typing variance " ++ Variance.pr typing_variance ++
       str" cumul variance " ++ Variance.pr cumul_variance);
     let q = compute_impred_qvars qs vocc in
@@ -558,23 +581,23 @@ let infer_cumulative_instance gr cv_pb (is_type, typing_v) nargs gvariances vari
     in
     match cv_pb, cumul_variance with
     | _, Irrelevant ->
-      if typing_variance != Irrelevant then Level.Set.fold (infer_level_typing_variance ~typing_variance q) (Level.Set.singleton u) variances else variances
+      if typing_variance != Irrelevant then Level.Set.fold (infer_level_typing_variance ~typing_variance q) (Universe.levels u) variances else variances
     | _, Invariant
     | Conv, (Covariant | Contravariant) ->
       (* Co/contravariant in invariant position, becomes invariant *)
-      Level.Set.fold (infer_level_eq ~typing_variance q) (Level.Set.singleton u) variances
+      Level.Set.fold (infer_level_eq ~typing_variance q) (Universe.levels u) variances
     | Cumul, Covariant ->
       (* Covariant in covariant position -> covariant *)
-      Level.Set.fold (infer_level_leq ~typing_variance q) (Level.Set.singleton u) variances
+      Level.Set.fold (infer_level_leq ~typing_variance q) (Universe.levels u) variances
     | Cumul, Contravariant ->
       (* Contravariant in covariant position -> contravariant *)
-      Level.Set.fold (infer_level_geq ~typing_variance q) (Level.Set.singleton u) variances
+      Level.Set.fold (infer_level_geq ~typing_variance q) (Universe.levels u) variances
     | InvCumul, Contravariant ->
       (* Contravariant in contravariant position -> covariant *)
-      Level.Set.fold (infer_level_leq ~typing_variance q) (Level.Set.singleton u) variances
+      Level.Set.fold (infer_level_leq ~typing_variance q) (Universe.levels u) variances
     | InvCumul, Covariant ->
       (* Covariant in contravariant position -> contravariant *)
-      Level.Set.fold (infer_level_geq ~typing_variance q) (Level.Set.singleton u) variances)
+      Level.Set.fold (infer_level_geq ~typing_variance q) (Universe.levels u) variances)
     variances
     (Variances.repr gvariances)
     us
@@ -646,6 +669,33 @@ let with_zeta env =
   (Environ.typing_flags env).Declarations.cumulativity_zeta
 
 exception Expand
+
+exception Has_universes
+
+(* Raises [Has_universes] at a sort or an instance with universes; allocates nothing *)
+let has_universes_visitor = Vars.{
+  visit_sort = (fun () -> function
+      | Sorts.(SProp | Prop | Set) -> ()
+      | Sorts.(Type _ | GSort _ | VSort _) -> raise_notrace Has_universes);
+  visit_instance = (fun () u -> if UVars.Instance.has_universes u then raise_notrace Has_universes);
+  visit_relevance = (fun () _ -> ());
+  visit_ref = (fun () _ -> ());
+}
+
+(* [c] has no universe and nothing the inference would expand into a term with universes: an evar,
+   a constant of the volatile transparent state, a variable with Kernel Cumulativity Zeta *)
+let without_universes ~zeta volatile c =
+  let rec check c =
+    let k = Constr.kind c in
+    let () = match k with
+      | Constr.Evar _ -> raise_notrace Has_universes
+      | Constr.Rel _ | Constr.Var _ when zeta -> raise_notrace Has_universes
+      | Constr.Const (cst, _) when TransparentState.is_transparent_constant volatile cst -> raise_notrace Has_universes
+      | _ -> Vars.visit_kind_univs has_universes_visitor () k
+    in
+    Constr.iter check c
+  in
+  try check c; true with Has_universes -> false
 
 let rec infer_fterm cv_pb (variance : is_type * Variance.t) infos variances hd stk =
   Control.check_for_interrupt ();
@@ -729,7 +779,9 @@ let rec infer_fterm cv_pb (variance : is_type * Variance.t) infos variances hd s
     in
     infer_stack cv_pb variance infos variances stk
   | FConstruct ((ctor,u),args) ->
-    assert (List.is_empty stk);
+    (* Without (co)fixpoint unfolding (when guard checking is off), a constructor can be the
+       recursive argument of a fixpoint left on the stack: it is then in an invariant position *)
+    let variance = if List.is_empty stk then variance else (fst variance, Invariant) in
     let variances =
       let nargs = Array.length args in
       infer_constructor_instance_eq (info_env (fst infos)) variance variances ctor nargs u
@@ -773,14 +825,22 @@ let rec infer_fterm cv_pb (variance : is_type * Variance.t) infos variances hd s
     let variances = Array.fold_right infer br variances in
     infer_stack cv_pb variance infos variances stk
 
-  | FLetIn (_na, b, _ty, body, usubs) ->
-     if Vars.noccurn 1 body then
-       infer_fterm cv_pb variance infos variances (mk_clos None usubs (Vars.subst1 (Constr.mkSort Sorts.prop) body)) stk
-     else begin
+  | FLetIn (na, b, _ty, body, usubs) ->
+     (* The body is traversed under the binder, as for lambdas: substituting the variable in
+        the body would copy it at each let-in, quadratically for nested let-ins *)
+     let variances =
+       (* A value without universes changes no variance: checking it first spares the scan of
+          the body for the variable, which is quadratic for nested let-ins *)
+       let zeta = with_zeta (info_env (fst infos)) in
+       if without_universes ~zeta (Inf.volatile variances) (CClosure.term_of_fconstr b)
+          || Vars.noccurn 1 body then variances
+       else begin
          debug_infer_term Pp.(fun () -> str"infer_term at LetIn: " ++ Inf.pr Level.raw_pr variances ++ Constr.debug_print (CClosure.term_of_fconstr b));
-         let variances = infer_fterm Conv variance infos variances b [] in
-         infer_fterm cv_pb variance infos variances (mk_clos None usubs (Vars.subst1 (Constr.mkSort Sorts.prop) body)) stk
+         infer_fterm Conv variance infos variances b []
        end
+     in
+     let na = usubst_binder usubs na in
+     infer_fterm cv_pb variance (push_relevance infos na) variances (mk_clos None (CClosure.usubs_lift usubs) body) stk
 
   (* Removed by whnf *)
   | FLOCKED -> assert false
@@ -854,6 +914,11 @@ and infer_vect cv_pb variance infos variances v =
 let infer_infos ~fl env ~evars =
   let open CClosure in
   let reds = RedFlags.red_add_transparent fl TransparentState.full in
+  (* Without guard checking, unfolding (co)fixpoints may not terminate *)
+  let reds =
+    if (Environ.typing_flags env).Declarations.check_guarded then reds
+    else RedFlags.red_sub_list reds RedFlags.[fFIX; fCOFIX]
+  in
   (create_clos_infos reds ~evars env, create_tab ())
 
 let variance_of_cv_pb = function
@@ -1010,7 +1075,7 @@ let push_section_universes variances sec_univs =
   | None -> variances
   | Some sec_univs ->
     (* no variance for qualities *)
-    let _, sec_univs = UVars.Instance.to_array sec_univs in
+    let _, sec_univs = UVars.LevelInstance.to_array sec_univs in
     let sec_univs = Array.map (fun u -> u, None) sec_univs in
     Array.append sec_univs variances
 
@@ -1019,7 +1084,7 @@ let pop_section_universes variances sec_univs shift =
   | None -> variances, None
   | Some sec_univs ->
     (* no variance for qualities *)
-    let _nsecq, nsecu = UVars.Instance.length sec_univs in
+    let _nsecq, nsecu = UVars.LevelInstance.length sec_univs in
     let arr', arr = UVars.Variances.split nsecu variances in
     UVars.Variances.lift (-shift) arr, Some arr'
 

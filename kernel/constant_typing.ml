@@ -112,10 +112,10 @@ let section_univs_and_qvars_visitor env =
       match c with
       | GlobRef.ConstRef c ->
         let cb = Environ.lookup_constant c env in
-        Instance.levels cb.const_univ_hyps
+        LevelInstance.levels cb.const_univ_hyps
       | GlobRef.IndRef (i, _) | GlobRef.ConstructRef ((i, _), _) ->
         let mib = Environ.lookup_mind i env in
-        Instance.levels mib.Declarations.mind_univ_hyps
+        LevelInstance.levels mib.Declarations.mind_univ_hyps
       | _ -> Sorts.Quality.Set.empty, Univ.Level.Set.empty
     in
     Sorts.Quality.Set.union qs qs',
@@ -146,9 +146,7 @@ let compute_section_universes env ctx body typ =
   let used = section_universes_of_named_context ~init:used env ctx in
   used
 
-(* The section universe contexts restricted to the universes used by the
-   declaration, and the ones they are constrained with. *)
-let used_section_universes env sec_univs univs ctx body typ =
+let _used_section_universes env sec_univs univs ctx body typ =
   match sec_univs with
   | None -> []
   | Some (_has_poly, sec_univs) -> (* sec_univs represents all universes quantified in enclosing sections *)
@@ -185,7 +183,7 @@ let process_universes env ?sec_univs = function
       | Some variances ->
           (* no variance for qualities *)
           let inst = UContext.instance (AbstractContext.repr auctx) in
-          let _, inst = UVars.Instance.to_array inst in
+          let _, inst = UVars.LevelInstance.to_array inst in
           let univs =
             match variances with
             | Check_variances variances ->
@@ -252,7 +250,7 @@ let infer_primitive env { prim_entry_type = utyp; prim_entry_content = p } =
   let univs, typ =
     match utyp with
     | None ->
-      let u = UContext.instance (AbstractContext.repr auctx) in
+      let u = Instance.of_level_instance (UContext.instance (AbstractContext.repr auctx)) in
       let typ = Typeops.type_of_prim_or_type env u p in
       let univs = (auctx, variances) in
       univs, typ
@@ -281,7 +279,7 @@ let infer_primitive env { prim_entry_type = utyp; prim_entry_content = p } =
   {
     const_hyps = [];
     const_univ_ctx = [];
-    const_univ_hyps = UVars.Instance.empty;
+    const_univ_hyps = UVars.LevelInstance.empty;
     const_body = body;
     const_type = typ;
     const_aliasing = None;
@@ -306,7 +304,7 @@ let infer_symbol env { symb_entry_universes; symb_entry_unfold_fix; symb_entry_t
   {
     const_hyps = [];
     const_univ_ctx = [];
-    const_univ_hyps = UVars.Instance.empty;
+    const_univ_hyps = UVars.LevelInstance.empty;
     const_body = Symbol symb_entry_unfold_fix;
     const_type = j.uj_val;
     const_aliasing = None;
@@ -320,7 +318,7 @@ let infer_symbol env { symb_entry_universes; symb_entry_unfold_fix; symb_entry_t
   }
 
 let sec_univs_instance secunivs =
-  List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
+  List.fold_right (fun uctx acc -> LevelInstance.append acc (UContext.instance uctx)) secunivs LevelInstance.empty
 
 let infer_parameter ~sec_univs env entry =
   let env, _, univs = process_universes env ?sec_univs entry.parameter_entry_universes in
@@ -330,7 +328,7 @@ let infer_parameter ~sec_univs env entry =
   let typ = j.uj_val in
   let undef = Undef entry.parameter_entry_inline_code in
   let hyps = used_section_variables env entry.parameter_entry_secctx None typ in
-  let sec_univs = used_section_universes env sec_univs entry.parameter_entry_universes hyps None typ in
+  let sec_univs = _used_section_universes env sec_univs entry.parameter_entry_universes hyps None typ in
   let sec_univs_instance = sec_univs_instance sec_univs in
   let univs, sec_variances = on_variances (InferCumulativity.infer_definition env ?evars:None
     ~infer_in_type:false ~in_ctx:(Some hyps) ~sec_univs:(Some sec_univs_instance) ~typ ?body:None) univs in
@@ -377,7 +375,7 @@ let infer_definition ~sec_univs env entry =
   let def = Def body in
   let def_h = Environ.constant_definitional_height env def in
   let hyps = used_section_variables env entry.definition_entry_secctx (Some body) typ in
-  let sec_univs = used_section_universes env sec_univs entry.definition_entry_universes hyps (Some body) typ in
+  let sec_univs = _used_section_universes env sec_univs entry.definition_entry_universes hyps (Some body) typ in
   let sec_univs_instance = sec_univs_instance sec_univs in
   let univs, sec_variance = on_variances (InferCumulativity.infer_definition env ?evars:None
     ~infer_in_type:(Option.is_empty entry.definition_entry_type) ~in_ctx:(Some hyps)
@@ -405,7 +403,7 @@ let infer_opaque ~sec_univs env entry =
   let typj = Typeops.infer_type env typ in
   let typ = typj.utj_val in
   let hyps = used_section_variables env (Some entry.opaque_entry_secctx) None typ in
-  let sec_univs = used_section_universes env sec_univs entry.opaque_entry_universes hyps None typ in
+  let sec_univs = _used_section_universes env sec_univs entry.opaque_entry_universes hyps None typ in
   let sec_univs_instance = sec_univs_instance sec_univs in
   let univs, sec_variance = on_variances (InferCumulativity.infer_definition env ?evars:None ~infer_in_type:true
      ~in_ctx:(Some hyps) ~sec_univs:(Some sec_univs_instance) ~typ ?body:None) univs in

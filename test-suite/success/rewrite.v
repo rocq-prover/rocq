@@ -103,16 +103,19 @@ Fail dependent rewrite H.
 Abort.
 
 (* Dependent rewrite must not generate projections that are ill-typed because
-   of universe constraints *)
+   of universe constraints: the projections being universe polymorphic, they
+   are instantiated above [u0] *)
 
-Goal forall (X Y : Type@{Corelib.Init.Specif.Projections.u0})
-  (H : existT (fun _ : Type@{Corelib.Init.Specif.Projections.u0} => nat) X 0 =
-       existT (fun _ : Type@{Corelib.Init.Specif.Projections.u0} => nat) Y 0)
-  (R : Type@{Corelib.Init.Specif.Projections.u0} -> Prop), R X -> R Y.
+Universe u0.
+Goal forall (X Y : Type@{u0})
+  (H : existT (fun _ : Type@{u0} => nat) X 0 =
+       existT (fun _ : Type@{u0} => nat) Y 0)
+  (R : Type@{u0} -> Prop), R X -> R Y.
 Proof.
 intros X Y H R r.
-Fail dependent rewrite <- H.
-Abort.
+dependent rewrite <- H.
+exact r.
+Qed.
 
 (* Test conversion between terms with evars that both occur in K-redexes and
    are elsewhere solvable.

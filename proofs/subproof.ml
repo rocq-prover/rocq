@@ -118,7 +118,7 @@ let build_constant_by_tactic ~name ~sigma ~env ~sign ~poly typ tac =
     in
     let () = if not @@ Proof.is_done proof then raise OpenProof in
     let evd = UnivVariances.register_universe_variances_of_eproofs pfenv evd [body, typ] in
-    let evd = Evd.minimize_universes evd in
+    let evd = Evd.collapse_sort_variables ~only_above_prop:(not @@ PolyFlags.collapse_sort_variables poly) evd in
     let to_constr c = match EConstr.to_constr_opt evd c with
     | Some p -> p
     | None -> raise OpenProof
@@ -152,7 +152,7 @@ let build_by_tactic env ~uctx ~poly ~typ tac =
      (but due to #13324 we still want to inline them) *)
   let effs = Evd.seff_private @@ Evd.eval_side_effects sigma in
   let body, ctx = Safe_typing.inline_private_constants env ((body, Univ.ContextSet.empty), effs) in
-  let uctx = UState.merge_universe_context_set ~sideff:true Evd.univ_rigid uctx ctx in
+  let uctx = UState.merge_universe_context_set ~sideff:true Evd.univ_rigid uctx ctx in (* MS: FIXME CHANGED? *)
   body, typ, univs, uctx
 
 let build_by_tactic_opt env ~uctx ~poly ~typ tac =
@@ -230,7 +230,8 @@ let declare_abstract ~name ~poly ~sign ~secsign ~opaque ~solve_tac env sigma con
   let sigma = Evd.set_ustate sigma (UState.demote_global_univ_entry (fst univs) (Evd.ustate sigma)) in
   let inst = match univs with
   | UState.Monomorphic_entry _, _ -> UVars.Instance.empty
-  | UState.Polymorphic_entry (uctx, _variances), _ -> UVars.UContext.instance uctx
+  | UState.Polymorphic_entry (uctx, _variances), _ ->
+     UVars.Instance.of_level_instance @@ UVars.UContext.instance uctx
   in
   let lem = EConstr.of_constr (Constr.mkConstU (cst, inst)) in
   sigma, lem, args, safe

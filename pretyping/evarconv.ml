@@ -48,6 +48,7 @@ let default_flags env =
   default_flags_of ts
 
 let debug_unification = CDebug.create ~name:"unification" ()
+let debug_cs_unification = CDebug.create ~name:"unification-cs" ()
 
 let debug_ho_unification = CDebug.create ~name:"ho-unification" ()
 
@@ -577,6 +578,7 @@ let check_conv_record env sigma ((proji, u), (params1, c1, extra_args1)) (t2,sk2
   in
   let t2 = Stack.zip sigma (h2, (Stack.append_app_list args2 Stack.empty)) in
   let h, _ = decompose_app sigma solution.body in
+  debug_cs_unification Pp.(fun () -> str"check_conv_record success ");
     sigma,(h, h2),solution.constant,solution.abstractions_ty,(solution.params,params1),
     (solution.cvalue_arguments, sk2_effective),(extra_args1,extra_args2),c1,
     (solution.cvalue_abstraction, t2)
@@ -926,6 +928,34 @@ end
 
 type orig = { left : state; right : state }
 
+let pr_flex env evd (flex : flex_kind_of_term) =
+  let open Pp in
+    match flex with
+  | Rigid -> str"rigid"
+  | Flexible _ -> str "flexible"
+  | MaybeFlexible _ -> str "maybe-flexible"
+
+let pr_result sigma x =
+  let open Pp in
+  match x with
+   | UnifFailure (ev, error) ->
+    (match error with
+     | OccurCheck _ -> str"occur_check"
+     | NotClean _ -> str"not clean"
+     | IncompatibleInstances _ -> str"incompat instances"
+     | NotSameArgSize -> str"not same arg size"
+     | NotSameHead -> str"not same head"
+     | NoCanonicalStructure -> str"no cs"
+     | ConversionFailed _ -> str"conv failed"
+     | MetaOccurInBody _ -> str "meta occurs"
+     | InstanceNotSameType (ev, env, t1, t2) ->
+       str"instance not same type: " ++ pr_opt (Termops.Internal.print_constr_env env sigma) t1 ++ str " and " ++
+        Termops.Internal.print_constr_env env sigma t2
+     | InstanceNotFunctionalType _ -> str"instance not functional type"
+     | UnifUnivInconsistency _ -> str "univ inconsistency"
+     | CannotSolveConstraint _ -> str "cannot solve constraint"
+     | ProblemBeyondCapabilities -> str "problem beyond")
+  | Success _ -> str"success"
 
 
 let rec evar_conv_x flags env evd pbty term1 term2 =
@@ -949,16 +979,16 @@ let rec evar_conv_x flags env evd pbty term1 term2 =
         let default () =
           let hd1 = (whd_nored_state env evd (term1,Stack.empty)) in
           let hd2 = (whd_nored_state env evd (term2,Stack.empty)) in
-        match
-          evar_eqappr_x flags env evd pbty (Cs_keys_cache.empty ()) None
-            { left = hd1; right = hd2 } hd1 hd2
-        with
-        | UnifFailure _ as x ->
-           if Retyping.is_term_irrelevant env evd term1 ||
-              Retyping.is_term_irrelevant env evd term2
-           then Success evd
-           else x
-        | Success _ as x -> x
+          match
+            evar_eqappr_x flags env evd pbty (Cs_keys_cache.empty ()) None
+              { left = hd1; right = hd2 } hd1 hd2
+          with
+          | UnifFailure _ as x ->
+            if Retyping.is_term_irrelevant env evd term1 ||
+               Retyping.is_term_irrelevant env evd term2
+            then Success evd
+            else x
+          | Success _ as x -> x
         in
           begin match EConstr.kind evd term1, EConstr.kind evd term2 with
           | Evar ev, _ when Evd.is_undefined evd (fst ev) && is_evar_allowed flags evd (fst ev) ->
@@ -971,7 +1001,11 @@ let rec evar_conv_x flags env evd pbty term1 term2 =
                    NotClean: pruning in solve_simple_eqn is incomplete wrt
                      Miller patterns *)
                 default ()
-              | x -> x)
+              | x ->
+
+                debug_unification Pp.(fun () -> str"solve_simple_eqn returned" ++
+                  pr_result evd x);
+                   x)
           | _, Evar ev when Evd.is_undefined evd (fst ev) && is_evar_allowed flags evd (fst ev) ->
             (match solve_simple_eqn (conv_fun evar_conv_x) flags env evd
               (position_problem false pbty,ev,term1) with
@@ -981,7 +1015,10 @@ let rec evar_conv_x flags env evd pbty term1 term2 =
                    NotClean: pruning in solve_simple_eqn is incomplete wrt
                      Miller patterns *)
                 default ()
-              | x -> x)
+              | x ->
+                debug_unification Pp.(fun () -> str"solve_simple_eqn returned" ++
+                  pr_result evd x);
+                x)
           | _ -> default ()
         end
 
@@ -1278,8 +1315,10 @@ and evar_eqappr_x ?(rhs_is_already_stuck = false) ?tried_proj flags env evd pbty
   (* The recursive calls above do not use the keys of the current states *)
   let keys = cs_keys in
   let () = debug_unification (fun () -> Pp.(v 0 (pr_state env evd appr1 ++ cut () ++ pr_state env evd appr2 ++ cut ()))) in
-  match (flex_kind_of_term flags env evd term1 sk1,
-         flex_kind_of_term flags env evd term2 sk2) with
+  let flex1 = flex_kind_of_term flags env evd term1 sk1 in
+  let flex2 = flex_kind_of_term flags env evd term2 sk2 in
+  let () = debug_unification (fun () -> Pp.(v 0 (pr_flex env evd flex1 ++ cut () ++ pr_flex env evd flex2 ++ cut ()))) in
+  match flex1, flex2 with
     | Flexible (sp1,al1), Flexible (sp2,al2) ->
         let k1 = if lastUnfolded = Some true && not (Stack.not_purely_applicative sk1) then let (t, sk) = orig.left in flex_kind_of_term flags env evd t sk else Flexible (sp1, al1) in
         let k2 = if lastUnfolded = Some false && not (Stack.not_purely_applicative sk2) then let (t, sk) = orig.right in flex_kind_of_term flags env evd t sk else Flexible (sp2, al2) in

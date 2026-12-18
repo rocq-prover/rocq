@@ -1,10 +1,28 @@
-UNIVERSES:
- {w v u} | u <= v
-           v <= w
-ALGEBRAIC UNIVERSES:
- {}
-FLEXIBLE UNIVERSES:
+UNIVERSE VARIABLES:
+ {w v u}
+DEFINED LOCAL VARIABLES:
  
+UNIVERSES:
+ 0 ≤ u
+   ≤ v
+   ≤ w
+   < option.u0
+   < sig.u0
+   < sum.u0
+   < eq.u0
+   < sig2.u0
+   < sum.u1
+   < sigT.u0
+   < prod.u0
+   < sigT.u1
+   < prod.u1
+   < sigT2.u0
+   < sigT2.u1
+   < sigT2.u2
+   < list.u0
+   < sumor.u0
+ u ≤ v
+ v ≤ w
 SORTS:
   |= Prop -> SProp
      Type -> Prop
@@ -12,48 +30,56 @@ SORTS:
      
 
 VARIANCES:
- w
- v
- u
+ w; v; u
 WEAK CONSTRAINTS:
  
 
 Normalized constraints:
- {w v u} | u <= v
-           v <= w
+ {w v u} | u ≤ v
+           v ≤ w
+UNIVERSE VARIABLES:
+ {?ℓ5 ?ℓ4 ?ℓ3 ℓ2 ?ℓ1}
+DEFINED LOCAL VARIABLES:
+ 
 UNIVERSES:
- {ℓ5 ℓ4 ℓ3 ℓ2 ℓ1} | ℓ2 < ℓ3
-                    ℓ3 < ℓ4
-                    ℓ3 <= ℓ5
-                    ℓ4 <= ℓ1
-                    ℓ5 <= ℓ1
-ALGEBRAIC UNIVERSES:
- {ℓ5 ℓ4 ℓ1}
-FLEXIBLE UNIVERSES:
- ℓ5
- ℓ4
- ℓ3
- ℓ1
+ 0 ≤ ℓ1
+   ≤ ℓ2
+   ≤ ℓ3
+   ≤ ℓ4
+   ≤ ℓ5
+   < option.u0
+   < sig.u0
+   < sum.u0
+   < eq.u0
+   < sig2.u0
+   < sum.u1
+   < sigT.u0
+   < prod.u0
+   < sigT.u1
+   < prod.u1
+   < sigT2.u0
+   < sigT2.u1
+   < sigT2.u2
+   < list.u0
+   < sumor.u0
+ ℓ2 < ℓ5
+ ℓ3 ≤ ℓ1
+ ℓ4 ≤ ℓ1
+ ℓ5 ≤ ℓ4
+    < ℓ3
 SORTS:
  α1 := Type
  α2 := Type
- α3 := α1 |=
-   α1 <-> Type
-   α2 <-> Type
-   α3 <-> α1
-   Prop -> SProp
-   Type -> Prop
-        -> SProp
-   
+ α3 := α1 |= Prop -> SProp
+             Type -> Prop
+                  -> SProp
+             
 
 VARIANCES:
- ℓ5
- ℓ4
- ℓ3
- ℓ2
- ℓ1
+ ℓ5: infer: = in term, predicative; ℓ4; ℓ3;
+ ℓ2: infer: = in term, predicative; ℓ1
 WEAK CONSTRAINTS:
  
 
 Normalized constraints:
- {ℓ3 ℓ2} | ℓ2 < ℓ3
+ {ℓ5 ℓ2} | ℓ2 < ℓ5

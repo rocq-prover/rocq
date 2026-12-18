@@ -14,10 +14,10 @@ let { Goptions.get = is_universe_polymorphism } =
   Goptions.declare_bool_option_and_ref ~stage:Synterp ~key:universe_polymorphism_option_name ~value:false ()
 
 let { Goptions.get = is_polymorphic_inductive_cumulativity } =
-  Goptions.declare_bool_option_and_ref ~key:["Polymorphic"; "Inductive"; "Cumulativity"] ~value:false ()
+  Goptions.declare_bool_option_and_ref ~key:["Polymorphic"; "Inductive"; "Cumulativity"] ~value:true ()
 
 let { Goptions.get = is_polymorphic_definitions_cumulativity } =
-  Goptions.declare_bool_option_and_ref ~key:["Polymorphic"; "Definitions"; "Cumulativity"] ~value:false ()
+  Goptions.declare_bool_option_and_ref ~key:["Polymorphic"; "Definitions"; "Cumulativity"] ~value:true ()
 
 let { Goptions.get = is_polymorphic_assumptions_cumulativity } =
   Goptions.declare_bool_option_and_ref ~key:["Polymorphic"; "Assumptions"; "Cumulativity"] ~value:false ()

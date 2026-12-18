@@ -146,35 +146,49 @@ let compute_variances_named_context env sigma ?(position = fun x -> Position.InB
    them occurs in [c], e.g. in a monomorphic proof whose flexible universes are all in its universe
    context but not in its term, the traversal of [c] would leave them unchanged. With Kernel
    Cumulativity Zeta, the inference also unfolds the let-bound variables of the context, whose
-   bodies may contain such universes. *)
+   bodies may contain such universes. The search stops at the first occurrence: the term is a whole
+   proof, usually with many. *)
 let occurs_inferred env status c =
   let inferred = Inf.inferred status in
+  let exception Found in
+  let check_universe u =
+    if Universe.exists (fun (l, _) -> Level.Map.mem l inferred) u then raise_notrace Found
+  in
+  let visitor = Vars.{
+    visit_sort = (fun () -> function
+        | Sorts.Type u | Sorts.GSort (_, u) | Sorts.VSort (_, u) -> check_universe u
+        | Sorts.(SProp | Prop | Set) -> ());
+    visit_instance = (fun () u -> Array.iter check_universe (snd (Instance.to_array u)));
+    visit_relevance = (fun () _ -> ());
+    visit_ref = (fun () _ -> ());
+  } in
+  let rec occurs c = Vars.visit_kind_univs visitor () (Constr.kind c); Constr.iter occurs c in
   not (Level.Map.is_empty inferred)
   && ((Environ.typing_flags env).Declarations.cumulativity_zeta
-      || Level.Set.exists (fun l -> Level.Map.mem l inferred) (Vars.universes_of_constr c))
+      || (try occurs c; false with Found -> true))
 
-let compute_variances_body_constr env sigma ?(ctx_position = fun i -> Position.InBinder i) ?(ctx_cumul_pb=Conv) ?(cumul_pb=Cumul) status c =
+let compute_variances_body_constr env sigma ?(ctx_position = fun i -> Position.InBinder i) ?(ctx_cumul_pb=Conv) ?(term_cumul_pb=Cumul) ?(cumul_pb=Cumul) status c =
   if not (occurs_inferred env status c) then Inf.set_position Position.InTerm status else
   let ctx, c = Term.decompose_lambda_decls c in
   let status = compute_variances_context_constr env sigma ~on_lets:true ~position:ctx_position ~typing_pb:ctx_cumul_pb status ctx in
   let status = Inf.set_position Position.InTerm status in
-  try infer_body (Cumul, cumul_pb) (Environ.push_rel_context ctx env) ~evars:(Evd.evar_handler sigma) ~shift:(Context.Rel.nhyps ctx) status c
+  try infer_body (term_cumul_pb, cumul_pb) (Environ.push_rel_context ctx env) ~evars:(Evd.evar_handler sigma) ~shift:(Context.Rel.nhyps ctx) status c
   with
   | InferCumulativity.BadVariance (lev, expected, actual) ->
     Type_errors.error_bad_variance env ~lev ~expected ~actual
 
-let compute_variances_body env sigma ?(ctx_position = fun i -> Position.InBinder i) ?(ctx_cumul_pb=Conv) ?(cumul_pb=Cumul) status c =
-  compute_variances_body_constr env sigma ~ctx_position ~ctx_cumul_pb ~cumul_pb status (EConstr.to_constr ~abort_on_undefined_evars:false sigma c)
+let compute_variances_body env sigma ?(ctx_position = fun i -> Position.InBinder i) ?(ctx_cumul_pb=Conv) ?term_cumul_pb ?(cumul_pb=Cumul) status c =
+  compute_variances_body_constr env sigma ~ctx_position ~ctx_cumul_pb ?term_cumul_pb ~cumul_pb status (EConstr.to_constr ~abort_on_undefined_evars:false sigma c)
 
-let compute_variances_type_constr env sigma ?(on_lets=false) ?let_types ?(position=Position.InType) ?(ctx_position = fun x -> Position.InBinder x) ?(ctx_cumul_pb=Conv) ?(ctx_typing_pb=Conv) ?(cumul_pb=Cumul) status c =
+let compute_variances_type_constr env sigma ?(on_lets=false) ?let_types ?(position=Position.InType) ?(ctx_position = fun x -> Position.InBinder x) ?(ctx_cumul_pb=Conv) ?(ctx_typing_pb=Conv) ?(cumul_pb=Cumul) ?(typing_pb=cumul_pb) status c =
   if not (occurs_inferred env status c) then Inf.set_position position status else
   let ctx, c = Term.decompose_prod_decls c in
   let ctx' = if on_lets then ctx else (Vars.smash_rel_context ctx) in
   let status = compute_variances_context_constr env sigma ~on_lets ?let_types ~position:ctx_position ~cumul_pb:ctx_cumul_pb ~typing_pb:ctx_typing_pb status ctx' in
-  compute_variances_constr (Environ.push_rel_context ctx env) sigma status position (cumul_pb, cumul_pb) c
+  compute_variances_constr (Environ.push_rel_context ctx env) sigma status position (cumul_pb, typing_pb) c
 
-let compute_variances_type env sigma ?on_lets ?let_types ?(position=Position.InType) ?(ctx_position = fun x -> Position.InBinder x) ?(ctx_cumul_pb=Conv) ?(ctx_typing_pb=Conv) ?(cumul_pb=Cumul) status c =
-  compute_variances_type_constr env sigma ?on_lets ?let_types status ~position ~ctx_position ~ctx_cumul_pb ~ctx_typing_pb ~cumul_pb
+let compute_variances_type env sigma ?on_lets ?let_types ?(position=Position.InType) ?(ctx_position = fun x -> Position.InBinder x) ?(ctx_cumul_pb=Conv) ?(ctx_typing_pb=Conv) ?(cumul_pb=Cumul) ?typing_pb status c =
+  compute_variances_type_constr env sigma ?on_lets ?let_types status ~position ~ctx_position ~ctx_cumul_pb ~ctx_typing_pb ~cumul_pb ?typing_pb
     (EConstr.to_constr ~abort_on_undefined_evars:false sigma c)
 
 let init_status_ustate env ?(position=Position.InType) ?(udecl : UState.universe_decl option) sigma =
@@ -303,16 +317,28 @@ let register_universe_variances_of_record env sigma ~env_ar_pars ~params ~fields
   in
   finalize sigma status
 
-let register_universe_variances_of_fix env sigma types bodies =
+(* The variances of the definitions of a block of (co)fixpoints, as the kernel infers them on their
+   types and bodies (InferCumulativity.infer_definition) *)
+let register_universe_variances_of_fix env sigma ~cofix types bodies =
   let status = init_status env sigma in
-  let status = List.fold_left2 (fun status typ body ->
+  let infer_one status typ body =
     let status = compute_variances_type env sigma status typ in
-    (* The universes in the fixpoint will end up in the term *)
-    Option.fold_left (fun status b ->
-      debug Pp.(fun () -> str"register_universe_variances_of_fix, body: " ++ Termops.Internal.print_constr_env env sigma b);
-      compute_variances_body env sigma ~ctx_position:(fun i -> Position.InTopFixBinder i) ~ctx_cumul_pb:Conv ~cumul_pb:Conv status b) status body)
-    status types bodies
+    Option.iter (fun b -> debug Pp.(fun () -> str"register_universe_variances_of_fix, body: " ++ Termops.Internal.print_constr_env env sigma b)) body;
+    if cofix then
+      (* A cofixpoint is inferred as any term: its type annotations and bodies are compared by
+         conversion *)
+      let status = compute_variances env sigma status Position.InTerm (Conv, Cumul) typ in
+      Option.fold_left (fun status b -> compute_variances env sigma status Position.InTerm (Conv, Cumul) b) status body
+    else
+      (* A fixpoint body is inferred as in InferCumulativity.infer_body: the binders of its type and
+         of its body are fixpoint binders, its codomain and body are compared by conversion *)
+      let fix_binder i = Position.InTopFixBinder i in
+      let status = compute_variances_type env sigma ~ctx_position:fix_binder ~cumul_pb:Conv ~typing_pb:Cumul status typ in
+      Option.fold_left (fun status b ->
+          compute_variances_body env sigma ~ctx_position:fix_binder ~ctx_cumul_pb:Conv ~term_cumul_pb:Conv ~cumul_pb:Cumul status b)
+        status body
   in
+  let status = List.fold_left2 infer_one status types bodies in
   debug Pp.(fun () -> str"register_universe_variances_of_fix finished with: " ++ Inf.pr Level.raw_pr status);
   finalize sigma status
 

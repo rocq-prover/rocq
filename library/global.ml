@@ -112,6 +112,12 @@ let sections_are_opened () = Safe_typing.sections_are_opened (safe_env())
 
 let sections () = Safe_typing.sections_of_safe_env @@ safe_env ()
 
+let section_universes () = match sections () with
+  | None -> Univ.ContextSet.empty
+  | Some s ->
+    let univs = Section.all_poly_univs s in
+    List.fold_left (fun acc uc -> Univ.ContextSet.union (snd (UVars.UContext.to_context_set uc)) acc) Univ.ContextSet.empty univs
+
 let force_sections () = match sections() with
   | Some s -> s
   | None ->
@@ -221,9 +227,10 @@ let import c t d = globalize (Safe_typing.import c t d)
 let env_of_context hyps =
   Environ.reset_with_named_context hyps (env())
 
-let is_polymorphic r =
-  Environ.is_polymorphic (env()) r
+let universes_of_global r =
+  Environ.universes_of_global (env()) r
 
+let is_polymorphic r = Environ.is_polymorphic (env()) r
 let is_cumulative r =
   Environ.is_cumulative (env()) r
 

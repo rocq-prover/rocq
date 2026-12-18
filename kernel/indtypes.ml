@@ -484,7 +484,7 @@ let compute_projections ind ~nparamargs ~nf_lc ~consnrealdecls =
 
 let sec_univs_instance secunivs =
   let open UVars in
-  List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
+  List.fold_right (fun uctx acc -> LevelInstance.append acc (UContext.instance uctx)) secunivs LevelInstance.empty
 
 let build_inductive env ~sec_univs ~hyps names prv univs sec_variance
     paramsctxt kn isrecord isfinite inds nmr recargs not_prim_or_has_eta =

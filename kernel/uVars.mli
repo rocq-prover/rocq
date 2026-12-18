@@ -192,11 +192,11 @@ type variances = Variances.t
 
 (** {6 Universe instances} *)
 
-module Instance :
+module LevelInstance :
 sig
   type t
-  (** A universe instance represents a vector of argument universes
-      and sort qualities to a polymorphic definition
+  (** A universe level instance represents a vector of argument
+      universe levels and sort qualities to a polymorphic definition
       (constant, inductive or constructor). *)
 
   val empty : t
@@ -233,10 +233,65 @@ sig
     : (QVar.t -> Quality.t) * (Level.t -> Level.t)
     -> t -> t
 
+end
+
+module Instance :
+sig
+  type t
+  (** A universe instance represents a vector of argument universes
+      and sort qualities to a polymorphic definition
+      (constant, inductive or constructor). *)
+
+  val empty : t
+  val is_empty : t -> bool
+
+  val has_universes : t -> bool
+  (** Whether the instance has universe arguments, not only sort qualities *)
+
+  val of_array : Quality.t array * Universe.t array -> t
+  val to_array : t -> Quality.t array * Universe.t array
+
+  val of_level_instance : LevelInstance.t -> t
+
+  val abstract_instance : int * int -> t
+  (** Instance of the given size made of QVar/Level.var *)
+
+  val append : t -> t -> t
+  (** To concatenate two instances, used for discharge *)
+
+  val equal : t -> t -> bool
+  (** Equality *)
+
+  val length : t -> int * int
+  (** Instance length *)
+
+  val hcons : t Hashcons.f
+  (** Hash-consing. *)
+
+  val hash : t -> int
+  (** Hash value *)
+
+  val pr : Sorts.printer -> ?variances:Variances.t -> t -> Pp.t
+  (** Pretty-printing, no comments *)
+
+  val levels : t -> Quality.Set.t * Level.Set.t
+  (** The set of levels in the instance *)
+
+  val subst_fn
+    : (Sorts.QVar.t -> Quality.t) * (Level.t -> Universe.t)
+    -> t -> t
+
+  val subst_opt_fn
+    : (Sorts.QVar.t -> Quality.t option) * (Level.t -> Universe.t option)
+    -> t -> t
+  (** As [subst_fn], substituting only the variables and levels mapped to [Some _]:
+      allocates nothing on instances with no substituted variable or level. *)
+
+  (** Pattern matching, as used by the rewrite rules mechanism *)
   type ('q, 'u) mask = 'q Quality.pattern array * 'u array
 
-  val pattern_match : (int option, int option) mask -> t -> ('term, Quality.t, Level.t) Partial_subst.t -> ('term, Quality.t, Level.t) Partial_subst.t option
-  (** Pattern matching, as used by the rewrite rules mechanism *)
+  val pattern_match : (int option, int option) mask -> t -> ('term, Quality.t, Universe.t) Partial_subst.t -> ('term, Quality.t, Universe.t) Partial_subst.t option
+
 end
 
 val eq_sizes : int * int -> int * int -> bool
@@ -257,7 +312,6 @@ val in_punivs : 'a -> 'a puniverses
 
 val eq_puniverses : ('a -> 'a -> bool) -> 'a puniverses -> 'a puniverses -> bool
 
-
 type bound_names = {
   quals: Names.Name.t array;
   univs: Names.Name.t array
@@ -272,14 +326,14 @@ module UContext :
 sig
   type t
 
-  val make : bound_names -> Instance.t constrained -> t
+  val make : bound_names -> LevelInstance.t constrained -> t
 
   val empty : t
   val is_empty : t -> bool
 
   val hcons : t -> int * t
 
-  val instance : t -> Instance.t
+  val instance : t -> LevelInstance.t
   val constraints : t -> PConstraints.t
   val univ_constraints : t -> UnivConstraints.t
   val elim_constraints : t -> ElimConstraints.t
@@ -302,7 +356,7 @@ sig
   val sort_qualities : Quality.t array -> Quality.t array
   (** Arbitrary choice of linear order of the variables *)
 
-  val of_context_set : (Instance.t -> bound_names) -> Sorts.QContextSet.t * Univ.ContextSet.t -> t
+  val of_context_set : (LevelInstance.t -> bound_names) -> Sorts.QContextSet.t * Univ.ContextSet.t -> t
   (** Build a vector of universe levels assuming a function generating names *)
 
   val to_context_set : t -> Sorts.QContextSet.t * Univ.ContextSet.t
@@ -371,14 +425,14 @@ val map_univ_abstracted : ('a -> 'b) -> 'a univ_abstracted -> 'b univ_abstracted
 
 (** {6 Substitution} *)
 
-type universe_level_subst = Level.t Level.Map.t
+type universe_level_subst = Universe.t Level.Map.t
 type sort_level_subst = Quality.t QVar.Map.t * universe_level_subst
 
 val empty_level_subst : universe_level_subst
 val is_empty_level_subst : universe_level_subst -> bool
 
 (** Substitution of universes. *)
-val subst_univs_level_level : universe_level_subst -> Level.t -> Level.t
+val subst_univs_level_level : universe_level_subst -> Level.t -> Universe.t
 val subst_univs_level_universe : universe_level_subst -> Universe.t -> Universe.t
 val subst_univs_constraints : universe_level_subst -> Univ.UnivConstraints.t -> Univ.UnivConstraints.t
 val subst_poly_constraints : sort_level_subst -> PConstraints.t -> PConstraints.t
@@ -415,13 +469,32 @@ val subst_instance_sort : Instance.t -> Sorts.t -> Sorts.t
 val subst_instance_relevance : Instance.t -> relevance -> relevance
 val subst_instance_sort_level_subst : Instance.t -> sort_level_subst -> sort_level_subst
 
-val make_instance_subst : Instance.t -> sort_level_subst
+(** Substitution of level instances *)
+val subst_level_instance_instance : LevelInstance.t -> Instance.t -> Instance.t
+val subst_level_instance_universe : LevelInstance.t -> Universe.t -> Universe.t
+val subst_level_instance_sort : LevelInstance.t -> Sorts.t -> Sorts.t
+val subst_level_instance_relevance : LevelInstance.t -> Sorts.relevance -> Sorts.relevance
+
+val make_instance_subst : LevelInstance.t -> sort_level_subst
 (** Creates [u(0) ↦ 0; ...; u(n-1) ↦ n - 1] out of [u(0); ...; u(n - 1)] *)
 
-val abstract_universes : UContext.t -> Instance.t * AbstractContext.t
+val abstract_universes : UContext.t -> LevelInstance.t * AbstractContext.t
 (** TODO: move universe abstraction out of the kernel *)
 
+val make_abstract_level_instance : AbstractContext.t -> LevelInstance.t
 val make_abstract_instance : AbstractContext.t -> Instance.t
+
+(** {6 Pretty-printing of universes. } *)
+
+val pr_universe_context : Sorts.printer -> ?variances:variances ->
+  UContext.t -> Pp.t
+val pr_abstract_universe_context : Sorts.printer -> ?variances:variances ->
+  AbstractContext.t -> Pp.t
+
+(** {6 Hash-consing } *)
+
+val hcons_universe_context : UContext.t Hashcons.f
+val hcons_abstract_universe_context : AbstractContext.t Hashcons.f
 
 (** {6 Restriction }
 
@@ -429,6 +502,3 @@ val make_abstract_instance : AbstractContext.t -> Instance.t
 *)
 
 val restrict_contexts : UContext.t list -> Level.Set.t -> UContext.t list
-(** [restrict_contexts ctxs used] restricts the section universe contexts
-    [ctxs] to the universes in [used] and those related to them by the
-    constraints of [ctxs]. *)

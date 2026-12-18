@@ -108,7 +108,7 @@ type showable =
   | ShowGoal of goal_reference
   | ShowProof
   | ShowExistentials
-  | ShowUniverses
+  | ShowUniverses of bool
   | ShowProofNames
   | ShowIntros of bool
   | ShowMatch of qualid
@@ -489,6 +489,7 @@ type nonrec synpure_vernac_expr =
   | VernacMemOption of Goptions.option_name * Goptions.table_value list
   | VernacPrintOption of Goptions.option_name
   | VernacCheckMayEval of Redexpr.raw_red_expr option * Goal_select.t option * constr_expr
+  | VernacCheckConstraint of sort_constraint_expr list * Goal_select.t option
   | VernacGlobalCheck of constr_expr
   | VernacDeclareReduction of string * Redexpr.raw_red_expr
   | VernacPrint of printable

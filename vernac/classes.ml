@@ -334,7 +334,7 @@ let do_declare_instance sigma ~locality ~poly k ctx ctx' pri udecl impargs subst
   Impargs.maybe_declare_manual_implicits false cst impargs;
   instance_hook pri locality cst
 
-let declare_instance_program pm ~sealed env sigma ~locality ~poly {CAst.v=name;loc} pri impargs udecl term termtype =
+let declare_instance_program pm ~sealed env sigma ~locality poly {CAst.v=name;loc} pri impargs udecl term termtype =
   let hook { Declare.Hook.S.scope; dref; _ } =
     let cst = match dref with GlobRef.ConstRef kn -> kn | _ -> assert false in
     let env = Global.env () in
@@ -349,7 +349,7 @@ let declare_instance_program pm ~sealed env sigma ~locality ~poly {CAst.v=name;l
   let info = Declare.Info.make ~udecl ~poly ~kind ~hook () in
   Declare.Obls.add_definition ~pm ~info ~cinfo ~opaque:sealed ~uctx ~body obls
 
-let declare_instance_open sigma ?hook ~tac ~locality ~poly (id:lident) pri impargs udecl ids term termtype =
+let declare_instance_open sigma ?hook ~tac ~locality poly (id:lident) pri impargs udecl ids term termtype =
   (* spiwack: it is hard to reorder the actions to do
      the pretyping after the proof has opened. As a
      consequence, we use the low-level primitives to code
@@ -414,10 +414,10 @@ let do_instance_resolve_TC ~poly term termtype sigma env =
   (* Try resolving fields that are typeclasses automatically. *)
   let sigma = Typeclasses.resolve_typeclasses ~filter:Typeclasses.all_evars ~fail:false env sigma in
   let sigma = Evarutil.nf_evar_map_undefined sigma in
+  (* Beware of this step, it is required so as to minimize universes. *)
   let sigma = UnivVariances.register_universe_variances_of_type env sigma termtype in
   let sigma = Option.cata (UnivVariances.register_universe_variances_of env sigma) sigma term in
-  (* Beware of this step, it is required as to minimize universes. *)
-  let sigma = Evd.minimize_universes ~poly sigma in
+  let sigma = Evd.minimize_universes ~poly ~partial:(Option.is_empty term) sigma in
   (* Check that the type is free of evars now. *)
   Pretyping.check_evars env sigma termtype;
   termtype, sigma
@@ -488,7 +488,7 @@ let do_instance_interactive env env' sigma ?hook ~tac ~locality ~poly cty k ctx 
       term, termtype, sigma
   in
   Flags.silently (fun () ->
-      declare_instance_open sigma ?hook ~tac ~locality ~poly
+      declare_instance_open sigma ?hook ~tac ~locality poly
         id pri imps decl (List.map RelDecl.get_name ctx) term termtype)
     ()
 
@@ -517,7 +517,7 @@ let do_instance_program ~pm ~sealed env env' sigma ?hook ~locality ~poly cty k c
                sigma term termtype in
     pm
   else
-    declare_instance_program pm ~sealed env sigma ~locality ~poly id pri imps decl term termtype
+    declare_instance_program pm ~sealed env sigma ~locality poly id pri imps decl term termtype
 
 let typeclass_univ_instance env (cl, u) =
   assert (UVars.eq_sizes (UVars.AbstractContext.size cl.cl_univs) (EInstance.length u));

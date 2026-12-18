@@ -4,20 +4,19 @@
      : array nat
 [| | 0 : nat |]@{ℓ2}
      : array@{ℓ2} nat
-(* {ℓ2 ℓ1} | Set <= ℓ1
-             Set <= ℓ2
+(* {ℓ2 ℓ1} | 
 Minimized universes:
- ℓ2 := Set
- ℓ1 := Set
+ ℓ2 := 0
+ ℓ1 := 0
 Normalized constraints:
   *)
 [| bool; list nat | nat : Set |]@{ℓ3}
      : array@{ℓ3} Set
-(* {ℓ3 ℓ2 ℓ1} | Set < ℓ1
-                Set < ℓ3
-                Set <= ℓ2
+(* {ℓ3 ℓ2 ℓ1} | 0 < ℓ1
+                0 < ℓ3
 Minimized universes:
- ℓ2 := Set
- ℓ1 := Set+1
+ ℓ3 := 1
+ ℓ2 := 0
+ ℓ1 := 1
 Normalized constraints:
- {ℓ3} | Set < ℓ3 *)
+  *)

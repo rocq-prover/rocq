@@ -34,8 +34,6 @@ val infer_primitive : env -> primitive_entry -> ('a, unit) pconstant_body
 val infer_symbol : env -> symbol_entry -> ('a, unit) pconstant_body
 
 type sec_univs = (bool * UVars.UContext.t list) option
-(** Whether the enclosing sections have polymorphic universes or
-    constraints, and their polymorphic universe contexts, innermost first *)
 
 val infer_parameter :
   sec_univs:sec_univs -> env -> parameter_entry ->

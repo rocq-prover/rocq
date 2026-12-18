@@ -10,6 +10,8 @@ Set Printing Universes.
 
 Inductive List (A: Type) := nil | cons : A -> List A -> List A.
 
+Check eq_refl : List@{1} nat = List@{0} nat.
+
 Definition LiftL@{k i j|k <= i, k <= j} {A:Type@{k}} : List@{i} A -> List@{j} A := fun x => x.
 
 Lemma LiftL_Lem A (l : List A) : l = LiftL l.
@@ -124,11 +126,11 @@ Definition bar := foo.
 
 (* The universe on mkfoo is flexible and should be unified with i. *)
 Definition foo1@{i} : foo@{i} := let x := mkfoo in x. (* fast path for conversion *)
-Definition foo2@{i} : bar@{i} := let x := mkfoo in x. (* must reduce *)
+Definition foo2@{i} : bar := let x := mkfoo in x. (* must reduce *)
 
 (* Rigid universes however should not be unified unnecessarily. *)
 Definition foo3@{i j|} : foo@{i} := let x := mkfoo@{j} in x.
-Definition foo4@{i j|} : bar@{i} := let x := mkfoo@{j} in x.
+Definition foo4@{j|} : bar := let x := mkfoo@{j} in x.
 
 (* Constructors for an inductive with indices *)
 Module WithIndex.
@@ -263,3 +265,10 @@ Record TruncType' (n : trunc_index) := {
 }.
 
 End IsTrunc_inference.
+
+Module Decl.
+  Definition foo@{i j| i < j + 1} : Type@{j+1} := Type@{i}.
+  Definition foo'@{i j| i < j +} : Type@{j} := Type@{i}.
+  Definition foo_ext@{i j| i < j+1} : Type@{j+1} := Type@{i}.
+  Definition foo_ext'@{i j| i <= j +1 +} : Type@{j+1} := Type@{i}.
+End Decl.

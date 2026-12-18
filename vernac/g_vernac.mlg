@@ -59,6 +59,7 @@ let section_subset_expr = Entry.make "section_subset_expr"
 let syntax_modifiers = Entry.make "syntax_modifiers"
 let goal_selector = Entry.make "goal_selector"
 let toplevel_selector = Entry.make "toplevel_selector"
+let sort_constraint = Entry.make "sort_constraint"
 
 let make_bullet s =
   let open Proof_bullet in
@@ -228,8 +229,8 @@ let test_semicolon_univ_decl =
 
 let test_univ_cst =
   let open Procq.Lookahead in
-  let univ = lk_qualid <+> lk_kws ["Set";"Prop"] in
-  to_entry "test_univ_cst" (univ >> lk_kws ["<"; "="; "<="] >> univ)
+  let univ_expr = ((lk_qualid <+> lk_kw "Set") >> ((lk_kw "+" >> lk_nat) <+> lk_empty)) <+> lk_kws ["Prop"] <+> lk_nat in
+  to_entry "test_univ_cst" ((univ_expr >> lk_kws ["<"; "="; "<="]) <+> lk_kw "max")
 
 let rec elim_constraints = function
   | [] -> []
@@ -252,7 +253,8 @@ let mk_ctor_type attr id {CAst.v=(l,t); loc} =
 (* Gallina declarations *)
 GRAMMAR EXTEND Gram
   GLOBAL: gallina gallina_ext thm_token def_token assumption_token def_body of_type of_type_inst
-    record_field notation_declaration decl_notations fix_definition ident_decl univ_decl inductive_or_record_definition;
+    record_field notation_declaration decl_notations fix_definition
+    ident_decl univ_decl sort_constraint inductive_or_record_definition;
 
   gallina:
       (* Definition, Theorem, Variable, Axiom, ... *)
@@ -358,9 +360,9 @@ GRAMMAR EXTEND Gram
       | -> { NoInline } ] ]
   ;
   sort_constraint:
-    [ [ test_univ_cst; l = universe_name;
-        ord = [ "<" -> { Univ.UnivConstraint.Lt } | "=" -> { Univ.UnivConstraint.Eq } | "<=" -> { Univ.UnivConstraint.Le } ];
-        r = universe_name -> { UnivCst (l, ord, r) }
+    [ [ test_univ_cst; l = universe;
+        ord = [ "<" -> { (Univ.UnivConstraint.Le, true) } | "=" -> { (Univ.UnivConstraint.Eq, false) } | "<=" -> { (Univ.UnivConstraint.Le, false) } ];
+        r = universe -> { UnivCst (l, ord, r) }
         | l = sort_quality_var; "->"; r = sort_quality_var
           -> { ElimCst (l, Sorts.ElimConstraint.ElimTo, r) } ] ]
   ;
@@ -1119,6 +1121,8 @@ GRAMMAR EXTEND Gram
           { fun g -> VernacCheckMayEval (Some r, g, c) }
       | IDENT "Compute"; c = lconstr; "." ->
           { fun g -> VernacCheckMayEval (Some (Genredexpr.CbvVm None), g, c) }
+      | IDENT "Check"; IDENT "Constraint"; l = LIST1 sort_constraint SEP ","; "." ->
+          { fun g -> VernacCheckConstraint (l, g) }
       | IDENT "Check"; c = lconstr; "." ->
          { fun g -> VernacCheckMayEval (None, g, c) }
       (* Searching the environment *)

@@ -29,7 +29,7 @@ let lift_univs info univ_hyps univs sec_variance =
   let (auctx, variances) = univs in
   let info, (qn, un), auctx = lift_poly_univs info auctx in
   let univ_hyps =
-    let open UVars.Instance in
+    let open UVars.LevelInstance in
     let qs, us = to_array univ_hyps in
     let qs = Array.sub qs 0 (Array.length qs - qn) in
     let us = Array.sub us 0 (Array.length us - un) in
@@ -189,7 +189,7 @@ let cook_inductive info mib =
       let cache = create_cache info in
       let sec_levels = List.make (Context.Rel.nhyps (rel_context_of_cooking_cache cache)) None in
       let levels = List.rev_append sec_levels levels in
-      assert (UVars.Instance.is_empty mib.mind_univ_hyps);
+      assert (UVars.LevelInstance.is_empty mib.mind_univ_hyps);
       info, cache, mib.mind_univ_hyps, Template {template_param_arguments=levels; template_context; template_concl; template_defaults}, None
     | Polymorphic univs ->
       let info, univ_hyps, univs, mind_sec_variance = lift_univs info mib.mind_univ_hyps univs mib.mind_sec_variance in

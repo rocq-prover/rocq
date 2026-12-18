@@ -31,8 +31,8 @@ let create_clos_infos env sigma flags =
 (* Expanding/testing/exposing existential variables *)
 (****************************************************)
 
-let finalize ?abort_on_undefined_evars ?poly sigma f =
-  let sigma = minimize_universes ?poly sigma in
+let finalize ?abort_on_undefined_evars ?poly sigma ?(partial=false) f =
+  let sigma = minimize_universes ~partial ?poly sigma in
   let uvars = ref Univ.Level.Set.empty in
   let nf_constr c =
     let _, varsc = EConstr.universes_of_constr sigma c in
@@ -801,7 +801,7 @@ let compare_cumulative_instances ~flex cv_pb ~nargs variances u u' sigma =
     let sigma = Evd.add_univ_constraints sigma cstrs in
     Inl (Evd.add_constraints sigma soft)
   with UGraph.UniverseInconsistency p -> Inr (UnivInconsistency p)
-    | UState.UniversesDiffer -> Inr (UniversesDiffer)
+    | UniversesDiffer -> Inr (UniversesDiffer)
 
 let compare_constructor_instances evd u u' =
   let open UnivProblem in

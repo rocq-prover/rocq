@@ -19,7 +19,9 @@ type sort_name_expr =
   | CType of qualid
   | CRawType of Univ.Level.t (** Universes like "foo.1" have no qualid form *)
 
-type univ_level_expr  = sort_name_expr Glob_term.glob_sort_gen
+type universe_expr = (sort_name_expr * int) list
+
+type opt_universe_expr = (sort_name_expr * int) list Glob_term.glob_sort_gen
 
 type quality_expr =
   | CQVar of qualid
@@ -33,17 +35,17 @@ type relevance_expr =
 
 type relevance_info_expr = relevance_expr option
 
-type sort_expr = (quality_expr option * (sort_name_expr * int) list Glob_term.glob_sort_gen)
+type sort_expr = (quality_expr option * opt_universe_expr)
 
 type instance_expr = {
   univannot_qualities : quality_expr list;
   univannot_extensible_qualities : bool;
-  univannot_levels : univ_level_expr list;
+  univannot_levels : opt_universe_expr list;
   univannot_extensible_levels : bool;
 }
 
 (** UnivConstraints don't have anonymous universes *)
-type univ_constraint_expr = sort_name_expr * Univ.UnivConstraint.kind * sort_name_expr
+type univ_constraint_expr = universe_expr * (Univ.UnivConstraint.kind * bool) * universe_expr
 type elim_constraint_expr = quality_expr * Sorts.ElimConstraint.kind * quality_expr
 
 type sort_constraint_expr =

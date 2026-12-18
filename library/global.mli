@@ -92,6 +92,8 @@ val close_section : Summary.Interp.frozen -> unit
 
 val sections_are_opened : unit -> bool
 
+val section_universes : unit -> Univ.ContextSet.t
+
 (** {6 Section management for discharge } *)
 
 val section_segment_of_constant : Constant.t -> Cooking.cooking_info
@@ -177,6 +179,8 @@ val env_of_context : Environ.named_context_val -> Environ.env
 
 val is_joined_environment : unit -> bool
 val is_curmod_library : unit -> bool
+
+val universes_of_global : GlobRef.t -> UVars.AbstractContext.t
 
 val is_polymorphic : GlobRef.t -> bool
 val is_cumulative : GlobRef.t -> bool

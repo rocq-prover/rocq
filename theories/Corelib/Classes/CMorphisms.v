@@ -35,7 +35,7 @@ Set Universe Polymorphism.
    type for usual morphisms. *)
 Section Proper.
   Universe u.
-  Context {A : Type@{u}}.
+  Context {A : Type}.
 
   Class Proper (R : crelation A) (m : A) :=
     proper_prf : R m m.
@@ -52,7 +52,7 @@ Section Proper.
   Class ProperProxy (R : crelation A) (m : A) :=
     proper_proxy : R m m.
 
-  Class ReflexiveProxy@{u0} (R : crelation@{u u0} A) :=
+  Class ReflexiveProxy (R : crelation A) :=
     reflexive_proxy : forall x, R x x.
 
   Lemma eq_proper_proxy@{r} (x : A) : ProperProxy@{r} (@eq A) x.
@@ -64,16 +64,16 @@ Section Proper.
     using ground instances. If the crelation is determined then
     [ReflexiveProxy] calls back to [Reflexive]. *)
 
-  Lemma reflexive_proper@{u0} `{ReflexiveProxy@{u0} R} (x : A) : Proper@{u0} R x.
+  Lemma reflexive_proper `{ReflexiveProxy R} (x : A) : Proper R x.
   Proof. firstorder. Qed.
 
-  Lemma reflexive_proper_proxy@{u0} `(ReflexiveProxy@{u0} R) (x : A) : ProperProxy@{u0} R x.
+  Lemma reflexive_proper_proxy `(ReflexiveProxy R) (x : A) : ProperProxy R x.
   Proof. firstorder. Qed.
 
   Lemma proper_proper_proxy x `(Proper R x) : ProperProxy R x.
   Proof. firstorder. Qed.
 
-  Lemma reflexive_reflexive_proxy@{u0} `(Reflexive@{u u0} A R) : ReflexiveProxy@{u0} R.
+  Lemma reflexive_reflexive_proxy `(Reflexive A R) : ReflexiveProxy R.
   Proof. firstorder. Qed.
 
   (** Respectful morphisms. *)
@@ -105,7 +105,7 @@ Hint Extern 1 (ProperProxy _ _) =>
 Hint Extern 2 (ProperProxy ?R _) =>
   not_evar R; class_apply @proper_proper_proxy : typeclass_instances.
 
-Lemma eq_rewrite_relation@{u r} {A : Type@{u}} : RewriteRelation@{u r} (@eq A).
+Lemma eq_rewrite_relation {A : Type} : RewriteRelation (@eq A).
 Proof. split. Qed.
 
 Ltac eq_rewrite_relation A :=
@@ -267,14 +267,14 @@ Arguments pointwise_relation A%_type {B}%_type R%_signatureT _ _.
 
 (** We let Rocq infer these crelations when a default crelation should
   be found on the function space. *)
-Lemma rewrite_relation_pointwise@{u u0 u1 u2 u3 | u1 <= u, u1 <= u0, u2 <= u, u3 <= u0}
-  {A : Type@{u1}} {B : Type@{u2}} {R : crelation@{u2 u3} B} `{RewriteRelation@{u2 u3} B R} :
-  RewriteRelation@{u u0} (@pointwise_relation@{u1 u2 u3 u u0} A B R).
+Lemma rewrite_relation_pointwise
+  {A : Type} {B : Type} {R : crelation B} `{RewriteRelation B R} :
+  RewriteRelation (@pointwise_relation A B R).
 Proof. split. Qed.
 
-Lemma rewrite_relation_eq_dom@{u u0 u1 u2 u3 u4 | u1 <= u, u2 <= u0, u3 <= u, u3 <= u0, u4 <= u0}
-  {A : Type@{u3}} {B : Type@{u1}} {R : crelation@{u1 u2} B} `{RewriteRelation@{u1 u2} B R} :
-  RewriteRelation@{u u0} (@respectful@{u3 u4 u1 u2 u u0} A B (@Logic.eq A) R).
+Lemma rewrite_relation_eq_dom
+  {A : Type} {B : Type} {R : crelation B} `{RewriteRelation B R} :
+  RewriteRelation (@respectful A B (@Logic.eq A) R).
 Proof. split. Qed.
 
 Ltac rewrite_relation_fun :=
@@ -328,13 +328,11 @@ Proof. firstorder. Qed.
 (** Essential subrelation instances for [iffT] and [arrow]. *)
 
 #[global]
-Instance iffT_arrow_subrelation@{u u0 | u0 < u} :
-  subrelation@{u u0 u0} iffT@{u0 u0} arrow@{u0 u0} | 2.
+Instance iffT_arrow_subrelation@{i} : subrelation iffT@{i i} arrow@{i i} | 2.
 Proof. intros A B [f _]; exact f. Qed.
 
 #[global]
-Instance iffT_flip_arrow_subrelation@{u u0 u1 u2 | u0 < u, u2 < u1, u0 <= u2} :
-  subrelation@{u u0 u2} iffT@{u0 u0} (flip@{u u u1} arrow@{u0 u0}) | 2.
+Instance iffT_flip_arrow_subrelation@{i} : subrelation iffT@{i i} (flip arrow@{i i}) | 2.
 Proof. intros A B [_ g]; exact g. Qed.
 
 (** We use an extern hint to help unification. *)
@@ -500,8 +498,8 @@ Section GenericInstances.
     intros R R' HRR' S S' HSS' f g.
     unfold respectful , relation_equivalence in *; simpl in *.
     split ; intros H x y Hxy.
-    - apply (fst (HSS' _ _)). apply H. now apply (snd (HRR' _ _)).
-    - apply (snd (HSS' _ _)). apply H. now apply (fst (HRR' _ _)).
+    - apply (HSS' _ _). apply H. now apply (HRR' _ _).
+    - apply (HSS' _ _). apply H. now apply (HRR' _ _).
   Qed.
 
   (** [R] is Reflexive, hence we can build the needed proof. *)
@@ -607,8 +605,8 @@ Instance proper_proper {A} : Proper (relation_equivalence ==> eq ==> iffT) (@Pro
 Proof.
   intros R R' HRR' x y <-. red in HRR'.
   split ; red ; intros. 
-  - now apply (fst (HRR' _ _)).
-  - now apply (snd (HRR' _ _)).
+  - now apply (HRR' _ _).
+  - now apply (HRR' _ _).
 Qed.
 
 Ltac proper_reflexive :=
@@ -757,13 +755,12 @@ Qed.
 Require Import Relation_Definitions.
 
 #[global]
-Instance PartialOrder_proper_type@{u u0 u1 u2 u3 u4 |
-    u3 < u1, u3 < u4, u0 <= u, u0 <= u1, u0 <= u2, u3 <= u2, u4 <= u}
-  {A : Type@{u0}} {eqA : crelation@{u0 u3} A} {equ : Equivalence@{u0 u3} eqA}
-  {R : crelation@{u0 u3} A} {preo : PreOrder@{u0 u3} R}
-  (_ : PartialOrder@{u0 u1 u2 u3 u4} eqA R) :
-  Proper@{u u2}
-    (@respectful@{u0 u3 u u2 u u2} _ _ eqA (@respectful@{u0 u3 u4 u3 u u2} _ _ eqA iffT@{u3 u3})) R.
+Instance PartialOrder_proper_type
+  {A : Type} {eqA : crelation A} {equ : Equivalence eqA}
+  {R : crelation A} {preo : PreOrder R}
+  (_ : PartialOrder eqA R) :
+  Proper
+    (@respectful _ _ eqA (@respectful _ _ eqA iffT)) R.
 Proof.
 intros x x' Hx y y' Hy.
 destruct (partial_order_equivalence x x') as [fx _]; destruct (fx Hx) as [Hxx' Hx'x].
@@ -805,8 +802,7 @@ split.
   + left. apply transitivity with y; auto.
   + left. eapply H1; try eassumption.
     * apply reflexivity.
-    * now apply symmetry.
-  + left. eapply H1; [eassumption|apply reflexivity|eassumption].
+  + left. refine (TypeProduct.snd (H1 _ _ _ _ _ _) _); [eassumption|apply reflexivity|eassumption].
   + right. apply transitivity with y; auto.
 Qed.
 
@@ -814,13 +810,12 @@ Qed.
 Hint Extern 4 (PreOrder (relation_disjunction _ _)) => 
   class_apply StrictOrder_PreOrder : typeclass_instances.
 
-Lemma StrictOrder_PartialOrder@{u u0 u1 u2 u3 u4 u5 u6 |
-    u4 < u3, u6 < u, u6 < u1, u3 <= u2, u4 <= u6, u5 <= u, u5 <= u0, u5 <= u2, u6 <= u0}
-  {A : Type@{u5}} {eqA : crelation@{u5 u6} A} (H : Equivalence@{u5 u6} eqA)
-  {R : crelation@{u5 u4} A} (H0 : StrictOrder@{u5 u4} R)
-  (H1 : Proper@{u2 u0}
-    (@respectful@{u5 u6 u2 u0 u2 u0} _ _ eqA (@respectful@{u5 u6 u3 u4 u2 u0} _ _ eqA iffT@{u4 u4})) R) :
-  PartialOrder@{u5 u u0 u6 u1} eqA (relation_disjunction@{u5 u4 u6 u6} R eqA).
+Lemma StrictOrder_PartialOrder
+  {A : Type} {eqA : crelation A} (H : Equivalence eqA)
+  {R : crelation A} (H0 : StrictOrder R)
+  (H1 : Proper
+    (@respectful _ _ eqA (@respectful _ _ eqA iffT)) R) :
+  PartialOrder eqA (relation_disjunction R eqA).
 Proof.
 intros. intros x y. compute. split.
 - intros Hxy; split; [right; exact Hxy|right; now apply symmetry].

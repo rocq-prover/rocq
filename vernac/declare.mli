@@ -467,10 +467,10 @@ val declare_constant
   -> constant_entry
   -> Constant.t
 
-(** Like [declare_definition] but also returns the universes of the declaration. A universe
-    state still used for further declarations must be updated with them, see
-    {!UState.demote_global_univ_entry}: in a monomorphic declaration, they replace
-    unification levels by global levels. *)
+(** Like [declare_definition] but also returns an instance valid in the evar_map for polymorphic
+    definitions, and the universes of the declaration. A universe state still used for further
+    declarations must be updated with them, see {!UState.demote_global_univ_entry}: in a
+    monomorphic declaration, they replace unification levels by global levels. *)
 val declare_definition_full
   :  info:Info.t
   -> cinfo:EConstr.t option CInfo.t
@@ -478,7 +478,7 @@ val declare_definition_full
   -> body:EConstr.t
   -> ?using:Vernacexpr.section_subset_expr
   -> Evd.evar_map
-  -> GlobRef.t * UState.universes_entry
+  -> (GlobRef.t * UVars.Instance.t) * UState.universes_entry
 
 (** Declaration messages, for internal use *)
 

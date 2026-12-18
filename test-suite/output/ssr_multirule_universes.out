@@ -1,13 +1,26 @@
+UNIVERSE VARIABLES:
+ {?ℓ8 i}
+DEFINED LOCAL VARIABLES:
+ ext1.ℓ7 = i (local), ℓ4 = i (local), ℓ3 = i (local), ℓ2 = i (local)
 UNIVERSES:
- {ext1.ℓ7 i} | i <= eq_ind_r.u0
-               ext1.ℓ7 = i
-ALGEBRAIC UNIVERSES:
- {}
-FLEXIBLE UNIVERSES:
- ext1.ℓ7 := i
- ℓ4 := i
- ℓ3 := i
- ℓ2 := i
+ 0 ≤ i
+   ≤ ℓ8
+   < option.u0
+   < sig.u0
+   < sum.u0
+   < eq.u0
+   < sig2.u0
+   < sum.u1
+   < sigT.u0
+   < prod.u0
+   < sigT.u1
+   < prod.u1
+   < sigT2.u0
+   < sigT2.u1
+   < sigT2.u2
+   < list.u0
+   < sumor.u0
+ i ≤ ℓ8
 SORTS:
   |= Prop -> SProp
      Type -> Prop
@@ -15,13 +28,11 @@ SORTS:
      
 
 VARIANCES:
- ext1.ℓ7
- ℓ4: infer: = (* for typing) in type,  predicative
- ℓ3: infer: = (* for typing) in type,  predicative
- ℓ2: infer: = (* for typing) in type,  predicative
- i: infer: = in 1st binder,  predicative
+ ℓ8;
+ i: infer: = in 1st binder, infer: = (* for typing) in term,
+   infer: = (* for typing) in type, predicative
 WEAK CONSTRAINTS:
  
 
 Normalized constraints:
- {i} | i <= eq_ind_r.u0
+ {i} | 

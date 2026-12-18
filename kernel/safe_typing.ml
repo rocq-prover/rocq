@@ -1296,9 +1296,9 @@ let add_mind l mie senv =
   let senv = match mib.mind_universes with
   | Polymorphic _ -> senv
   | Template { template_context = ctx; template_defaults = u; _ } ->
-    let qs, levels = UVars.Instance.levels u in
+    let qs, levels = UVars.LevelInstance.levels u in
     let () = assert (Sorts.Quality.Set.for_all (fun q -> Sorts.Quality.equal Sorts.Quality.qtype q) qs) in
-    let (qctx, uctx) = UVars.AbstractContext.instantiate u ctx in
+    let (qctx, uctx) = UVars.AbstractContext.instantiate (UVars.Instance.of_level_instance u) ctx in
     let () = assert (Sorts.ElimConstraints.is_empty qctx) in
     (* Eliminiation constraints used to be pushed with QGraph.Static *)
     let senv = push_context_set ~strict:true (levels, uctx) senv in
@@ -1839,7 +1839,7 @@ let check_register_ind (type t) ind (r : t CPrimitives.prim_ind) (mb, ob as spec
     check_name 0 "pair";
     let c = match Declareops.inductive_template mb with
     | None -> ob.mind_user_lc.(0)
-    | Some templ -> Vars.subst_instance_constr templ.template_defaults ob.mind_user_lc.(0)
+    | Some templ -> Vars.subst_level_instance_constr templ.template_defaults ob.mind_user_lc.(0)
     in
     let s =  Pp.str "the constructor does not have the expected type" in
     begin match Term.decompose_prod c with

@@ -21,7 +21,7 @@ open Constr
     polymorphism (restricted to above prop qualities), with implicit instances
     and inferring the universes from the types of parameters instead.
 
-    The data other than the [Template] universes in the inductive bodies is
+    The data other than [mind_template] in the inductive bodies is
     instantiated to the default universes (e.g. [mind_user_arity],
     [mind_sort], the constructor data, etc).
 *)
@@ -37,8 +37,8 @@ type template_universes = {
   template_concl : Sorts.t;
   template_context : UVars.AbstractContext.t;
   (** Template_defaults qualities are all QType.
-      Also the universes are all levels so we can use Instance. *)
-  template_defaults : UVars.Instance.t;
+      Also the universes are all levels so we can use LevelInstance. *)
+  template_defaults : UVars.LevelInstance.t;
 }
 
 (** Inlining level of parameters at functor applications.
@@ -57,11 +57,7 @@ type ('a, 'opaque, 'rules) constant_def =
   | Primitive of CPrimitives.t (** or a primitive operation *)
   | Symbol of 'rules                      (** or a symbol *)
 
-(** The universes a global declaration quantifies over, empty for a
-    monomorphic declaration, and their variances, [None] when the
-    declaration is not cumulative. *)
 type universes = UVars.AbstractContext.t * UVars.Variances.t option
-
 type ind_universes =
   | Template of template_universes
   | Polymorphic of universes
@@ -133,8 +129,7 @@ type typing_flags = {
 type ('opaque, 'bytecode) pconstant_body = {
     const_hyps : Constr.named_context; (** younger hyp at top *)
     const_univ_ctx : UVars.UContext.t list;
-    (** Section polymorphic universe contexts, innermost section first. *)
-    const_univ_hyps : UVars.Instance.t;
+    const_univ_hyps : UVars.LevelInstance.t;
     const_aliasing : KerName.t option; (** Canonical name *)
     const_body : (Constr.t, 'opaque, bool) constant_def;
                     (** [bool] is for [unfold_fix] in symbols *)
@@ -310,8 +305,8 @@ type mutual_inductive_body = {
 
     mind_hyps : Constr.named_context;  (** Section hypotheses on which the block depends *)
 
-    mind_univ_ctx : UVars.UContext.t list; (** Section polymorphic universe contexts, innermost section first. *)
-    mind_univ_hyps : UVars.Instance.t; (** Section polymorphic universes. *)
+    mind_univ_ctx : UVars.UContext.t list; (** Section polymorphic universes. *)
+    mind_univ_hyps : UVars.LevelInstance.t; (** Section polymorphic universes. *)
 
     mind_nparams : int;  (** Number of expected parameters including non-uniform ones (i.e. length of mind_params_ctxt w/o let-in) *)
 
@@ -319,7 +314,7 @@ type mutual_inductive_body = {
 
     mind_params_ctxt : Constr.rel_context;  (** The context of parameters (includes let-in declaration) *)
 
-    mind_universes : ind_universes; (** Information about template/polymorphic inductives and their universes *)
+    mind_universes : ind_universes; (** Information about monomorphic/polymorphic/cumulative inductives and their universes *)
 
     mind_sec_variance : UVars.variances option;
     (** Variance info for section polymorphic universes. [None]

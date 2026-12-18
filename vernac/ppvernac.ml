@@ -64,9 +64,20 @@ let pr_red_expr =
     (pr_constr_expr, pr_lconstr_expr, pr_smart_global, pr_constr_expr, pr_or_var int, pr_user_red_expr)
     keyword
 
-let pr_uconstraint (l, d, r) =
-  pr_sort_name_expr l ++ spc () ++ Univ.UnivConstraint.pr_kind d ++ spc () ++
-  pr_sort_name_expr r
+let pr_incr pr (x, k) =
+  pr x ++ (if k = 0 then mt() else str"+" ++ int k)
+
+let pr_universe_expr =
+  prlist_with_sep (fun () -> str",") (pr_incr pr_sort_name_expr)
+
+let pr_constraint_type d k =
+  match d with
+  | Univ.UnivConstraint.Le -> if k then str"<" else str"<="
+  | Univ.UnivConstraint.Eq -> str"="
+
+let pr_uconstraint (l, (d, k), r) =
+  pr_universe_expr l ++ spc () ++ pr_constraint_type d k ++ spc () ++
+  pr_universe_expr r
 
 let pr_elim_constraint (l, d, r) =
   pr_quality_expr l ++ spc () ++ Sorts.ElimConstraint.pr_kind d ++ spc () ++
@@ -806,7 +817,7 @@ let pr_synpure_vernac_expr v =
       | ShowGoal n -> keyword "Show" ++ pr_goal_reference n
       | ShowProof -> keyword "Show Proof"
       | ShowExistentials -> keyword "Show Existentials"
-      | ShowUniverses -> keyword "Show Universes"
+      | ShowUniverses b -> keyword "Show " ++ (if b then keyword "Local" else mt ()) ++ keyword " Universes"
       | ShowProofNames -> keyword "Show Conjectures"
       | ShowIntros b -> keyword "Show " ++ (if b then keyword "Intros" else keyword "Intro")
       | ShowMatch id -> keyword "Show Match " ++ pr_qualid id
@@ -1280,6 +1291,14 @@ let pr_synpure_vernac_expr v =
     let pr_i = match io with None -> mt ()
                            | Some i -> Goal_select.pr_goal_selector i ++ str ": " in
     return (pr_i ++ pr_mayeval r c)
+  | VernacCheckConstraint (c,io) ->
+    let pr_check_constraint c =
+      hov 2 (keyword "Check" ++ spc() ++ keyword "Constraint" ++
+      prlist_with_sep (fun _ -> str",") pr_pconstraint c)
+    in
+    let pr_i = match io with None -> mt ()
+    | Some i -> Goal_select.pr_goal_selector i ++ str ": " in
+    return (pr_i ++ pr_check_constraint c)
   | VernacGlobalCheck c ->
     return (hov 2 (keyword "Type" ++ pr_constrarg c))
   | VernacDeclareReduction (s,r) ->

@@ -91,6 +91,10 @@ end
     Unification levels cannot be declared in the global environment. A
     monomorphic declaration replaces them with fresh global levels. *)
 
+val globalized_level : universe_level_subst -> Level.t -> Level.t
+(** The image of a level by a substitution of {!globalize_context_set}, whose images are
+    levels. *)
+
 val globalize_context_set : ?subst:universe_level_subst -> ContextSet.t ->
   ContextSet.t * universe_level_subst
 (** Extend [subst] with fresh global levels for the unification levels of the

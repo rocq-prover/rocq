@@ -169,7 +169,11 @@ where an interface of symbols and rewrite rules can be implemented with
 definitions to these symbols which definitionally satisfy the rewrite rules,
 i.e. the patterns and replacements are found to be convertible.
 
-   .. rocqtop:: reset in warn
+   .. rocqtop:: reset none
+
+      Unset Universe Polymorphism.
+
+   .. rocqtop:: in warn
 
       Module Type QuotientInput.
          Parameter A : Type.

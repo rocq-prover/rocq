@@ -33,8 +33,7 @@ type 'a t = {
   poly_universes : UContext.t;
   (** Universes local to the section *)
   all_poly_univs : UContext.t list;
-  (** All polymorphic universe contexts, including from previous sections,
-      innermost section first. *)
+  (** All polymorphic universe contexts, including from previous sections. *)
   has_poly_univs : bool;
   (** Are there polymorphic universes or constraints, including in previous sections. *)
   expand_info_map : expand_info;
@@ -54,7 +53,7 @@ let all_poly_univs sec = sec.all_poly_univs
 
 let section_qvar_count sec =
   CList.fold_left (fun c uctx -> c +
-    (fst @@ UVars.Instance.length @@ UVars.UContext.instance uctx)) 0 (all_poly_univs sec)
+    (fst @@ UVars.LevelInstance.length @@ UVars.UContext.instance uctx)) 0 (all_poly_univs sec)
 
 let map_custom f sec = {sec with custom = f sec.custom}
 
@@ -76,14 +75,16 @@ let push_local_universe_context ctx sec =
 
 let is_polymorphic_univ u sec =
   let test uctx =
-    let _, us = Instance.to_array @@ UContext.instance uctx in
+    let _, us = LevelInstance.to_array @@ UContext.instance uctx in
     Array.exists (fun u' -> Level.equal u u') us
   in List.exists test sec.all_poly_univs
 
 let push_level_constraints uctx sec =
   if sec.has_poly_univs &&
      UnivConstraints.exists
-       (fun (l,_,r) -> is_polymorphic_univ l sec || is_polymorphic_univ r sec)
+       (fun (l,_,r) ->
+        Universe.exists (fun (l, _) -> is_polymorphic_univ l sec) l ||
+        Universe.exists (fun (l, _) -> is_polymorphic_univ l sec) r)
        (snd uctx)
   then CErrors.user_err
       Pp.(str "Cannot add monomorphic constraints which refer to section polymorphic universes.");
@@ -115,6 +116,24 @@ let extract_hyps vars used =
   (* Only keep the part that is used by the declaration *)
   List.filter (fun d -> Id.Set.mem (NamedDecl.get_id d) used) vars
 
+(* let mentions univ univs = Univ.Universe.exists (fun (l, _) -> Level.Set.mem l univs) univ *)
+
+(* [restrict_uctx uctx hyps] Restrict the context quantification to universes in [hyps],
+  and filters out constraints not mentionning [hyps]. *)
+(* let restrict_uctx uctx hyps =
+  let _qvars, lvars = LevelInstance.levels hyps in
+  let uinst, cstrs = UContext.instance uctx, UContext.constraints uctx in
+  let names = UContext.names uctx in
+  let qs, us = LevelInstance.to_array uinst in
+  let names', us' = List.filter2 (fun _ i -> Univ.Level.Set.mem i lvars) (Array.to_list names.univs) (Array.to_list us) in
+  let names = { quals = names.quals; univs = Array.of_list names' } in
+  let levels = LevelInstance.of_array (qs, Array.of_list us') in
+  let qcstrs, ucstrs = cstrs in
+  let ucstrs = Univ.UnivConstraints.filter (fun (l, _, r) -> mentions l lvars || mentions r lvars) ucstrs in
+  Feedback.msg_debug Pp.(str"restricting section context from " ++ LevelInstance.pr Sorts.raw_printer uinst ++ str " to " ++
+    LevelInstance.pr Sorts.raw_printer levels ++ str "hyps = " ++ LevelInstance.pr Sorts.raw_printer hyps);
+  UContext.make names (levels, (qcstrs, ucstrs)) *)
+
 let segment_of_entry env e sec =
   let hyps, univ_hyps =
     let open Declarations in
@@ -130,7 +149,6 @@ let segment_of_entry env e sec =
   (* [sec.context] are the named hypotheses, [hyps] the subset that is
      declared by the global *)
   let ctx = extract_hyps sec.context hyps in
-  (* The universes of the current section that the global is generalized over *)
   let uctx = match univ_hyps with hd :: _ -> hd | [] -> UContext.empty in
   (* Add recursive calls: projections are recursively referring to the
      mind they belong to *)

@@ -95,7 +95,7 @@ let update_invtblu1 ~loc evd lvlold lvl (curvaru, tbl) =
     | Some k ->
         CErrors.user_err ?loc
           Pp.(str "Universe variable "
-            ++ Termops.pr_evd_level evd lvlold
+            ++ Termops.pr_evd_universe evd lvlold
             ++ str" is bound multiple times in the pattern (holes number "
             ++ int k ++ str" and " ++ int curvaru ++ str").")
 
@@ -125,16 +125,20 @@ let safe_quality_pattern_of_quality ~loc evd maxq qsubst stateq q =
 
 let safe_level_pattern_of_level ~loc evd maxu usubst stateu lvlold =
   let lvlnew = UVars.subst_univs_level_level usubst lvlold in
-  match Univ.Level.var_index lvlnew with
+  match Option.bind (Univ.Universe.level lvlnew) Univ.Level.var_index with
   | Some li when li < maxu ->
-    update_invtblu1 ~loc evd lvlold li stateu, Some li
+    update_invtblu1 ~loc evd (Univ.Universe.make lvlold) li stateu, Some li
   | _ ->
     stateu, None
 
 let update_invtblu ~loc evd (maxq, maxu, (qsubst, usubst)) (state, stateq, stateu : state) u : state * _ =
   let (q, u) = u |> UVars.Instance.to_array in
   let stateq, maskq = Array.fold_left_map (safe_quality_pattern_of_quality ~loc evd maxq qsubst) stateq q in
-  let stateu, masku = Array.fold_left_map (safe_level_pattern_of_level ~loc evd maxu usubst) stateu u in
+  let stateu, masku = Array.fold_left_map (fun stateu u ->
+      match Univ.Universe.level u with
+      | Some lvlold -> safe_level_pattern_of_level ~loc evd maxu usubst stateu lvlold
+      | None -> CErrors.user_err ?loc Pp.(str"Only level variables may appear in a universe pattern"))
+      stateu u in
   (state, stateq, stateu), (maskq, masku)
 
 let safe_sort_pattern_of_sort ~loc evd (maxq, maxu, (qsubst, usubst)) (st, sq, su as state) s =

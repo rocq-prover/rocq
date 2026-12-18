@@ -16,6 +16,8 @@ open Names
 open Safe_typing
 module NamedDecl = Context.Named.Declaration
 
+let debug = CDebug.create ~name:"declare" ()
+
 (* Hooks naturally belong here as they apply to both definitions and lemmas *)
 module Hook = struct
   module S = struct
@@ -252,7 +254,7 @@ let extract_monomorphic = function
 let instance_of_univs entry =
   match entry with
   | UState.Monomorphic_entry _, _ -> UVars.Instance.empty
-  | UState.Polymorphic_entry (uctx, _variances), _ -> (UVars.UContext.instance uctx)
+  | UState.Polymorphic_entry (uctx, _variances), _ -> UVars.Instance.of_level_instance (UVars.UContext.instance uctx)
 
 let make_ubinders uctx (univs, ubinders as u) = match univs with
   | UState.Monomorphic_entry (_, subst) -> (UState.Monomorphic_entry (uctx, subst), ubinders)
@@ -334,7 +336,7 @@ let make_univs_immediate_default ~poly ~opaque ~uctx ~udecl ~eff ~used_univs bod
   in
   uctx, utyp, used_univs, Default { body; opaque = if opaque then Opaque (Univ.ContextSet.empty, eff) else Transparent }
 
-let make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~eff ~used_univs body typ =
+let make_univs_immediate poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~eff ~used_univs body typ =
   (* allow_deferred case *)
   match keep_body_ucst_separate with
   | Some initial_euctx when not (PolyFlags.univ_poly poly) ->
@@ -630,7 +632,7 @@ let cast_opaque_proof_entry (type a b) (entry : (a, b) effect_entry) (e : a ppro
   | MissingUsing _ -> section_context_of_opaque_proof_entry entry e.proof_entry_body typ
   | ExplicitUsing hyps -> hyps
   in
-  let usubst, univ_entry, ctx = extract_monomorphic (fst (e.proof_entry_universes)) in
+  let usubst, univ_entry, ctx = extract_monomorphic (fst e.proof_entry_universes) in
   let body : b = match entry with
   | PureEntry -> subst_univs usubst e.proof_entry_body
   | ImmediateEffectEntry -> ()
@@ -735,7 +737,8 @@ let declare_constant ~loc ?(local = Locality.ImportDefaultBehavior) ~name ~kind 
   let kn = Global.add_constant ?typing_flags name decl in
   let () =
     let is_new_constraint (u,_,v as c) =
-      match UGraph.check_declared_universes before_univs Univ.Level.Set.(add u (add v empty)) with
+      let lvls = Univ.Level.Set.(union (Univ.Universe.levels u) (Univ.Universe.levels v)) in
+      match UGraph.check_declared_universes before_univs lvls with
       | Ok () -> not (UGraph.check_constraint before_univs c)
       | Error _ -> true
     in
@@ -789,7 +792,7 @@ let inVariable v = Libobject.Dyn.Easy.inj v objVariable
 let declare_variable ~name ~kind ~typing_flags d =
   (* Variables are distinguished by only short names *)
   if Decls.variable_exists name then
-    raise (DeclareUniv.AlreadyDeclared (None, name));
+      raise (DeclareUniv.AlreadyDeclared (None, name));
 
   let impl,opaque = match d with (* Fails if not well-typed *)
     | SectionLocalAssum {typ;impl;univs} ->
@@ -825,7 +828,7 @@ let declare_variable ~name ~kind ~typing_flags d =
           Global.push_section_context uctx;
           let body_uctx, subst = UnivGen.globalize_context_set ~subst body_uctx in
           let mk_anon_names u =
-            let qs, us = UVars.Instance.to_array u in
+            let qs, us = UVars.LevelInstance.to_array u in
             {UVars.quals = Array.make (Array.length qs) Anonymous; UVars.univs = Array.make (Array.length us) Anonymous}
           in
           Global.push_section_context
@@ -953,10 +956,10 @@ let process_proof ~info:Info.({ udecl; poly }) ?(is_telescope=false) = function
     (* The entries share the global levels replacing their unification levels:
        each entry is made from the universe state where the previous ones are declared *)
     snd (List.fold_left2_map (fun (used_univs, uctx) (body, typ) opaque ->
-        (* FIXME variances already computed in declare_definition for example *)
-        let sigma = UnivVariances.register_universe_variances_of_constr (Global.env ()) (Evd.from_ustate uctx) ?typ body in
+        (* The variances of [uctx] were inferred before its minimization (prepare_proof,
+           declare_definition, ComFixpoint, Program), which keeps them up to date *)
         let uctx', univs, used_univs, body =
-          make_univs_immediate ~poly ?keep_body_ucst_separate ~opaque ~uctx:(Evd.ustate sigma) ~udecl ~eff ~used_univs body typ in
+          make_univs_immediate poly ?keep_body_ucst_separate ~opaque ~uctx ~udecl ~eff ~used_univs body typ in
         let uctx = UState.demote_global_univ_entry (fst univs) uctx in
         ((used_univs, uctx), (definition_entry_core ~using ~univs ?types:typ body, uctx')))
         (Univ.Level.Set.empty, uctx) entries opaques)
@@ -1090,7 +1093,7 @@ let declare_possibly_mutual_definitions ~info ~cinfo ~obls ?(is_telescope=false)
       let gref = declare_entry ~loc ~name ~scope ~clearbody ~kind ?hook ~impargs ~typing_flags ~user_warns ~obls ~uctx entry in
       let inst = instance_of_univs entry.proof_entry_universes in
       let const = Constr.mkRef (gref, inst) in
-      ((name, const) :: subst, gref)) [] cinfo entries in
+      ((name, const) :: subst, (gref, inst))) [] cinfo entries in
   let () =
     (* For the recursive case, we override the temporary notations used while proving, now using the global names *)
     let local = info.scope=Locality.Discharge in
@@ -1169,7 +1172,7 @@ let declare_mutual_definitions_gen ~info ~cinfo ~opaque ~eff ~uctx ~bodies ~poss
   let refs, univs = declare_possibly_mutual_definitions ~info ~cinfo ~obls:[] obj in
   let fixnames = List.map (fun { CInfo.name } -> name) cinfo in
   recursive_message indexes fixnames;
-  refs, List.fold_left (fun uctx univs -> UState.demote_global_univ_entry univs uctx) uctx univs
+  List.map fst refs, List.fold_left (fun uctx univs -> UState.demote_global_univ_entry univs uctx) uctx univs
 
 let declare_mutual_definitions ~info ~cinfo ~opaque ~eff ~uctx ~bodies ~possible_guard ?using () =
   fst (declare_mutual_definitions_gen ~info ~cinfo ~opaque ~eff ~uctx ~bodies ~possible_guard ?using ())
@@ -1192,13 +1195,17 @@ let check_evars_are_solved env sigma t =
   let evars = Evarutil.undefined_evars_of_term sigma t in
   if not (Evar.Set.is_empty evars) then error_unresolved_evars env sigma t evars
 
-let declare_definition ~info ~cinfo ~opaque ~obls ~body ?using sigma =
+let declare_definition_uinst ~info ~cinfo ~opaque ~obls ~body ?using sigma =
   let { CInfo.name; typ; _ } = cinfo in
   let env = Global.env () in
   Option.iter (check_evars_are_solved env sigma) typ;
   check_evars_are_solved env sigma body;
   let poly = info.Info.poly in
-  let sigma = UnivVariances.register_universe_variances_of env sigma ?typ body in
+  debug Pp.(fun () -> str"declare_definition for " ++ Id.print name ++ str", minimizing ");
+  (* The variances in the type tell the minimization which universes the type mentions: without a
+     given type, those of the inferred one *)
+  let vtyp = match typ with Some t -> t | None -> Retyping.get_type_of env sigma body in
+  let sigma = UnivVariances.register_universe_variances_of env sigma ~typ:vtyp body in
   let sigma = Evd.minimize_universes ~poly sigma in
   let body = EConstr.to_constr sigma body in
   let typ = Option.map (EConstr.to_constr sigma) typ in
@@ -1210,6 +1217,10 @@ let declare_definition ~info ~cinfo ~opaque ~obls ~body ?using sigma =
   let refs, univs = declare_possibly_mutual_definitions ~info ~cinfo:[cinfo] ~obls obj in
   let univs = List.hd univs in
   List.hd refs, UState.demote_global_univ_entry univs uctx, univs
+
+let declare_definition ~info ~cinfo ~opaque ~obls ~body ?using sigma =
+  let (gref, _inst), uctx, univs = declare_definition_uinst ~info ~cinfo ~opaque ~obls ~body ?using sigma in
+  gref, uctx, univs
 
 let prepare_obligations ~name poly ?types ~body env sigma =
   let env = Global.env () in
@@ -1698,7 +1709,8 @@ let declare_mutual_definitions ~pm l =
       CInfo.make ?loc ~name ~typ ~impargs ()) defs first.prg_deps in
   let fixdefs, fixtypes, _ = List.split3 defs in
   let possible_guard = Option.get first.prg_possible_guard in
-  let sigma = UnivVariances.register_universe_variances_of_fix (Global.env ()) (Evd.from_ustate first.prg_uctx) (List.map EConstr.of_constr fixtypes)
+  let cofix = List.for_all List.is_empty (fst possible_guard).Pretyping.possible_fix_indices in
+  let sigma = UnivVariances.register_universe_variances_of_fix (Global.env ()) (Evd.from_ustate first.prg_uctx) ~cofix (List.map EConstr.of_constr fixtypes)
     (List.map (fun x -> Some (EConstr.of_constr x)) fixdefs) in
   (* Declare the recursive definitions *)
   let kns, uctx =
@@ -2250,9 +2262,8 @@ let prepare_proof ?(warn_incomplete=true) { proof; pinfo; sideff } =
     | None -> raise_non_ground_proof evd pid c
   in
   let proofs = List.map (fun (_, body, typ) -> (to_constr body, to_constr typ)) initial_goals in
-  let evd = UnivVariances.register_universe_variances_of_proofs (Global.env()) evd proofs in
-  let evd = Evd.minimize_universes ~poly evd in
-  let proofs = List.map (fun (body, typ) -> (Evarutil.nf_evars_universes evd body, Evarutil.nf_evars_universes evd typ)) proofs in
+  (* The recursive bodies are built before inferring the variances, which have to be those of the
+     (co)fixpoints, as the kernel infers them *)
   let proofs = match pinfo.possible_guard with
     | None -> proofs
     | Some (possible_guard, fixrelevances) ->
@@ -2264,6 +2275,9 @@ let prepare_proof ?(warn_incomplete=true) { proof; pinfo; sideff } =
       let proofs, sigma, _ = (make_recursive_bodies ~sigma:evd env ~typing_flags ~possible_guard ~rec_declaration) in
       proofs
   in
+  let evd = UnivVariances.register_universe_variances_of_proofs (Global.env()) evd proofs in
+  let evd = Evd.minimize_universes ~poly evd in
+  let proofs = List.map (fun (body, typ) -> (Evarutil.nf_evars_universes evd body, Evarutil.nf_evars_universes evd typ)) proofs in
   let proofs = List.map (fun (body, typ) -> (body, Some typ)) proofs in
   let () = if warn_incomplete then check_incomplete_proof evd in
   { output_entries = proofs; output_ustate = Evd.ustate evd; output_sideff = SideEff.concat eff sideff }
@@ -2336,7 +2350,11 @@ let close_future_proof ~feedback_id proof (fpl : closed_proof_output Future.comp
   }
 
 let update_sigma_univs ugraph p =
-  map ~f:(Proof.update_sigma_univs ugraph) p
+  (* The side effects registered in [p] (see [register_side_effects]) are no longer in the
+     evar map of the proof, and their universes may not be in [ugraph], e.g. for the environment
+     of a nested command: their universes stay demoted *)
+  let demoted = Safe_typing.universes_of_private (SideEff.get p.sideff) in
+  map ~f:(Proof.update_sigma_univs ~demoted ugraph) p
 
 let by env tac pf =
   let pf, safe = map_fold ~f:(Proof.solve env (Goal_select.select_nth 1) None tac) pf in
@@ -2472,7 +2490,7 @@ let finish_proof ~pm proof_obj proof_info =
     (* Unless this is a block of mutual fixpoint, we assume the
        statements, if more than one, to form a telescope, as in Derive *)
     let is_telescope = Option.is_empty proof_info.possible_guard in
-    pm, fst (declare_possibly_mutual_definitions ~info ~cinfo ~obls:[] ~is_telescope proof_obj)
+    pm, List.map fst (fst (declare_possibly_mutual_definitions ~info ~cinfo ~obls:[] ~is_telescope proof_obj))
   | End_obligation oinfo ->
     let eff, entries = process_proof ~info proof_obj in
     let entry, uctx = check_single_entry entries "Obligation.save" in
@@ -3000,7 +3018,7 @@ let declare_entry ?loc ~name ?scope ~kind ?user_warns ?hook ~impargs ~uctx entry
   declare_entry ~loc ~name ?scope ~kind ~typing_flags:None ?clearbody:None ~user_warns ?hook ~impargs ~uctx entry
 
 let declare_definition_full ~info ~cinfo ~opaque ~body ?using sigma =
-  let c, _, univs = declare_definition ~obls:[] ~info ~cinfo ~opaque ~body ?using sigma in
+  let c, _, univs = declare_definition_uinst ~obls:[] ~info ~cinfo ~opaque ~body ?using sigma in
   c, univs
 
 let declare_definition ~info ~cinfo ~opaque ~body ?using sigma =

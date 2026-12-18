@@ -590,10 +590,18 @@ let dir_org = function L2R -> 1 | R2L -> 2
 
 let rwprocess_rule env dir rule =
   let is_setoid = ssr_is_setoid env in
-  let prod_type = Rocqlib.lib_ref "core.prod.type" in
-  let prod_intro = Rocqlib.lib_ref "core.prod.intro" in
-  let prod_proj1 = Rocqlib.lib_ref "core.prod.proj1" in
-  let prod_proj2 = Rocqlib.lib_ref "core.prod.proj2" in
+  (* The pairs whose components are rewritten: [prod], and the product in [Type] of
+     [iffT] when the generalized rewriting library is loaded *)
+  let pairs = List.filter_map (fun p ->
+      if Rocqlib.has_ref (p ^ ".type") then
+        let r s = Rocqlib.lib_ref (p ^ "." ^ s) in
+        Some (r "type", r "intro", r "proj1", r "proj2")
+      else None)
+      ["core.prod"; "rewrite.type.prodT"]
+  in
+  let find_pair env sigma pr =
+    List.find_opt (fun (ty, _, _, _) -> is_ind_ref env sigma pr ty) pairs
+  in
   let r_sigma, rules =
     let rec loop d sigma r t0 rs red =
       let t =
@@ -606,7 +614,8 @@ let rwprocess_rule env dir rule =
         let typeclass_candidate = Typeclasses.is_maybe_class_type env sigma xt in
         let (sigma, x) = Evarutil.new_evar ~typeclass_candidate env sigma xt in
         loop d sigma EConstr.(mkApp (r, [|x|])) (EConstr.Vars.subst1 x at) rs 0
-      | App (pr, a) when is_ind_ref env sigma pr prod_type ->
+      | App (pr, a) when Option.has_some (find_pair env sigma pr) ->
+        let (_, prod_intro, prod_proj1, prod_proj2) = Option.get (find_pair env sigma pr) in
         let r0 = Reductionops.clos_whd_flags RedFlags.all env sigma r in
         let sigma, pL, pR = match EConstr.kind sigma r0 with
         | App (c, ra) when is_construct_ref env sigma c prod_intro ->
@@ -745,6 +754,7 @@ let rwrxtac ?under ?map_redex occ rdx_pat dir rule =
       (fun e us c _ i -> find_R ~k:(fun _ us _ _ h -> EConstr.mkRel h, us) e us c i),
       fun cl -> let rdx,d,r = end_R () in closed0_check env0 sigma0 cl rdx; (d,r),rdx
   | Some (_, e) ->
+      debug_ssr Pp.(fun () -> str"rwxtac: rdx_pat = Some _");
       let r = ref None in
       (fun env us c _ h ->
         let us = match !r with

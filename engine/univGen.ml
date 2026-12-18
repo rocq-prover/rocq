@@ -189,10 +189,17 @@ struct
   let add_qvars qs s = QVar.Set.fold add_qvar qs s
 end
 
+(* The image of a level by a globalization substitution, which maps levels to levels *)
+let globalized_level subst l = match Level.Map.find_opt l subst with
+  | None -> l
+  | Some u -> match Universe.level u with
+    | Some g -> g
+    | None -> assert false
+
 let globalize_context_set ?(subst = Level.Map.empty) (ls, csts) =
   let add l subst =
     if Level.is_unif l && not (Level.Map.mem l subst) then
-      Level.Map.add l (Level.make (new_univ_global ())) subst
+      Level.Map.add l (Universe.make (Level.make (new_univ_global ()))) subst
     else subst
   in
   let subst = Level.Set.fold add ls subst in
@@ -203,18 +210,18 @@ let globalize_context_set ?(subst = Level.Map.empty) (ls, csts) =
                           str " in the constraints of a universe context.")
   in
   let () = UnivConstraints.iter_levels check csts in
-  let ls = Level.Set.fold (fun l acc -> Level.Set.add (subst_univs_level_level subst l) acc)
+  let ls = Level.Set.fold (fun l acc -> Level.Set.add (globalized_level subst l) acc)
       ls Level.Set.empty
   in
   (ls, subst_univs_constraints subst csts), subst
 
 let globalize_section_context ?(subst = Level.Map.empty) uctx =
-  let qs, us = Instance.to_array (UContext.instance uctx) in
+  let qs, us = LevelInstance.to_array (UContext.instance uctx) in
   let qcst, ucst = UContext.constraints uctx in
   let levels = Array.fold_right Level.Set.add us Level.Set.empty in
   let (_, ucst), subst = globalize_context_set ~subst (levels, ucst) in
-  let us = Array.map (subst_univs_level_level subst) us in
-  UContext.make (UContext.names uctx) (Instance.of_array (qs, us), (qcst, ucst)), subst
+  let us = Array.map (globalized_level subst) us in
+  UContext.make (UContext.names uctx) (LevelInstance.of_array (qs, us), (qcst, ucst)), subst
 
 let fresh_instance supply auctx : _ * _ in_sort_context_set =
   let qlen, ulen = AbstractContext.size auctx in
@@ -222,7 +229,8 @@ let fresh_instance supply auctx : _ * _ in_sort_context_set =
   let supply, uinst = Array.fold_left_map (fun s () -> Supply.fresh_level s) supply (Array.make ulen ()) in
   let qctx = Array.fold_right QVar.Set.add qinst QVar.Set.empty in
   let uctx = Array.fold_right Level.Set.add uinst Level.Set.empty in
-  let inst = Instance.of_array (Array.map (fun q -> Sorts.Quality.QVar q) qinst, uinst) in
+  let inst = LevelInstance.of_array (Array.map (fun q -> Sorts.Quality.QVar q) qinst, uinst) in
+  let inst = Instance.of_level_instance inst in
   supply, (inst, ((qctx,uctx), AbstractContext.instantiate inst auctx))
 
 let existing_instance ?loc ~gref auctx inst =
@@ -267,8 +275,8 @@ let fresh_global_instance ?loc ?names supply env gr =
   supply, (mkRef (gr, u), ctx)
 
 let constr_of_monomorphic_global env gr =
-  if not (Environ.is_polymorphic env gr) then
-    fst (snd (fresh_global_instance Supply.empty env gr))
+  let _, (gru, ctx) = fresh_global_instance Supply.empty env gr in
+  if is_empty_sort_context ctx then gru
   else CErrors.user_err
       Pp.(str "globalization of polymorphic reference " ++ Nametab.pr_global_env Id.Set.empty gr ++
           str " would forget universes.")
@@ -286,16 +294,19 @@ let fresh_sort_in_quality supply =
     let supply, u = Supply.fresh_level supply in
     supply, (sort_of_univ (Univ.Universe.make u), ((QVar.Set.empty,Level.Set.singleton u), PConstraints.empty))
 
-let fresh_sort_context_instance supply ((qs, us), csts) =
+let fresh_sort_context_instance supply ((qs, us), csts as ctx) =
   let ufold u (supply, us, usubst) =
     let supply, u' = Supply.fresh_level supply in
-    (supply, Level.Set.add u' us, Level.Map.add u u' usubst)
+    (supply, Level.Set.add u' us, Level.Map.add u (Universe.make u') usubst)
   in
   let qfold q (supply, qs, qsubst) =
     let supply, q' = Supply.fresh_qvar supply in
     supply, QVar.Set.add q' qs, QVar.Map.add q (Sorts.Quality.QVar q') qsubst
   in
-  let supply, us, usubst = Level.Set.fold ufold us (supply, Level.Set.empty, Level.Map.empty) in
-  let supply, qs, qsubst = QVar.Set.fold qfold qs (supply, QVar.Set.empty, QVar.Map.empty) in
-  let csts = subst_poly_constraints (qsubst, usubst) csts in
-  supply, ((qsubst, usubst), ((qs, us), csts))
+  if QVar.Set.is_empty qs && Level.Set.is_empty us then
+    supply, ((QVar.Map.empty, Level.Map.empty), ctx)
+  else
+    let supply, us, usubst = Level.Set.fold ufold us (supply, Level.Set.empty, Level.Map.empty) in
+    let supply, qs, qsubst = QVar.Set.fold qfold qs (supply, QVar.Set.empty, QVar.Map.empty) in
+    let csts = subst_poly_constraints (qsubst, usubst) csts in
+    supply, ((qsubst, usubst), ((qs, us), csts))

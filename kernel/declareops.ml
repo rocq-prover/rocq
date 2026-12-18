@@ -57,8 +57,8 @@ let mind_of_decl knu mib =
 let hcons_template_universe ar =
   { template_param_arguments = List.Smart.map (Option.Smart.map (noh Sorts.hcons)) ar.template_param_arguments;
     template_concl = noh Sorts.hcons ar.template_concl;
-    template_context = noh UVars.AbstractContext.hcons ar.template_context;
-    template_defaults = noh UVars.Instance.hcons ar.template_defaults;
+    template_context = noh UVars.hcons_abstract_universe_context ar.template_context;
+    template_defaults = noh UVars.LevelInstance.hcons ar.template_defaults;
   }
 
 let empty_universes = (UVars.AbstractContext.empty, None)
@@ -126,7 +126,7 @@ let subst_const_def subst def = match def with
 
 let subst_const_body subst cb =
   (* we're outside sections *)
-  assert (List.is_empty cb.const_hyps && UVars.Instance.is_empty cb.const_univ_hyps);
+  assert (List.is_empty cb.const_hyps && UVars.LevelInstance.is_empty cb.const_univ_hyps);
   if is_empty_subst subst then cb
   else
     let aliasing' = Option.Smart.map (subst_const_aliasing subst) cb.const_aliasing in
@@ -137,7 +137,7 @@ let subst_const_body subst cb =
     else
       { const_hyps = [];
         const_univ_ctx = [];
-        const_univ_hyps = UVars.Instance.empty;
+        const_univ_hyps = UVars.LevelInstance.empty;
         const_aliasing = aliasing';
         const_body = body';
         const_type = type';
@@ -171,7 +171,7 @@ let hcons_const_def ?(hbody=noh Constr.hcons) = function
 
 let hcons_universes (ctx, variances) =
   (* FIXME hashcons variances? *)
-  (noh UVars.AbstractContext.hcons ctx, variances)
+  (noh UVars.hcons_abstract_universe_context ctx, variances)
 
 let hcons_const_body ?hbody cb =
   { cb with
@@ -283,11 +283,11 @@ let subst_mind_packet subst mbp =
 let subst_mind_body subst mib =
   (* we're outside sections *)
   assert (List.is_empty mib.mind_hyps && List.is_empty mib.mind_univ_ctx
-    && UVars.Instance.is_empty mib.mind_univ_hyps);
+    && UVars.LevelInstance.is_empty mib.mind_univ_hyps);
   { mind_finite = mib.mind_finite ;
     mind_hyps = [];
     mind_univ_ctx = [];
-    mind_univ_hyps = UVars.Instance.empty;
+    mind_univ_hyps = UVars.LevelInstance.empty;
     mind_aliasing = Option.Smart.map (subst_mind_aliasing subst) mib.mind_aliasing;
     mind_nparams = mib.mind_nparams;
     mind_nparams_rec = mib.mind_nparams_rec;

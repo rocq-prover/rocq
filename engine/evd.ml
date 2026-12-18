@@ -1011,11 +1011,10 @@ let loc_of_conv_pb evd (pbty,env,t1,t2) =
 
 type rigid = UState.rigid =
   | UnivRigid
-  | UnivFlexible of bool (** Is substitution by an algebraic ok? *)
+  | UnivFlexible
 
 let univ_rigid = UnivRigid
-let univ_flexible = UnivFlexible false
-let univ_flexible_alg = UnivFlexible true
+let univ_flexible = UnivFlexible
 
 let ustate d = d.universes
 
@@ -1055,9 +1054,6 @@ let restrict_ustate evd vars =
 
 let restrict_universe_context = restrict_ustate
 
-let universe_subst evd =
-  UState.subst evd.universes
-
 let merge_universe_context_set ?loc ?(sideff=false) rigid evd uctx' =
   {evd with universes = UState.merge_universe_context_set ?loc ~sideff rigid evd.universes uctx'}
 
@@ -1067,12 +1063,12 @@ let merge_sort_context_set ?loc ?sort_rigid ?(sideff=false) ?src rigid evd ctx' 
 let with_sort_context_set ?loc ?sort_rigid ?src rigid d (a, ctx) =
   (merge_sort_context_set ?loc ?sort_rigid ?src rigid d ctx, a)
 
-let new_univ_level_variable ?loc ?name rigid evd =
-  let uctx', u = UState.new_univ_level_variable ?loc rigid name evd.universes in
+let new_univ_level_variable ?loc ?name ?strict rigid evd =
+  let uctx', u = UState.new_univ_level_variable ?loc ?strict rigid name evd.universes in
     ({evd with universes = uctx'}, u)
 
-let new_univ_variable ?loc ?name rigid evd =
-  let evd, u = new_univ_level_variable ?loc ?name rigid evd in
+let new_univ_variable ?loc ?name ?strict rigid evd =
+  let evd, u = new_univ_level_variable ?loc ?name ?strict rigid evd in
   evd, Univ.Universe.make u
 
 let new_quality_variable ?loc ?name evd =
@@ -1094,9 +1090,6 @@ let add_forgotten_univ d u =
 let globalize_levels d ls =
   let universes, subst = UState.globalize_levels ls d.universes in
   { d with universes }, subst
-
-let make_nonalgebraic_variable evd u =
-  { evd with universes = UState.make_nonalgebraic_variable evd.universes u }
 
 (****************************************)
 (* Operations on constants              *)
@@ -1163,13 +1156,32 @@ let fresh_global ?loc ?(rigid=univ_flexible) ?names env evd gr =
   let evd, (u, ctx) = fresh_instance ?loc ?names env evd gr in
   with_sort_context_set ?loc rigid ~src:UState.Internal evd (mkRef (gr, u), ctx)
 
+let add_parameter_only_levels evd levels =
+  { evd with universes = UState.add_parameter_only_levels evd.universes levels }
+
+let add_internal_levels evd levels =
+  { evd with universes = UState.add_internal_levels evd.universes levels }
+
 let is_flexible_level evd l =
   let uctx = evd.universes in
-  UnivFlex.mem l (UState.subst uctx)
+  UState.is_flexible l uctx
+
+let is_declared_level evd l =
+  let uctx = evd.universes in
+  UState.is_declared uctx l
 
 let is_eq_sort s1 s2 =
   if Sorts.equal s1 s2 then None
   else Some (s1, s2)
+
+(* TODO remove: used in refresh universes only *)
+(* Precondition: l is not defined in the substitution *)
+let universe_rigidity evd l =
+  let uctx = evd.universes in
+  (* XXX why are we considering all locals to be flexible here? *)
+  if UState.is_context_level uctx l then
+    UnivFlexible
+  else UnivRigid
 
 let normalize_universe_instance evd l =
   UState.nf_instance evd.universes l
@@ -1187,15 +1199,15 @@ let set_eq_sort evd s1 s2 =
     add_constraints evd
       (UnivProblem.Set.singleton (UnivProblem.UEq (u1,u2)))
 
-let set_eq_level d u1 u2 =
-  add_univ_constraints d (Univ.enforce_eq_level u1 u2 Univ.UnivConstraints.empty)
+let set_eq_univ d u1 u2 =
+  add_univ_constraints d (Univ.enforce_eq u1 u2 Univ.UnivConstraints.empty)
 
-let set_leq_level d u1 u2 =
-  add_univ_constraints d (Univ.enforce_leq_level u1 u2 Univ.UnivConstraints.empty)
+let set_leq_univ d u1 u2 =
+  add_univ_constraints d (Univ.enforce_leq u1 u2 Univ.UnivConstraints.empty)
 
 let set_eq_instances ?(flex=false) d u1 u2 =
   add_constraints d
-    (UnivProblem.enforce_eq_instances_univs flex u1 u2 UnivProblem.Set.empty)
+    (UnivProblem.enforce_eq_instances_univs ~weak:flex u1 u2 UnivProblem.Set.empty)
 
 let set_leq_sort evd s1 s2 =
   let s1 = normalize_sort evd s1
@@ -1239,28 +1251,37 @@ let check_quality_constraints evd qcst =
   let qcst = UVars.QPairSet.fold fold qcst UnivProblem.Set.empty in
   UState.check_constraints evd.universes qcst
 
-let fix_undefined_variables evd =
-  { evd with universes = UState.fix_undefined_variables evd.universes }
+let fix_undefined_variables ?vars evd =
+  { evd with universes = UState.fix_undefined_variables ?vars evd.universes }
+
+let disable_universe_extension evd ~with_cstrs =
+  { evd with universes = UState.disable_universe_extension evd.universes ~with_cstrs }
 
 let nf_univ_variables evd =
   let uctx = UState.normalize_variables evd.universes in
   {evd with universes = uctx}
 
+let get_variances evd = UState.get_variances evd.universes
+let set_variances evd variances = {evd with universes = UState.set_variances evd.universes variances}
+
 let collapse_sort_variables ?except ~only_above_prop evd =
   let universes = UState.collapse_sort_variables ?except ~only_above_prop evd.universes in
   { evd with universes }
 
-let minimize_universes_no_collapse evd =
+let minimize_universes_no_collapse ~partial ?(solve_term=false) ?minimize_internal evd =
   let uctx' = UState.normalize_variables evd.universes in
-  let uctx' = UState.minimize uctx' in
+  let uctx' = UState.minimize ~partial ~solve_term ?minimize_internal uctx' in
   {evd with universes = uctx'}
 
-let minimize_universes ?(poly=PolyFlags.default) evd =
+let minimize_universes ?(poly=PolyFlags.default) ?(partial=false) evd =
   let collapse_sort_variables = PolyFlags.collapse_sort_variables poly in
   let uctx' =
     UState.collapse_sort_variables ~only_above_prop:(not collapse_sort_variables) evd.universes
   in
-  minimize_universes_no_collapse {evd with universes = uctx'}
+  (* The universes created internally are set to their lower bound in polymorphic declarations
+     only: the minimizations of tactics use the default (monomorphic) flags *)
+  minimize_universes_no_collapse ~partial ~solve_term:(PolyFlags.solve_term_variables poly)
+    ~minimize_internal:(PolyFlags.univ_poly poly) {evd with universes = uctx'}
 
 let universe_of_name evd s = UState.universe_of_name evd.universes s
 
@@ -1268,15 +1289,15 @@ let quality_of_name evd s = UState.quality_of_name evd.universes s
 
 let is_rigid_qvar evd q = UState.is_rigid_qvar evd.universes q
 
-let get_variances evd = UState.get_variances evd.universes
-let set_variances evd variances = {evd with universes = UState.set_variances evd.universes variances}
-
 let universe_binders evd = UState.universe_binders evd.universes
 
 let universes evd = UState.ugraph evd.universes
 
-let update_sigma_univs ugraph evd =
-  { evd with universes = UState.update_sigma_univs evd.universes ugraph }
+let update_sigma_univs ?(demoted = Univ.ContextSet.empty) ugraph evd =
+  (* The universes of the side effects are demoted in [evd] (see [emit_side_effects]), but they
+     may not be in [ugraph] *)
+  let demoted = Univ.ContextSet.union demoted (Safe_typing.universes_of_private evd.effects.seff_private) in
+  { evd with universes = UState.update_sigma_univs ~demoted evd.universes ugraph }
 
 exception UniversesDiffer = UState.UniversesDiffer
 
@@ -1311,8 +1332,9 @@ let push_side_effects ?ts name de ctx effs =
   let (kn, prv), senv = Safe_typing.add_private_constant name ctx de senv in
   let seff_univs =
     if Univ.Level.Set.is_empty (fst ctx) then effs.seff_univs
-    else
-      Cmap.add kn (UState.Monomorphic_entry (ctx, Univ.Level.Map.empty), UnivNames.empty_binders) effs.seff_univs
+    else Cmap.add kn
+           (UState.Monomorphic_entry (ctx, Univ.Level.Map.empty), UnivNames.empty_binders)
+           effs.seff_univs
   in
   let effs = {
     seff_private = Safe_typing.concat_private prv effs.seff_private;
@@ -1791,12 +1813,9 @@ module MiniEConstr = struct
 
   let to_constr_gen ~expand ~ignore_missing sigma c =
     let saw_evar = ref false in
-    let lsubst = universe_subst sigma in
-    let univ_value l =
-      UnivFlex.normalize_univ_variable lsubst l
-    in
+    let univ_value l = UState.subst_fn sigma.universes l in
     let relevance_value r = UState.nf_relevance sigma.universes r in
-    let qvar_value q = UState.nf_qvar sigma.universes q in
+    let qvar_value q = UState.nf_qvar_opt sigma.universes q in
     let next s = { s with evc_lift = s.evc_lift + 1 } in
     let find clos id = match Id.Map.find_opt id clos.evc_map with
     | None -> None
@@ -1868,7 +1887,7 @@ module MiniEConstr = struct
         self nclos c
       end
     | _ ->
-      UnivSubst.map_universes_opt_subst_with_binders next self relevance_value qvar_value univ_value clos c
+      UnivSubst.map_sorts_opt_subst_with_binders next self relevance_value qvar_value univ_value clos c
     in
     let clos = {
       evc_lift = 0;

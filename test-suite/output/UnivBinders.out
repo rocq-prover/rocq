@@ -1,10 +1,8 @@
-Inductive Empty@{uu} : Type@{uu} :=
-    .
-(* (= (* for typing) in term, + in type)uu |  *)
+Inductive Empty@{uu} : Type@{uu} :=  .
+(* uu |  *)
 Record PWrap@{uu} (A : Type@{uu}) : Type@{uu} := pwrap
   { punwrap : A }.
-(* (= in 1st binder, = (* for typing) in term, + in type)uu | 
-    *)
+(* uu |  *)
 
 PWrap has primitive projections with eta conversion.
 Arguments PWrap A%_type_scope
@@ -12,8 +10,7 @@ Arguments pwrap A%_type_scope punwrap
 Arguments punwrap A%_type_scope p
 Record PWrap@{uu} (A : Type@{uu}) : Type@{uu} := pwrap
   { punwrap : A }.
-(* (= in 1st binder, = (* for typing) in term, + in type)uu | 
-    *)
+(* uu |  *)
 
 PWrap has primitive projections with eta conversion.
 Arguments PWrap A%_type_scope
@@ -21,8 +18,7 @@ Arguments pwrap A%_type_scope punwrap
 Arguments punwrap A%_type_scope p
 Record RWrap@{uu} (A : Type@{uu}) : Type@{uu} := rwrap
   { runwrap : A }.
-(* (= in 1st binder, = (* for typing) in term, + in type)uu | 
-    *)
+(* uu |  *)
 
 Arguments RWrap A%_type_scope
 Arguments rwrap A%_type_scope runwrap
@@ -30,34 +26,28 @@ Arguments runwrap A%_type_scope r
 runwrap@{uu} =
 fun (A : Type@{uu}) (r : RWrap@{uu} A) => let (runwrap) := r in runwrap
      : forall A : Type@{uu}, RWrap@{uu} A -> A
-(* (= in 1st, 2nd binders, = (* for typing) in term)uu | 
-    *)
+(* uu |  *)
 
 runwrap is a projection of RWrap
 Arguments runwrap A%_type_scope r
-Wrap@{uu} =
-fun A : Type@{uu} => A
+Wrap@{uu} = fun A : Type@{uu} => A
      : Type@{uu} -> Type@{uu}
-(* (= in 1st binder, = (* for typing) in term, + in type)uu | 
-    *)
+(* uu |  *)
 
 Arguments Wrap A%_type_scope
 wrap@{uu} =
 fun (A : Type@{uu}) (Wrap : Wrap@{uu} A) => Wrap
      : forall {A : Type@{uu}}, Wrap@{uu} A -> A
-(* (= in 1st, 2nd binders)uu |  *)
+(* uu |  *)
 
 Arguments wrap {A}%_type_scope {Wrap}
-bar@{uu} =
-nat
+bar@{uu} = nat
      : Wrap@{uu} Set
-(* (= (* for typing) in term, = (* for typing) in type)uu | 
-   Set < uu *)
+(* uu | 0 < uu *)
 foo@{uu u v} =
 Type@{u} -> Type@{v} -> Type@{uu}
      : Type@{max(uu+1,u+1,v+1)}
-(* (= (+ for typing) in term, + in type)uu (= in term, + in type)u (= in term, + in type)v | 
-    *)
+(* uu u v |  *)
 Type@{i} -> Type@{j}
      : Type@{max(i+1,j+1)}
 (* {j i} | 
@@ -74,7 +64,7 @@ mono
      : Type@{mono.uu+1}
 Type@{mono.uu}
      : Type@{mono.uu+1}
-File "./output/UnivBinders.v", line 50, characters 2-31:
+File "./output/UnivBinders.v", line 51, characters 2-31:
 The command has indeed failed with message:
 Universe uu already exists.
 monomono
@@ -85,147 +75,128 @@ monomono
      : Type@{MONOU+1}
 mono
      : Type@{mono.uu+1}
-File "./output/UnivBinders.v", line 70, characters 0-52:
+File "./output/UnivBinders.v", line 71, characters 0-52:
 The command has indeed failed with message:
 Universe uu already exists.
 bobmorane =
 let tt := Type@{fooS.u1} in let ff := Type@{fooS.u3} in tt -> ff
      : Type@{max(fooS.u0,fooS.u2)}
-File "./output/UnivBinders.v", line 87, characters 23-25:
+File "./output/UnivBinders.v", line 88, characters 23-25:
 The command has indeed failed with message:
 Universe uu already bound.
 foo@{E M N} =
 Type@{M} -> Type@{N} -> Type@{E}
      : Type@{max(E+1,M+1,N+1)}
-(* (= (+ for typing) in term, + in type)E (= in term, + in type)M (= in term, + in type)N | 
-    *)
+(* E M N |  *)
 foo@{uu u v} =
 Type@{u} -> Type@{v} -> Type@{uu}
      : Type@{max(uu+1,u+1,v+1)}
-(* (= (+ for typing) in term, + in type)uu (= in term, + in type)u (= in term, + in type)v | 
-    *)
+(* uu u v |  *)
 foo@{uu u IMPORTANT} =
 Type@{u} -> Type@{IMPORTANT} -> Type@{uu}
      : Type@{max(uu+1,u+1,IMPORTANT+1)}
-(* (= (+ for typing) in term, + in type)uu (= in term, + in type)u (= in term, + in type)IMPORTANT | 
-    *)
-Inductive Empty@{E} : Type@{E} :=
-    .
-(* (= (* for typing) in term, + in type)E |  *)
+(* uu u IMPORTANT |  *)
+Inductive Empty@{E} : Type@{E} :=  .
+(* E |  *)
 Record PWrap@{E} (A : Type@{E}) : Type@{E} := pwrap
   { punwrap : A }.
-(* (= in 1st binder, = (* for typing) in term, + in type)E | 
-    *)
+(* E |  *)
 
 PWrap has primitive projections with eta conversion.
 Arguments PWrap A%_type_scope
 Arguments pwrap A%_type_scope punwrap
 Arguments punwrap A%_type_scope p
-punwrap@{K} :
-forall A : Type@{K}, PWrap@{K} A -> A
-(* (= in 1st, 2nd binders)K |  *)
+punwrap@{K} : forall A : Type@{K}, PWrap@{K} A -> A
+(* K |  *)
 
 punwrap is universe polymorphic and cumulative
 punwrap is a primitive projection of PWrap
 Arguments punwrap A%_type_scope p
 punwrap is transparent
 Expands to: Constant UnivBinders.punwrap
-Declared in library UnivBinders, line 12, characters 43-50
-File "./output/UnivBinders.v", line 104, characters 0-19:
+Declared in library UnivBinders, line 13, characters 43-50
+File "./output/UnivBinders.v", line 105, characters 0-19:
 The command has indeed failed with message:
 Universe instance length for foo is 3 but should be 1.
-File "./output/UnivBinders.v", line 105, characters 0-20:
+File "./output/UnivBinders.v", line 106, characters 0-20:
 The command has indeed failed with message:
 Universe instance length for mono is 0 but should be 1.
-File "./output/UnivBinders.v", line 108, characters 0-34:
+File "./output/UnivBinders.v", line 109, characters 0-34:
 The command has indeed failed with message:
 This object does not support universe names.
-File "./output/UnivBinders.v", line 110, characters 11-28:
+File "./output/UnivBinders.v", line 111, characters 11-28:
 The command has indeed failed with message:
 Stdlib.Init.Logic not a defined object.
-insec0@{i i0} :
-Type@{i} -> Type@{i} -> Type@{i0} -> Type@{i}
-(* (= in 1st, 2nd binders, + in type)i (= in 3rd binder, = (* for typing) in term)i0 | 
-    *)
+insec0@{i i0} : Type@{i} -> Type@{i} -> Type@{i0} -> Type@{i}
+(* i i0 |  *)
 
 insec0 is universe polymorphic and cumulative
 Arguments insec0 (foo bar baz)%_type_scope
 insec0 is transparent
 Expands to: Constant UnivBinders.insec0
-Declared in library UnivBinders, line 116, characters 13-19
-File "./output/UnivBinders.v", line 122, characters 0-50:
+Declared in library UnivBinders, line 117, characters 13-19
+File "./output/UnivBinders.v", line 123, characters 0-50:
 The command has indeed failed with message:
-Cannot enforce v < u because u < gU < gV < v
-insec@{v} =
-Type@{uu} -> Type@{v}
+Cannot enforce v+1 ≤ u because u < gU < gV < v
+insec@{v} = Type@{uu} -> Type@{v}
      : Type@{max(uu+1,v+1)}
-(* (= (+ for typing) in term, + in type)v |  *)
+(* v |  *)
 Inductive insecind@{k} : Type@{k+1} :=
     inseccstr : Type@{k} -> insecind@{k}.
-(* (= in term, + in type)k |  *)
+(* k |  *)
 
 Arguments inseccstr _%_type_scope
-insec@{uu v} =
-Type@{uu} -> Type@{v}
+insec@{uu v} = Type@{uu} -> Type@{v}
      : Type@{max(uu+1,v+1)}
-(* (= in term, + in type)uu (= (+ for typing) in term, + in type)v | 
-    *)
+(* uu v |  *)
 Inductive insecind@{k} : Type@{k+1} :=
     inseccstr : Type@{k} -> insecind@{k}.
-(* (= in term, + in type)k |  *)
+(* k |  *)
 
 Arguments inseccstr _%_type_scope
 insec2 = Prop
-     : Type@{Set+1}
-inmod@{uu} =
-Type@{uu}
+     : Type@{1}
+inmod@{uu} = Type@{uu}
      : Type@{uu+1}
-(* (= (+ for typing) in term, + in type)uu |  *)
-SomeMod.inmod@{uu} =
-Type@{uu}
+(* uu |  *)
+SomeMod.inmod@{uu} = Type@{uu}
      : Type@{uu+1}
-(* (= (+ for typing) in term, + in type)uu |  *)
-inmod@{uu} =
-Type@{uu}
+(* uu |  *)
+inmod@{uu} = Type@{uu}
      : Type@{uu+1}
-(* (= (+ for typing) in term, + in type)uu |  *)
+(* uu |  *)
 Applied.infunct@{uu v} =
 inmod@{uu} -> Type@{v}
      : Type@{max(uu+1,v+1)}
-(* (= in term, + in type)uu (= (+ for typing) in term, + in type)v | 
-    *)
-axfoo@{i u u0} :
-Type@{u} -> Type@{i}
-(* (= in term, + in type)i (= in 1st binder, = in term)u (= in 1st binder, = in term)u0 | 
-    *)
+(* uu v |  *)
+axfoo@{i u u0} : Type@{u} -> Type@{i}
+(* i u u0 |  *)
 
 axfoo is universe polymorphic
 Arguments axfoo _%_type_scope
 Expands to: Constant UnivBinders.axfoo
-Declared in library UnivBinders, line 161, characters 6-11
+Declared in library UnivBinders, line 162, characters 6-11
 axbar@{i u u0} : Type@{u0} -> Type@{i}
 (* i u u0 |  *)
 
 axbar is universe polymorphic
 Arguments axbar _%_type_scope
 Expands to: Constant UnivBinders.axbar
-Declared in library UnivBinders, line 161, characters 17-22
+Declared in library UnivBinders, line 162, characters 17-22
 axfoo' : Type@{axfoo'.u0} -> Type@{axfoo'.i}
 
 axfoo' is not universe polymorphic
 Arguments axfoo' _%_type_scope
 Expands to: Constant UnivBinders.axfoo'
-Declared in library UnivBinders, line 162, characters 18-24
+Declared in library UnivBinders, line 163, characters 18-24
 axbar' : Type@{axfoo'.u1} -> Type@{axfoo'.i}
 
 axbar' is not universe polymorphic
 Arguments axbar' _%_type_scope
 Expands to: Constant UnivBinders.axbar'
-Declared in library UnivBinders, line 162, characters 30-36
-*** [ axfoo@{i u u0} :
-Type@{u} -> Type@{i} ]
-(* (= in term, + in type)i (= in 1st binder, = in term)u (= in 1st binder, = in term)u0 | 
-    *)
+Declared in library UnivBinders, line 163, characters 30-36
+*** [ axfoo@{i u u0} : Type@{u} -> Type@{i} ]
+(* i u u0 |  *)
 
 Arguments axfoo _%_type_scope
 *** [ axbar@{i u u0} : Type@{u0} -> Type@{i} ]
@@ -238,15 +209,14 @@ Arguments axfoo' _%_type_scope
 *** [ axbar' : Type@{axfoo'.u1} -> Type@{axfoo'.i} ]
 
 Arguments axbar' _%_type_scope
-File "./output/UnivBinders.v", line 168, characters 19-26:
+File "./output/UnivBinders.v", line 169, characters 19-26:
 The command has indeed failed with message:
 When declaring multiple assumptions in one command, only the first name is
 allowed to mention a universe binder (which will be shared by the whole
 block).
-foo@{i} =
-Type@{M.i} -> Type@{i}
+foo@{i} = Type@{M.i} -> Type@{i}
      : Type@{max(M.i+1,i+1)}
-(* (= (+ for typing) in term, + in type)i |  *)
+(* i |  *)
 Type@{u0} -> Type@{ℓ1}
      : Type@{max(u0+1,ℓ1+1)}
 (* {ℓ1} | 
@@ -254,16 +224,14 @@ Normalized constraints:
  {ℓ1} |  *)
 bind_univs.mono = Type@{bind_univs.mono.u}
      : Type@{bind_univs.mono.u+1}
-bind_univs.poly@{u} =
-Type@{u}
+bind_univs.poly@{u} = Type@{u}
      : Type@{u+1}
-(* (= (+ for typing) in term, + in type)u |  *)
+(* u |  *)
 Inductive MutualR1@{u} (A : Type@{u}) : Prop := Build_MutualR1
   { p1 : MutualR2@{u} A }
   with MutualR2@{u} (A : Type@{u}) : Prop := Build_MutualR2
   { p2 : MutualR1@{u} A }.
-(* (= in 1st binder, = (* for typing) in term)u | 
-    *)
+(* u |  *)
 
 Arguments MutualR1 A%_type_scope
 Arguments Build_MutualR1 A%_type_scope p1
@@ -275,8 +243,7 @@ Inductive MutualI1@{u} (A : Type@{u}) : Prop :=
     C1 : MutualI2@{u} A -> MutualI1@{u} A
   with MutualI2@{u} (A : Type@{u}) : Prop :=
     C2 : MutualI1@{u} A -> MutualI2@{u} A.
-(* (= in 1st binder, = (* for typing) in term)u | 
-    *)
+(* u |  *)
 
 Arguments MutualI1 A%_type_scope
 Arguments C1 A%_type_scope p1
@@ -286,8 +253,7 @@ CoInductive MutualR1'@{u} (A : Type@{u}) : Prop := Build_MutualR1'
   { p1' : MutualR2'@{u} A }
   with MutualR2'@{u} (A : Type@{u}) : Prop := Build_MutualR2'
   { p2' : MutualR1'@{u} A }.
-(* (= in 1st binder, = (* for typing) in term)u | 
-    *)
+(* u |  *)
 
 Arguments MutualR1' A%_type_scope
 Arguments Build_MutualR1' A%_type_scope p1'
@@ -299,46 +265,47 @@ CoInductive MutualI1'@{u} (A : Type@{u}) : Prop :=
     C1' : MutualI2'@{u} A -> MutualI1'@{u} A
   with MutualI2'@{u} (A : Type@{u}) : Prop :=
     C2' : MutualI1'@{u} A -> MutualI2'@{u} A.
-(* (= in 1st binder, = (* for typing) in term)u | 
-    *)
+(* u |  *)
 
 Arguments MutualI1' A%_type_scope
 Arguments C1' A%_type_scope p1
 Arguments MutualI2' A%_type_scope
 Arguments C2' A%_type_scope p2
-File "./output/UnivBinders.v", line 219, characters 0-33:
+File "./output/UnivBinders.v", line 220, characters 0-33:
 The command has indeed failed with message:
-Universe inconsistency. Cannot enforce a < a because a = a.
+Universe inconsistency. Cannot enforce a+1 ≤ a because a < a+1.
 JMeq :
 forall [A : Type@{u}], A -> forall [B : Type@{JMeq.u1}], B -> Prop
-(* u | u <= JMeq.u1 *)
+(* u | u ≤ JMeq.u1 *)
 
 JMeq is template universe polymorphic (default instance: {JMeq.u0})
 Arguments JMeq [A]%_type_scope x [B]%_type_scope _
 Expands to: Inductive UnivBinders.PartialTemplate.JMeq
-Declared in library UnivBinders, line 229, characters 10-14
-File "./output/UnivBinders.v", line 244, characters 2-38:
+Declared in library UnivBinders, line 230, characters 10-14
+File "./output/UnivBinders.v", line 245, characters 2-38:
 The command has indeed failed with message:
 Universe u0 already exists.
-File "./output/UnivBinders.v", line 252, characters 6-26:
+File "./output/UnivBinders.v", line 253, characters 6-26:
 The command has indeed failed with message:
 Tactic failure: Not equal (due to universes).
-eq_rect
-     : forall (A : Type@{eq_rect.u1}) (x : A) (P : A -> Type@{eq_rect.u0}),
+eq_rect@{ℓ1 ℓ2}
+     : forall (A : Type@{ℓ2}) (x : A) (P : A -> Type@{ℓ1}),
        P x -> forall y : A, x = y -> P y
-File "./output/UnivBinders.v", line 268, characters 26-36:
+(* {ℓ2 ℓ1} | 
+Normalized constraints:
+ {ℓ2 ℓ1} |  *)
+File "./output/UnivBinders.v", line 269, characters 26-36:
 Warning: Support for Type@{s;l} is deprecated. Use "Univ@{s;l}" instead.
 [deprecated-type-sort-poly-syntax,deprecated-since-9.3,deprecated,default]
 Quickfix:
-Replace File "./output/UnivBinders.v", line 268, characters 26-30 with Univ
-id@{Prop ; Set}
+Replace File "./output/UnivBinders.v", line 269, characters 26-30 with Univ
+id@{Prop ; 0}
      : forall A : Prop, A -> A
-id@{SProp ; Set}
+id@{SProp ; 0}
      : forall A : SProp, A -> A
 id3@{s ; u} =
 fun (A : Univ@{s ; u}) (a : A) => a
      : forall A : Univ@{s ; u}, A -> A
-(* s ; (= in 1st binder, = (* for typing) in term)u | 
-   Set < u *)
+(* s ; u | 0 < u *)
 
 Arguments id3 A%_type_scope a

@@ -122,6 +122,11 @@ val find_eq_data : Environ.env -> evar_map -> constr -> rocq_eq_data * EInstance
 val find_sigma_data_decompose : Environ.env -> evar_map -> constr ->
   rocq_sigma_data * (EInstance.t * constr * constr * constr * constr)
 
+(** [sigma_projections_instance env sigma data u a p]: the instance of the projections of the
+    sigma-type [data] of instance [u] applied to [a] and [p] *)
+val sigma_projections_instance : Environ.env -> evar_map -> rocq_sigma_data ->
+  EInstance.t -> constr -> constr -> EInstance.t
+
 (** Match a term of the form [{x:A|P}], returns [A] and [P] *)
 val match_sigma : Environ.env -> evar_map -> constr -> constr * constr
 
