@@ -45,9 +45,10 @@ let remove_load_path dir =
   load_paths := List.filter2 (fun p d -> p <> dir) physical logical
 
 let add_load_path (phys_path,rocq_path) =
-  if CDebug.(get_flag misc) then
-    Feedback.msg_notice (str "path: " ++ pr_dirpath rocq_path ++ str " ->" ++ spc() ++
-           str phys_path);
+  let () = CDebug.pp_misc @@ fun () ->
+    str "path: " ++ pr_dirpath rocq_path ++ str " ->" ++ spc() ++
+    str phys_path
+  in
   let phys_path = CUnix.canonical_path_name phys_path in
   let physical, logical = !load_paths in
     match List.filter2 (fun p d -> p = phys_path) physical logical with
