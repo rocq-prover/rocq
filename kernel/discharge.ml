@@ -18,6 +18,12 @@ open Cooking
 
 module NamedDecl = Context.Named.Declaration
 
+(* The section universe contexts of a declaration once the innermost
+   section is closed: its context is the one being discharged *)
+let pop_section_univ_ctx = function
+  | [] -> []
+  | _ :: outer -> outer
+
 let lift_univs info univ_hyps auctx =
   let info, (qn, un), auctx = lift_poly_univs info auctx in
   let univ_hyps =
@@ -69,6 +75,7 @@ let cook_constant env info cb =
   let hyps = List.filter (fun d -> not (Id.Set.mem (NamedDecl.get_id d) names)) cb.const_hyps in
   {
     const_hyps = hyps;
+    const_univ_ctx = pop_section_univ_ctx cb.const_univ_ctx;
     const_univ_hyps = univ_hyps;
     const_body = body;
     const_type = typ;
@@ -194,6 +201,7 @@ let cook_inductive info mib =
     mind_aliasing = (assert (Option.is_empty mib.mind_aliasing); None);
     mind_finite = mib.mind_finite;
     mind_hyps;
+    mind_univ_ctx = pop_section_univ_ctx mib.mind_univ_ctx;
     mind_univ_hyps = univ_hyps;
     mind_nparams = mib.mind_nparams + nnewparams;
     mind_nparams_rec = mib.mind_nparams_rec + nnewparams;

@@ -263,3 +263,13 @@ val abstract_universes : UContext.t -> Instance.t * AbstractContext.t
 (** TODO: move universe abstraction out of the kernel *)
 
 val make_abstract_instance : AbstractContext.t -> Instance.t
+
+(** {6 Restriction }
+
+  Used for discharging
+*)
+
+val restrict_contexts : UContext.t list -> Level.Set.t -> UContext.t list
+(** [restrict_contexts ctxs used] restricts the section universe contexts
+    [ctxs] to the universes in [used] and those related to them by the
+    constraints of [ctxs]. *)

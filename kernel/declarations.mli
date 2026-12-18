@@ -128,6 +128,8 @@ type typing_flags = {
  * the OpaqueDef *)
 type ('opaque, 'bytecode) pconstant_body = {
     const_hyps : Constr.named_context; (** younger hyp at top *)
+    const_univ_ctx : UVars.UContext.t list;
+    (** Section polymorphic universe contexts, innermost section first. *)
     const_univ_hyps : UVars.Instance.t;
     const_aliasing : KerName.t option; (** Canonical name *)
     const_body : (Constr.t, 'opaque, bool) constant_def;
@@ -298,6 +300,7 @@ type mutual_inductive_body = {
 
     mind_hyps : Constr.named_context;  (** Section hypotheses on which the block depends *)
 
+    mind_univ_ctx : UVars.UContext.t list; (** Section polymorphic universe contexts, innermost section first. *)
     mind_univ_hyps : UVars.Instance.t; (** Section polymorphic universes. *)
 
     mind_nparams : int;  (** Number of expected parameters including non-uniform ones (i.e. length of mind_params_ctxt w/o let-in) *)

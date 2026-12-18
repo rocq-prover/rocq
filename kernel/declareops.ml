@@ -121,6 +121,7 @@ let subst_const_body subst cb =
     then cb
     else
       { const_hyps = [];
+        const_univ_ctx = [];
         const_univ_hyps = UVars.Instance.empty;
         const_aliasing = aliasing';
         const_body = body';
@@ -263,9 +264,11 @@ let subst_mind_packet subst mbp =
 
 let subst_mind_body subst mib =
   (* we're outside sections *)
-  assert (List.is_empty mib.mind_hyps && UVars.Instance.is_empty mib.mind_univ_hyps);
+  assert (List.is_empty mib.mind_hyps && List.is_empty mib.mind_univ_ctx
+    && UVars.Instance.is_empty mib.mind_univ_hyps);
   { mind_finite = mib.mind_finite ;
     mind_hyps = [];
+    mind_univ_ctx = [];
     mind_univ_hyps = UVars.Instance.empty;
     mind_aliasing = Option.Smart.map (subst_mind_aliasing subst) mib.mind_aliasing;
     mind_nparams = mib.mind_nparams;
