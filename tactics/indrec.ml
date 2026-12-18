@@ -501,7 +501,7 @@ let build_mutual_induction_scheme_gen cache rec_hyp env sigma lrecspec u =
       let sigma =
         if List.length lrecspec = 1 && not (rec_hyp && Inductiveops.mis_is_recursive mip) then sigma
         else List.fold_left (fun sigma ((_, ni), _, s) ->
-            let inst = match mib.mind_template with
+            let inst = match Declareops.inductive_template mib with
               | None -> EInstance.kind sigma u
               | Some templ -> templ.template_defaults
             in

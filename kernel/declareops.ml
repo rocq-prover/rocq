@@ -60,22 +60,18 @@ let hcons_template_universe ar =
     template_defaults = noh UVars.Instance.hcons ar.template_defaults;
   }
 
-let universes_context = function
-  | Monomorphic -> UVars.AbstractContext.empty
-  | Polymorphic ctx -> ctx
+let empty_universes = UVars.AbstractContext.empty
+let is_empty_universes univs = UVars.AbstractContext.is_empty univs
+let universes_context ctx = ctx
 
 let abstract_universes = function
-  | Entries.Monomorphic_entry ->
-    Monomorphic
-  | Entries.Polymorphic_entry auctx ->
-    Polymorphic auctx
+  | Entries.Monomorphic_entry -> empty_universes
+  | Entries.Polymorphic_entry auctx -> auctx
 
 (** {6 Constants } *)
 
 let constant_is_polymorphic cb =
-  match cb.const_universes with
-  | Monomorphic -> false
-  | Polymorphic _ -> true
+  not (is_empty_universes cb.const_universes)
 
 
 let constant_has_body cb = match cb.const_body with
@@ -156,11 +152,7 @@ let hcons_const_def ?(hbody=noh Constr.hcons) = function
     Def (hbody l_constr)
   | OpaqueDef _ as x -> x (* hashconsed when turned indirect *)
 
-let hcons_universes cbu =
-  match cbu with
-  | Monomorphic -> Monomorphic
-  | Polymorphic ctx ->
-    Polymorphic (noh UVars.AbstractContext.hcons ctx)
+let hcons_universes ctx = noh UVars.AbstractContext.hcons ctx
 
 let hcons_const_body ?hbody cb =
   { cb with
@@ -282,7 +274,6 @@ let subst_mind_body subst mib =
       Context.Rel.map (subst_mps subst) mib.mind_params_ctxt;
     mind_packets = Array.Smart.map (subst_mind_packet subst) mib.mind_packets ;
     mind_universes = mib.mind_universes;
-    mind_template = mib.mind_template;
     mind_variance = mib.mind_variance;
     mind_sec_variance = mib.mind_sec_variance;
     mind_private = mib.mind_private;
@@ -292,12 +283,29 @@ let subst_mind_body subst mib =
 let mind_ntypes mib = Array.length mib.mind_packets
 
 let inductive_polymorphic_context mib =
-  universes_context mib.mind_universes
+  match mib.mind_universes with
+  | Template _ -> UVars.AbstractContext.empty
+  | Polymorphic univs -> univs
 
 let inductive_is_polymorphic mib =
   match mib.mind_universes with
-  | Monomorphic -> false
-  | Polymorphic _ctx -> true
+  | Template _ -> false
+  | Polymorphic univs -> not (is_empty_universes univs)
+
+let inductive_is_template mib =
+  match mib.mind_universes with
+  | Template _ -> true
+  | Polymorphic _ -> false
+
+let inductive_universes mib =
+  match mib.mind_universes with
+  | Template _ -> empty_universes
+  | Polymorphic univs -> univs
+
+let inductive_template mib =
+  match mib.mind_universes with
+  | Template templ -> Some templ
+  | Polymorphic _ -> None
 
 let inductive_is_cumulative mib =
   Option.has_some mib.mind_variance
@@ -364,12 +372,16 @@ let hcons_mind_packet oib =
     mind_user_lc = user;
     mind_nf_lc = nf }
 
+let hcons_ind_universes univs =
+  match univs with
+  | Template templ -> Template (hcons_template_universe templ)
+  | Polymorphic poly -> Polymorphic (hcons_universes poly)
+
 let hcons_mind mib =
   { mib with
     mind_packets = Array.Smart.map hcons_mind_packet mib.mind_packets;
     mind_params_ctxt = hcons_rel_context mib.mind_params_ctxt;
-    mind_template = Option.Smart.map hcons_template_universe mib.mind_template;
-    mind_universes = hcons_universes mib.mind_universes }
+    mind_universes = hcons_ind_universes mib.mind_universes }
 
 let subst_named_declaration subst =
   Context.Named.Declaration.map_constr (subst_mps subst)

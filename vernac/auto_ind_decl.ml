@@ -691,7 +691,7 @@ let build_beq_scheme env handle kn =
   let mib = Environ.lookup_mind kn env in
 
   (* Setting universes *)
-  let auctx = Declareops.universes_context mib.mind_universes in
+  let auctx = Declareops.(universes_context (inductive_universes mib)) in
   let uctx, u = UState.fresh_instance UState.univ_rigid (UState.from_env env) auctx in
 
   (* number of inductives in the mutual *)
@@ -1253,7 +1253,7 @@ let make_bl_scheme env handle mind =
       Pp.(str "Automatic building of boolean->Leibniz lemmas not supported");
 
   (* Setting universes *)
-  let auctx = Declareops.universes_context mib.mind_universes in
+  let auctx = Declareops.(universes_context (inductive_universes mib)) in
   let uctx, u = UState.fresh_instance UState.univ_rigid (UState.from_env env) auctx in
 
   let ind = (mind,0) in
@@ -1388,7 +1388,7 @@ let make_lb_scheme env handle mind =
   let ind = (mind,0) in
 
   (* Setting universes *)
-  let auctx = Declareops.universes_context mib.mind_universes in
+  let auctx = Declareops.(universes_context (inductive_universes mib)) in
   let uctx, u = UState.fresh_instance UState.univ_rigid (UState.from_env env) auctx in
 
   let nparrec = mib.mind_nparams_rec in
@@ -1584,7 +1584,7 @@ let make_eq_decidability env handle mind =
   let nparrec = mib.mind_nparams_rec in
 
   (* Setting universes *)
-  let auctx = Declareops.universes_context mib.mind_universes in
+  let auctx = Declareops.(universes_context (inductive_universes mib)) in
   let uctx, u = UState.fresh_instance UState.univ_rigid (UState.from_env env) auctx in
 
   let lnonparrec,lnamesparrec =

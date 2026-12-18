@@ -20,6 +20,9 @@ val constant_of_decl : KerName.t -> constant_body -> Constant.t
 
 val mind_of_decl : KerName.t -> mutual_inductive_body -> MutInd.t
 
+val empty_universes : universes
+val is_empty_universes : universes -> bool
+
 val universes_context : universes -> AbstractContext.t
 
 val abstract_universes : Entries.universes_entry -> universes
@@ -34,7 +37,7 @@ val constant_has_body : ('a, 'b) pconstant_body -> bool
 
 val constant_polymorphic_context : ('a, 'b) pconstant_body -> AbstractContext.t
 
-(** Is the constant polymorphic? *)
+(** Is the constant polymorphic, i.e. binds sorts or universes? *)
 val constant_is_polymorphic : ('a, 'b) pconstant_body -> bool
 
 (** Return the universe context, in case the definition is polymorphic, otherwise
@@ -65,8 +68,14 @@ val mind_ntypes : mutual_inductive_body -> int
 
 val inductive_polymorphic_context : mutual_inductive_body -> AbstractContext.t
 
-(** Is the inductive polymorphic? *)
+val inductive_universes : mutual_inductive_body -> universes
+
+val inductive_template : mutual_inductive_body -> template_universes option
+
+(** Is the inductive polymorphic, i.e. binds sorts or universes? *)
 val inductive_is_polymorphic : mutual_inductive_body -> bool
+(** Is the inductive template polymorphic? *)
+val inductive_is_template : mutual_inductive_body -> bool
 (** Is the inductive cumulative? *)
 val inductive_is_cumulative : mutual_inductive_body -> bool
 

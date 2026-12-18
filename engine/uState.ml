@@ -54,7 +54,7 @@ let template_default_univs_obj =
   }
 
 let add_template_default_univs env kn =
-  match (Environ.lookup_mind kn env).mind_template with
+  match Declareops.inductive_template (Environ.lookup_mind kn env) with
   | None -> ()
   | Some template ->
     let _, us = UVars.Instance.levels template.template_defaults in
