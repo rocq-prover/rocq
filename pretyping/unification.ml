@@ -993,6 +993,14 @@ let isAllowedEvar sigma flags c = match EConstr.kind sigma c with
   | Evar (evk,_) -> is_evar_allowed sigma flags evk
   | _ -> false
 
+(* [c] is a meta or an evar that the unification may instantiate, possibly applied *)
+let is_flexible_head sigma flags c =
+  let c = Evarutil.whd_head_evar sigma c in
+  match EConstr.kind sigma (fst (decompose_app sigma c)) with
+  | Meta _ -> true
+  | Evar (evk, _) -> is_evar_allowed sigma flags evk
+  | _ -> false
+
 
 let subst_defined_metas_evars sigma (metas, bl, el) c =
   (* This seems to be performance-critical, and using the
@@ -1286,12 +1294,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
       unirec_body curenvnb pb opt substn ?nargs ~orig curm curn
     | origm, orign, tried ->
       let sigma = substn.subst_sigma in
-      let is_flexible c =
-        let c = Evarutil.whd_head_evar sigma c in
-        match EConstr.kind sigma (fst (decompose_app sigma c)) with
-        | Meta _ -> true
-        | Evar (evk, _) -> is_evar_allowed sigma flags evk
-        | _ -> false in
+      let is_flexible c = is_flexible_head sigma flags c in
       let flexm = is_flexible curm and flexn = is_flexible curn in
       match origm, orign with
       | _, Orig origN when flexm && not flexn ->
@@ -1622,14 +1625,26 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
     let substn = unirec_rec curenvnb CONV opt substn c1 c2 in
     let metas = substn.subst_metam in
       try (* Force unification of the types to fill in parameters *)
-        let ty1 = get_type_of_with_metas ~metas curenv ~lax:true substn.subst_sigma c1 in
-        let ty2 = get_type_of_with_metas ~metas curenv ~lax:true substn.subst_sigma c2 in
-          unify_0_with_initial_metas substn true curenv cv_pb
-            { flags with modulo_conv_on_closed_terms = Some TransparentState.full;
-              modulo_delta = TransparentState.full;
-              modulo_eta = true;
-              modulo_betaiota = true }
-            (ty1, Unknown) (ty2, Unknown)
+        let sigma = substn.subst_sigma in
+        let ty1 = get_type_of_with_metas ~metas curenv ~lax:true sigma c1 in
+        let ty2 = get_type_of_with_metas ~metas curenv ~lax:true sigma c2 in
+        let tyflags =
+          { flags with modulo_conv_on_closed_terms = Some TransparentState.full;
+            modulo_delta = TransparentState.full;
+            modulo_eta = true;
+            modulo_betaiota = true }
+        in
+        (* When one of the records is a meta or an evar which the other one instantiates,
+           the type of the instance only has to be a subtype of the type of the hole:
+           unifying the two types by conversion would identify their universes, e.g.
+           those of two instances of a cumulative record type. *)
+        let pb, ty1, ty2 =
+          match is_flexible_head sigma flags c1, is_flexible_head sigma flags c2 with
+          | true, false -> CUMUL, ty2, ty1
+          | false, true -> CUMUL, ty1, ty2
+          | _ -> cv_pb, ty1, ty2
+        in
+        unify_0_with_initial_metas substn true curenv pb tyflags (ty1, Unknown) (ty2, Unknown)
       with RetypeError _ -> substn
 
   and unify_not_same_head curenvnb pb opt (substn : subst0) ~nargs ~orig cM cN =
