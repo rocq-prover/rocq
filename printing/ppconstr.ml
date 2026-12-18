@@ -38,7 +38,7 @@ let do_not_tag _ x = x
 let tag t s = Pp.tag t s
 let tag_keyword     = tag Tag.keyword
 let tag_evar        = tag Tag.evar
-let tag_type        = tag Tag.univ
+let tag_univ        = tag Tag.univ
 let tag_unparsing   = function
   | UnpTerminal s -> tag Tag.notation
   | _ -> do_not_tag ()
@@ -210,25 +210,25 @@ let pr_sort_name_expr = function
   | CRawType s -> Univ.Level.raw_pr s
 
 let pr_univ_level_expr = function
-  | UNamed s -> tag_type (pr_sort_name_expr s)
-  | UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | UAnonymous {rigid=UnivFlexible b} -> assert (not b); tag_type (str "_")
+  | UNamed s -> tag_univ (pr_sort_name_expr s)
+  | UAnonymous {rigid=UnivRigid} -> tag_univ (str "Type")
+  | UAnonymous {rigid=UnivFlexible b} -> assert (not b); tag_univ (str "_")
 
 let pr_univ_expr (u,n) =
-  tag_type (pr_sort_name_expr u) ++ (match n with 0 -> mt () | _ -> str"+" ++ int n)
+  tag_univ (pr_sort_name_expr u) ++ (match n with 0 -> mt () | _ -> str"+" ++ int n)
 
 let pr_univ l =
   match l with
   | UNamed [x] -> pr_univ_expr x
   | UNamed l -> str"max(" ++ prlist_with_sep (fun () -> str",") pr_univ_expr l ++ str")"
-  | UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | UAnonymous {rigid=UnivFlexible _} -> tag_type (str "_")
+  | UAnonymous {rigid=UnivRigid} -> tag_univ (str "Type")
+  | UAnonymous {rigid=UnivFlexible _} -> tag_univ (str "_")
 
 let pr_quality_expr = function
-  | CQAnon _ -> tag_type (str "_")
-  | CQVar qid -> tag_type (pr_qualid qid)
-  | CRawQuality q -> tag_type (Sorts.Quality.raw_pr q)
-  | CQConstant q -> tag_type (Sorts.Quality.Constants.pr q)
+  | CQAnon _ -> tag_univ (str "_")
+  | CQVar qid -> tag_univ (pr_qualid qid)
+  | CRawQuality q -> tag_univ (Sorts.Quality.raw_pr q)
+  | CQConstant q -> tag_univ (Sorts.Quality.Constants.pr q)
 
 let pr_relevance = function
   | CRelevant -> str "Relevant"
@@ -246,13 +246,13 @@ let pr_quality_univ (q, l) = match q with
 let pr_univ_annot pr x = hov 2 (str "@{" ++ pr x ++ str "}")
 
 let pr_sort_expr : sort_expr -> Pp.t = function
-  | None, UNamed [CSProp, 0] -> tag_type (str "SProp")
-  | None, UNamed [CProp, 0] -> tag_type (str "Prop")
-  | None, UNamed [CSet, 0] -> tag_type (str "Set")
-  | None, UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | None, l -> hov 0 (tag_type (str "Type") ++ pr_univ_annot pr_univ l)
-  | Some (CQAnon _), UAnonymous {rigid=UnivRigid} -> tag_type (str "Univ")
-  | u -> hov 0 (tag_type (str "Univ") ++ pr_univ_annot pr_quality_univ u)
+  | None, UNamed [CSProp, 0] -> tag_univ (str "SProp")
+  | None, UNamed [CProp, 0] -> tag_univ (str "Prop")
+  | None, UNamed [CSet, 0] -> tag_univ (str "Set")
+  | None, UAnonymous {rigid=UnivRigid} -> tag_univ (str "Type")
+  | None, l -> hov 0 (tag_univ (str "Type") ++ pr_univ_annot pr_univ l)
+  | Some (CQAnon _), UAnonymous {rigid=UnivRigid} -> tag_univ (str "Univ")
+  | u -> hov 0 (tag_univ (str "Univ") ++ pr_univ_annot pr_quality_univ u)
 
 let pr_qualid sp =
   let (sl, id) = repr_qualid sp in

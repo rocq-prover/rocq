@@ -793,11 +793,30 @@ Module Classes.
 
 End Classes.
 
-Unset Universe Polymorphism.
 Set Collapse Sorts ToType.
+
+Section Univ_is_Free.
+  (* See https://github.com/rocq-prover/rocq/pull/23029 *)
+  Inductive List1 (A : Univ) : Univ := nil1 | cons1 : A -> List1 A -> List1 A.
+  Inductive List2 (A : Univ) := nil2 | cons2 : A -> List2 A -> List2 A.
+  Inductive List3 A : Univ := nil3 | cons3 : A -> List3 A -> List3 A.
+  Inductive List4 A := nil4 | cons4 : A -> List4 A -> List4 A.
+
+  Print List1.
+  Print List2.
+  Print List3.
+  Print List4.
+End Univ_is_Free.
+
+Unset Universe Polymorphism.
 Fail #[universes(collapse_sort_variables=no)]
 Inductive Attr : Univ := attr.
 
 #[universes(polymorphic, collapse_sort_variables=no)]
 Inductive Attr : Univ := attr.
 About Attr.
+
+Fail Definition u := Univ.
+#[universes(polymorphic, collapse_sort_variables=no)]
+Definition u := Univ.
+About u.

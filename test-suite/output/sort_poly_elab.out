@@ -1359,7 +1359,39 @@ C1InductiveI1@{α ; u} may only be eliminated to produce values whose type is in
   than the instantiation of α.
 Expands to: Inductive sort_poly_elab.Classes.C1InductiveI1
 Declared in library sort_poly_elab, line 789, characters 12-25
-File "./output/sort_poly_elab.v", line 798, characters 0-76:
+Inductive List1@{α α0 ; u} (A : Univ@{α ; u}) : Univ@{α0 ; max(Set,u)} :=
+    nil1 : List1@{α α0 ; u} A
+  | cons1 : forall (_ : A) (_ : List1@{α α0 ; u} A), List1@{α α0 ; u} A.
+(* α α0 ; u |  *)
+
+Arguments List1 A%_type_scope
+Arguments nil1 A%_type_scope
+Arguments cons1 A%_type_scope _ _
+Inductive List2@{α ; u} (A : Univ@{α ; u}) : Type@{max(Set,u)} :=
+    nil2 : List2@{α ; u} A
+  | cons2 : forall (_ : A) (_ : List2@{α ; u} A), List2@{α ; u} A.
+(* α ; u |  *)
+
+Arguments List2 A%_type_scope
+Arguments nil2 A%_type_scope
+Arguments cons2 A%_type_scope _ _
+Inductive List3@{α ; u} (A : Type@{u}) : Univ@{α ; max(Set,u)} :=
+    nil3 : List3@{α ; u} A
+  | cons3 : forall (_ : A) (_ : List3@{α ; u} A), List3@{α ; u} A.
+(* α ; u |  *)
+
+Arguments List3 A%_type_scope
+Arguments nil3 A%_type_scope
+Arguments cons3 A%_type_scope _ _
+Inductive List4@{u} (A : Type@{u}) : Type@{max(Set,u)} :=
+    nil4 : List4@{u} A
+  | cons4 : forall (_ : A) (_ : List4@{u} A), List4@{u} A.
+(* u |  *)
+
+Arguments List4 A%_type_scope
+Arguments nil4 A%_type_scope
+Arguments cons4 A%_type_scope _ _
+File "./output/sort_poly_elab.v", line 812, characters 0-76:
 The command has indeed failed with message:
 Sort metavariables must be collapsed to Type in universe monomorphic constructions.
 Attr@{α ; u} : Univ@{α ; u}
@@ -1372,4 +1404,14 @@ Attr@{α ; u} may only be eliminated to produce values whose type is in sort qua
   (SProp <= Prop <= Type, and all variables <= Type)
   than the instantiation of α.
 Expands to: Inductive sort_poly_elab.Attr
-Declared in library sort_poly_elab, line 802, characters 10-14
+Declared in library sort_poly_elab, line 816, characters 10-14
+File "./output/sort_poly_elab.v", line 819, characters 0-26:
+The command has indeed failed with message:
+Monomorphic declarations cannot have sort variables or Univ keywords.
+u@{α ; u} : Type@{u+1}
+(* α ; u |  *)
+
+u is universe polymorphic
+u is transparent
+Expands to: Constant sort_poly_elab.u
+Declared in library sort_poly_elab, line 821, characters 11-12

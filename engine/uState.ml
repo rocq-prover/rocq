@@ -101,7 +101,7 @@ module QState : sig
   type elt = QVar.t
   val empty : t
   val union : fail:(t -> Quality.t -> Quality.t -> t) -> t -> t -> t
-  val add : check_fresh:bool -> rigid:bool -> elt -> t -> t
+  val add : ?from_univ:bool -> check_fresh:bool -> rigid:bool -> elt -> t -> t
   val repr : elt -> t -> Quality.t
   val is_rigid : t -> QVar.t -> bool
   val is_above_prop : t -> QVar.t -> bool
@@ -129,6 +129,8 @@ type t = {
   above_prop : above_prop QMap.t;
   (** Set for quality variables known to be either in Prop or Type.
       If q ∈ above_prop then it must map to None in qmap. *)
+  qvars_from_univ : QSet.t;
+  (** Quality variables coming from an explicit `Univ` do not collapse into Type *)
   elims : QGraph.t;
   (** Elimination graph for quality variables. *)
   initial_elims : QGraph.t;
@@ -137,7 +139,7 @@ type t = {
 
 type elt = QVar.t
 
-let empty = { qmap = QMap.empty; above_prop = QMap.empty;
+let empty = { qmap = QMap.empty; above_prop = QMap.empty; qvars_from_univ = QSet.empty;
               elims = QGraph.initial_graph; initial_elims = QGraph.initial_graph }
 
 let rec repr q m = match QMap.find q m.qmap with
@@ -196,6 +198,7 @@ let set q qv m =
       in
       Some { m with
              qmap = QMap.add q (Equiv (QVar qv)) m.qmap; above_prop;
+             qvars_from_univ = if QSet.mem q m.qvars_from_univ then QSet.add qv (QSet.remove q m.qvars_from_univ) else m.qvars_from_univ;
              elims = enforce_eq (QVar qv) (QVar q) m.elims; }
   | ReprConstant qc ->
     if qc == QSProp && (is_above_prop m q || eliminates_to_prop m q) then None
@@ -204,6 +207,7 @@ let set q qv m =
       let qv = QConstant qc in
       Some { m with qmap = QMap.add q (Equiv qv) m.qmap;
                     above_prop = QMap.remove q m.above_prop;
+                    qvars_from_univ = QSet.remove q m.qvars_from_univ;
                     elims = enforce_eq qv (QVar q) m.elims }
   | ReprGlobal qg ->
     if is_above_prop m q then None
@@ -212,6 +216,7 @@ let set q qv m =
       let qv = QGlobal qg in
       Some { m with qmap = QMap.add q (Equiv qv) m.qmap;
                     above_prop = m.above_prop;
+                    qvars_from_univ = QSet.remove q m.qvars_from_univ;
                     elims = enforce_eq qv (QVar q) m.elims }
 
 let set_above_prop q above m =
@@ -283,10 +288,16 @@ let add_qvars m qmap qs =
 
 let union ~fail s1 s2 =
   let extra = ref [] in
+  let qvars_from_univ = ref (QSet.union s1.qvars_from_univ s2.qvars_from_univ) in
   let qmap = QMap.union (fun qk q1 q2 ->
       match q1, q2 with
-      | Equiv q, (Canonical {rigid}) | (Canonical {rigid}), Equiv q ->
-        assert (not rigid);
+      | Equiv q, (Canonical {rigid}) | (Canonical {rigid}), Equiv q -> assert (not rigid);
+        let s = if q2 = Canonical {rigid} then s1 else s2 in
+        qvars_from_univ := QSet.remove qk !qvars_from_univ;
+        (match repr qk s with
+          | QVar q_repr when QSet.mem qk s.qvars_from_univ ->
+            qvars_from_univ := QSet.add q_repr !qvars_from_univ
+          | _ -> ());
         Some (Equiv q)
       | Canonical { rigid = r1 }, Canonical { rigid = r2 } ->
         assert (Bool.equal r1 r2);
@@ -308,7 +319,7 @@ let union ~fail s1 s2 =
   in
   let above_prop = QMap.filter filter_above @@ QMap.union above_union s1.above_prop s2.above_prop in
   let elims = add_qvars s2 qmap qs in
-  let s = { qmap; above_prop;
+  let s = { qmap; above_prop; qvars_from_univ = !qvars_from_univ;
             elims; initial_elims = elims } in
   List.fold_left (fun s (q1,q2) ->
       let q1 = nf_quality s q1 and q2 = nf_quality s q2 in
@@ -316,14 +327,16 @@ let union ~fail s1 s2 =
     s
     extra
 
-let add ~check_fresh ~rigid q m =
+let add ?from_univ ~check_fresh ~rigid q m =
   if check_fresh then assert (not (QMap.mem q m.qmap));
+  let is_from_univ = match from_univ with Some b -> b | None -> false in
   let add_quality g =
     try QGraph.add_quality (QVar q) g
     with QGraph.AlreadyDeclared as e -> if check_fresh then raise e else g
   in
   { qmap = QMap.add q (Canonical { rigid }) m.qmap;
     above_prop = m.above_prop;
+    qvars_from_univ = if is_from_univ then QSet.add q m.qvars_from_univ else m.qvars_from_univ;
     elims = add_quality m.elims;
     initial_elims = add_quality m.initial_elims }
 
@@ -374,7 +387,7 @@ let collapse ?(except=QSet.empty) ~only_above_prop m =
               Option.get (set q qprop m)
             else Option.get (set q qtype m)
           | Some AboveProp -> Option.get (set q qprop m)
-          | None -> if not only_above_prop then Option.get (set q qtype m) else m)
+          | None -> if (only_above_prop || QSet.mem q m.qvars_from_univ) then m else Option.get (set q qtype m))
     m.qmap m
 
 let pr prqvar local_name ({ qmap; elims } as m) =
@@ -1276,7 +1289,7 @@ let check_mono_univ_decl uctx decl =
   let () =
     if not (List.is_empty decl.univdecl_qualities)
     || not (QSet.is_empty (QState.undefined uctx.sort_variables))
-    then CErrors.user_err Pp.(str "Monomorphic declarations may not have sort variables.")
+    then CErrors.user_err Pp.(str "Monomorphic declarations cannot have sort variables or Univ keywords.")
   in
   let levels, csts = uctx.local in
   let () =
@@ -1526,8 +1539,8 @@ let add_loc l loc (names, (qnames_rev,unames_rev) as orig) =
   | None -> orig
   | Some _ -> (names, (qnames_rev, Level.Map.add l { uname = None; uloc = loc } unames_rev))
 
-let add_quality_variable ?loc ?(check_fresh=true) ~name ~rigid uctx q =
-  let sort_variables = QState.add ~check_fresh ~rigid q uctx.sort_variables in
+let add_quality_variable ?from_univ ?loc ?(check_fresh=true) ~name ~rigid uctx q =
+  let sort_variables = QState.add ?from_univ ~check_fresh ~rigid q uctx.sort_variables in
   let names = match name with
     | Some n -> add_qnames ?loc n q uctx.names
     | None -> add_qloc q loc uctx.names
@@ -1563,10 +1576,10 @@ let with_fresh_context rigid uctx f =
 let fresh_instance rigid uctx auctx =
   with_fresh_context rigid uctx (fun s -> UnivGen.fresh_instance s auctx)
 
-let new_quality_variable ?loc ?(sort_rigid = false) ?name uctx =
+let new_quality_variable ?loc ?(sort_rigid = false) ?name ?from_univ uctx =
   let uctx, q = with_supply uctx UnivGen.Supply.fresh_qvar in
   (* don't need to check_fresh as it's guaranteed new *)
-  add_quality_variable ?loc ~name ~rigid:(sort_rigid || Option.has_some name) uctx q, q
+  add_quality_variable ?from_univ ?loc ~name ~rigid:(sort_rigid || Option.has_some name) uctx q, q
 
 let new_univ_level_variable ?loc rigid name uctx =
   let uctx, u = with_supply uctx UnivGen.Supply.fresh_level in

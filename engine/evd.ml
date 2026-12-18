@@ -1075,8 +1075,8 @@ let new_univ_variable ?loc ?name rigid evd =
   let evd, u = new_univ_level_variable ?loc ?name rigid evd in
   evd, Univ.Universe.make u
 
-let new_quality_variable ?loc ?name evd =
-  let uctx, q = UState.new_quality_variable ?loc ?name evd.universes in
+let new_quality_variable ?loc ?name ?from_univ evd =
+  let uctx, q = UState.new_quality_variable ?loc ?name ?from_univ evd.universes in
   {evd with universes = uctx}, q
 
 let new_sort_info ?loc ?sort_rigid ?name rigid sigma =
