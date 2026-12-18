@@ -2665,7 +2665,7 @@ context entry name.
      Proof.
      have @i : 'I_n by apply: (Sub m); lia.
 
-Note that the subterm produced by :tacn:`lia` is in general huge and
+Note that the subterm produced by ``lia`` is in general huge and
 uninteresting, and hence one may want to hide it.
 For this purpose the ``[: name]`` intro pattern and the tactic
 ``abstract`` (see :ref:`abstract_ssr`) are provided.

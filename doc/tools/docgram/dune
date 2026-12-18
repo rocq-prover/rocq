@@ -19,7 +19,6 @@
    (glob_files %{project_root}/plugins/firstorder/*.mlg)
    (glob_files %{project_root}/plugins/funind/*.mlg)
    (glob_files %{project_root}/plugins/ltac/*.mlg)
-   (glob_files %{project_root}/plugins/micromega/*.mlg)
    (glob_files %{project_root}/plugins/nsatz/*.mlg)
    (glob_files %{project_root}/plugins/ring/*.mlg)
    (glob_files %{project_root}/plugins/rtauto/*.mlg)

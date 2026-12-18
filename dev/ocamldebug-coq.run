@@ -27,7 +27,7 @@ exec $OCAMLDEBUG \
     -I $COQTOP/plugins/extraction -I $COQTOP/plugins/field \
     -I $COQTOP/plugins/firstorder \
     -I $COQTOP/plugins/funind     -I $COQTOP/plugins/groebner \
-    -I $COQTOP/plugins/interface  -I $COQTOP/plugins/micromega \
+    -I $COQTOP/plugins/interface  \
     -I $COQTOP/plugins/omega      -I $COQTOP/plugins/quote \
     -I $COQTOP/plugins/ring \
     -I $COQTOP/plugins/rtauto \

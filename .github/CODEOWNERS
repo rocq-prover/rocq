@@ -157,8 +157,6 @@ LICENSE                     @rocq-prover/contributing-process-maintainers
 
 /plugins/ltac/                  @rocq-prover/ltac-maintainers
 
-/plugins/micromega/             @rocq-prover/micromega-maintainers
-
 /plugins/nsatz/                 @rocq-prover/nsatz-maintainers
 
 /plugins/ring/                  @rocq-prover/ring-maintainers

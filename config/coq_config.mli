@@ -50,9 +50,6 @@ val vo_version : int32
 (* used in envars for coq_makefile *)
 val all_src_dirs : string list
 
-(* Used in micromega *)
-val exec_extension : string (* "" under Unix, ".exe" under MS-windows *)
-
 (* Used in rocqide *)
 val browser : string
 (** default web browser to use, may be overridden by environment

@@ -25,7 +25,6 @@ DOC_MLGS := \
 	plugins/ltac/g_auto.mlg plugins/ltac/g_class.mlg plugins/ltac/g_eqdecide.mlg \
 	plugins/ltac/g_ltac.mlg plugins/ltac/g_rewrite.mlg \
 	plugins/ltac/g_tactic.mlg plugins/ltac/profile_ltac_tactics.mlg \
-	plugins/micromega/g_micromega.mlg  plugins/micromega/g_zify.mlg \
 	plugins/nsatz/g_nsatz.mlg \
 	plugins/ring/g_ring.mlg \
 	plugins/rtauto/g_rtauto.mlg \
