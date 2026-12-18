@@ -149,13 +149,17 @@ let make_substituend c = { sinfo=Unknown; sit=c }
 let substn_many lamv n c =
   let lv = Array.length lamv in
   if Int.equal lv 0 then c
-  else match Constr.closedn_status n c with
-  | Constr.Closed -> c
-  | Constr.Open | Constr.Unknown ->
+  else
     let rec substrec depth c = match Constr.repr_node c with
       | Rel { index = k; _ }     ->
           if k<=depth then c
-          else if k-depth <= lv then lift_substituend depth (Array.unsafe_get lamv (k-depth-1))
+          else if k-depth <= lv then begin
+            let s = Array.unsafe_get lamv (k-depth-1) in
+            let img = s.sit in
+            (* no lift needed at depth zero or for a closed image *)
+            if Int.equal depth 0 || Constr.definitely_closedn 0 img then img
+            else lift_substituend depth s
+          end
           else Constr.mkRel (k-lv)
       | _ ->
         (* nothing to substitute in a subterm closed at this depth *)
@@ -183,9 +187,14 @@ let make_subst = function
 
 type substl = Constr.t list
 
-let substnl laml n c = substn_many (make_subst laml) n c
-let substl laml c = substn_many (make_subst laml) 0 c
-let subst1 lam c = substn_many [|make_substituend lam|] 0 c
+(* Nothing to build for a target closed at that depth. *)
+let substnl laml n c =
+  if Constr.definitely_closedn n c then c
+  else substn_many (make_subst laml) n c
+let substl laml c = substnl laml 0 c
+let subst1 lam c =
+  if Constr.definitely_closedn 0 c then c
+  else substn_many [|make_substituend lam|] 0 c
 
 let substnl_decl laml k r = RelDecl.map_constr (fun c -> substnl laml k c) r
 let substl_decl laml r = RelDecl.map_constr (fun c -> substnl laml 0 c) r
