@@ -804,7 +804,7 @@ let terminal need_keyword s : Procq.ty_pattern =
   match CLexer.terminal s with
   | Tok.PIDENT (Exact k) as p ->
     if need_keyword then begin
-      Flags.if_verbose Feedback.msg_info (str "Identifier '" ++ str k ++ str "' now a keyword");
+      Feedback.msg_info (fun () -> str "Identifier '" ++ str k ++ str "' now a keyword");
       TPattern (PKEYWORD s)
     end
     else TPattern p
@@ -812,7 +812,7 @@ let terminal need_keyword s : Procq.ty_pattern =
   match NumTok.Unsigned.parse_string s with
   | Some n ->
     if need_keyword then begin
-      Flags.if_verbose Feedback.msg_info (str "Number '" ++ NumTok.Unsigned.print n ++ str "' now a keyword");
+      Feedback.msg_info (fun () -> str "Number '" ++ NumTok.Unsigned.print n ++ str "' now a keyword");
       TPattern (PKEYWORD s)
     end
     else TPattern (PNUMBER (Some n))
@@ -820,7 +820,7 @@ let terminal need_keyword s : Procq.ty_pattern =
   match String.unquote_coq_string s with
   | Some s' ->
     if need_keyword then begin
-      Flags.if_verbose Feedback.msg_info (str "String '" ++ str s ++ str "' now a keyword");
+      Feedback.msg_info (fun () -> str "String '" ++ str s ++ str "' now a keyword");
       TPattern (PKEYWORD s)
     end
     else TPattern (PSTRING (Some s'))
@@ -1519,7 +1519,7 @@ let find_precedence custom lev etyps symbols onlyprint =
   | Some (NonTerminal x) ->
       let msgs, lev = match last_is_terminal (), lev with
         | false, _ -> [], lev
-        | true, None -> [fun () -> Flags.if_verbose (Feedback.msg_info ?loc:None) (strbrk "Setting postfix notation at level 1.")], Some 1
+        | true, None -> [fun () -> Feedback.msg_info (fun () -> strbrk "Setting postfix notation at level 1.")], Some 1
         | true, Some 1 -> [], Some 1
         | true, Some n -> [warn_postfix_notation_not_level_1], Some n in
       let test () =
@@ -1534,7 +1534,7 @@ let find_precedence custom lev etyps symbols onlyprint =
         | (ETIdent | ETName | ETBigint | ETGlobal), _ ->
             begin match lev with
             | None ->
-              ([fun () -> Flags.if_verbose (Feedback.msg_info ?loc:None) (strbrk "Setting notation at level 0.")],0)
+              ([fun () -> Feedback.msg_info (fun () -> strbrk "Setting notation at level 0.")],0)
             | Some 0 ->
               (msgs,0)
             | _ ->
@@ -1554,7 +1554,7 @@ let find_precedence custom lev etyps symbols onlyprint =
         else msgs,Option.get lev)
   | Some (Terminal _) when last_is_terminal () ->
       begin match lev with
-      | None -> [fun () -> Flags.if_verbose (Feedback.msg_info ?loc:None) (strbrk "Setting notation at level 0.")], 0
+      | None -> [fun () -> Feedback.msg_info (fun () -> strbrk "Setting notation at level 0.")], 0
       | Some 0 -> [], 0
       | Some n -> [warn_closed_notation_not_level_0], n
       end
@@ -1668,10 +1668,10 @@ let longest_common_prefix_level ntn =
 
 let default_prefix_level ntn_prefix =
   let with_prefix prefix level =
-    Flags.if_verbose Feedback.msg_info
-      (strbrk "Setting notation at level " ++ int level ++ spc ()
-       ++ str "to match previous notation with longest common prefix:"
-       ++ spc () ++ str "\"" ++ str prefix.ntn_key ++ str "\".");
+    Feedback.msg_info (fun () ->
+        strbrk "Setting notation at level " ++ int level ++ spc ()
+        ++ str "to match previous notation with longest common prefix:"
+        ++ spc () ++ str "\"" ++ str prefix.ntn_key ++ str "\".");
     level in
   function Some n -> Some n | None ->
     Option.map (fun (prefix, level, _) -> with_prefix prefix level) ntn_prefix
@@ -1687,8 +1687,8 @@ let default_prefix_level_subentries ntn ntn_prefix symbols etyps =
         |> Option.default (ETConstr (ntn.ntn_entry, None, DefaultLevel)) in
       match l', e with
       | (NumLevel _ | NextLevel), ETConstr (n, b, DefaultLevel) ->
-         Flags.if_verbose Feedback.msg_info
-           (strbrk "Setting " ++ Id.print x ++ str " "
+        Feedback.msg_info (fun () ->
+            strbrk "Setting " ++ Id.print x ++ str " "
             ++ pr_arg_level from_level (l, e) ++ spc ()
             ++ str "to match previous notation with longest common prefix:"
             ++ spc () ++ str "\"" ++ str prefix.ntn_key ++ str "\".");

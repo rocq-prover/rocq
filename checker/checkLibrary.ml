@@ -14,7 +14,7 @@ open Names
 
 [@@@warning "-unused-field"] (* marshalled data *)
 
-let chk_pp msg = Flags.if_verbose Feedback.msg_info msg
+let chk_pp msg = Feedback.msg_info (fun () -> msg)
 
 let pr_dirpath dp = str (DirPath.to_string dp)
 let default_root_prefix = DirPath.empty
@@ -353,7 +353,7 @@ let opaques_seg : seg_proofs ObjFile.id = ObjFile.make_id "opaques"
    line and not admitted. *)
 let intern_from_file ~intern_mode ~validated (dir, f) =
   let validate = intern_mode <> Dep || LibrarySet.mem dir validated in
-  Flags.if_verbose chk_pp (str"[intern "++str f++str" ...");
+  chk_pp (str"[intern "++str f++str" ...");
   let (sd,md,table,digest) =
     try
       (* First pass to read the metadata of the file *)
@@ -374,11 +374,11 @@ let intern_from_file ~intern_mode ~validated (dir, f) =
       if dir <> sd.md_name then
         CErrors.user_err
           (name_clash_message dir sd.md_name f);
-      Flags.if_verbose chk_pp (str" done]" ++ fnl ());
+      chk_pp (str" done]" ++ fnl ());
       let digest =
         Safe_typing.Dvo_or_vi seg_md.hash in
       sd,md,table,digest
-    with e -> Flags.if_verbose chk_pp (str" failed!]" ++ fnl ()); raise e in
+    with e -> chk_pp (str" failed!]" ++ fnl ()); raise e in
   depgraph := LibraryMap.add sd.md_name sd.md_deps !depgraph;
   opaque_tables := LibraryMap.add sd.md_name table !opaque_tables;
   mk_library sd md f table digest

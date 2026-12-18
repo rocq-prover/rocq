@@ -97,7 +97,7 @@ let msg_trailing_implicit (fail : on_trailing_implicit) na i =
   | Error ->
     user_err (strbrk (str1 ^ "so it can't be declared non maximal. Please use { } instead of [ ]."))
   | Info ->
-    Flags.if_verbose Feedback.msg_info (strbrk (str1 ^ "so it has been declared maximally inserted."))
+    Feedback.msg_info (fun () -> strbrk (str1 ^ "so it has been declared maximally inserted."))
   | Silent -> ()
 
 let set_maximality fail na i imps b =

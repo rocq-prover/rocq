@@ -1865,8 +1865,9 @@ let toggle_notations ~on ~all ~verbose prglob ntn_pattern =
   | _::_::_ when not all ->
     user_err (strbrk "More than one interpretation bound to this notation, confirm with the \"all\" modifier.")
   | _ ->
-     if verbose then Feedback.msg_info
-       (str "The following notations have been " ++
+    if verbose then
+      Feedback.msg_info (fun () ->
+          str "The following notations have been " ++
           str (if on then "enabled" else "disabled") ++
           (match ntn_pattern.use_pattern with
            | OnlyParsing -> str " for parsing"

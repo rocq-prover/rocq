@@ -6,7 +6,7 @@ open Declarations
 open Mod_declarations
 open Environ
 
-let chk_pp msg = Flags.if_verbose Feedback.msg_info msg
+let chk_pp msg = Feedback.msg_info (fun () -> msg)
 
 (** {6 Checking constants } *)
 

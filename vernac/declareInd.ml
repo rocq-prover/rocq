@@ -278,7 +278,7 @@ let rec declare_mutual_inductive_with_eliminations
           then Elimschemes.declare_prop_but_default_dependent_elim (mind, i)
         ) defaults
   in
-  Flags.if_verbose Feedback.msg_info (minductive_message names);
+  Feedback.msg_info (fun () -> minductive_message names);
   let indlocs = List.map fst indlocs in
   let locmap = Ind_tables.Locmap.make mind indlocs in
   let () = match schemes with

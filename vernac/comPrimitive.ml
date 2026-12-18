@@ -14,7 +14,7 @@ let declare ?loc id entry =
   let _ : Constant.t =
     Declare.declare_constant ?loc ~name:id ~kind:Decls.IsPrimitive (Declare.PrimitiveEntry entry)
   in
-  Flags.if_verbose Feedback.msg_info Pp.(Id.print id ++ str " is declared")
+  Feedback.msg_info Pp.(fun () -> Id.print id ++ str " is declared")
 
 let do_primitive id udecl prim typopt =
   if Dumpglob.dump () then Dumpglob.dump_definition id false "ax";

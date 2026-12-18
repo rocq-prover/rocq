@@ -464,18 +464,16 @@ let ring_equality env sigma (r,add,mul,opp,req) =
              CErrors.user_err (str "Ring opposite " ++ pr_econstr_env env sigma opp ++ str " should be declared as a morphism.") in
          let sigma, op_morph =
            op_morph sigma r add mul opp req add_m_lem mul_m_lem opp_m_lem in
-         Flags.if_verbose
-           Feedback.msg_info
-           (str"Using setoid \""++ pr_econstr_env env sigma req++str"\""++spc()++
+         Feedback.msg_info (fun () ->
+            str"Using setoid \""++ pr_econstr_env env sigma req++str"\""++spc()++
             str"and morphisms \""++pr_econstr_env env sigma add_m ++
             str"\","++spc()++ str"\""++pr_econstr_env env sigma mul_m++
             str"\""++spc()++str"and \""++pr_econstr_env env sigma opp_m++
             str"\"");
          sigma, op_morph)
       | None ->
-        (Flags.if_verbose
-           Feedback.msg_info
-           (str"Using setoid \""++pr_econstr_env env sigma req ++str"\"" ++ spc() ++
+        (Feedback.msg_info (fun () ->
+            str"Using setoid \""++pr_econstr_env env sigma req ++str"\"" ++ spc() ++
             str"and morphisms \""++pr_econstr_env env sigma add_m ++
             str"\""++spc()++str"and \""++
             pr_econstr_env env sigma mul_m++str"\"");

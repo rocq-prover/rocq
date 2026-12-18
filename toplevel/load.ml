@@ -20,7 +20,7 @@ let load_init_file opts ~state =
     Topfmt.(in_phase ~phase:LoadingRcFile) (fun () ->
         Coqrc.load_rcfile ~rcfile:opts.config.rcfile ~state) ()
   else begin
-    Flags.if_verbose Feedback.msg_info (str"Skipping rcfile loading.");
+    Feedback.msg_info (fun () -> str"Skipping rcfile loading.");
     state
   end
 

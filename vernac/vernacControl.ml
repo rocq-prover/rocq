@@ -210,7 +210,7 @@ let with_fail ~loc ~with_local_state st0 f =
     let () =
       if !Flags.test_mode
       then Feedback.msg_notice ?loc msg
-      else if not !Flags.quiet then Feedback.msg_info ?loc msg
+      else Feedback.msg_info ?loc (fun () -> msg)
     in
     None
 
@@ -275,7 +275,7 @@ let rec after_last_phase ~loc = function
       | ControlRedirect _ -> noop
       | ControlTimeout _ -> noop
       | ControlAllocLimit { remaining = _; allocated } ->
-        let () = Flags.if_verbose (fun () -> Feedback.msg_info @@ fmt_allocated allocated) () in
+        let () = Feedback.msg_info @@ fun () -> fmt_allocated allocated in
         noop
       | ControlFail _ -> CErrors.user_err Pp.(str "The command has not failed!")
       | ControlSucceed _ -> true

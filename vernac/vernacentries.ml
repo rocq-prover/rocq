@@ -1594,7 +1594,7 @@ let vernac_declare_module export {loc;v=id} binders_ast mty_ast =
   let mp = Declaremods.Interp.declare_module id binders_ast (Declaremods.Enforce mty_ast) [] in
   if not (Lib.is_modtype_strict ()) then Feedback.feedback Feedback.AddedAxiom;
   Dumpglob.dump_moddef ?loc mp "mod";
-  Flags.if_verbose Feedback.msg_info (str "Module " ++ Id.print id ++ str " is declared");
+  Feedback.msg_info (fun () -> str "Module " ++ Id.print id ++ str " is declared");
   Option.iter (fun export -> vernac_import export [CAst.make ?loc mp, ImportAll]) export
 
 let vernac_define_module export {loc;v=id} binders_ast argsexport mty_ast_o mexpr_ast_l =
@@ -1606,8 +1606,7 @@ let vernac_define_module export {loc;v=id} binders_ast argsexport mty_ast_o mexp
     | [] ->
        let mp = Declaremods.Interp.start_module export id binders_ast mty_ast_o in
        Dumpglob.dump_moddef ?loc mp "mod";
-       Flags.if_verbose Feedback.msg_info
-         (str "Interactive Module " ++ Id.print id ++ str " started");
+       Feedback.msg_info (fun () -> str "Interactive Module " ++ Id.print id ++ str " started");
        List.iter
          (fun (export,mp) -> vernac_import export [CAst.make mp, ImportAll])
          argsexport
@@ -1617,15 +1616,14 @@ let vernac_define_module export {loc;v=id} binders_ast argsexport mty_ast_o mexp
            id binders_ast mty_ast_o mexpr_ast_l
        in
        Dumpglob.dump_moddef ?loc mp "mod";
-       Flags.if_verbose Feedback.msg_info
-         (str "Module " ++ Id.print id ++ str " is defined");
+       Feedback.msg_info (fun () -> str "Module " ++ Id.print id ++ str " is defined");
        Option.iter (fun export -> vernac_import export [CAst.make ?loc mp, ImportAll])
          export
 
 let vernac_end_module export {loc;v=id} =
   let mp = Declaremods.Interp.end_module () in
   Dumpglob.dump_modref ?loc mp "mod";
-  Flags.if_verbose Feedback.msg_info (str "Module " ++ Id.print id ++ str " is defined");
+  Feedback.msg_info (fun () -> str "Module " ++ Id.print id ++ str " is defined");
   Option.iter (fun (export,filter) ->
       Declaremods.Interp.import_module filter ~export mp)
     export
@@ -1638,8 +1636,7 @@ let vernac_declare_module_type {loc;v=id} binders_ast argsexport mty_sign mty_as
     | [] ->
        let mp = Declaremods.Interp.start_modtype id binders_ast mty_sign in
        Dumpglob.dump_moddef ?loc mp "modtype";
-       Flags.if_verbose Feedback.msg_info
-         (str "Interactive Module Type " ++ Id.print id ++ str " started");
+       Feedback.msg_info (fun () -> str "Interactive Module Type " ++ Id.print id ++ str " started");
        List.iter
          (fun (export,mp) -> vernac_import export [CAst.make ?loc mp, ImportAll])
          argsexport
@@ -1647,14 +1644,13 @@ let vernac_declare_module_type {loc;v=id} binders_ast argsexport mty_sign mty_as
     | _ :: _ ->
         let mp = Declaremods.Interp.declare_modtype id binders_ast mty_sign mty_ast_l in
         Dumpglob.dump_moddef ?loc mp "modtype";
-        Flags.if_verbose Feedback.msg_info
-          (str "Module Type " ++ Id.print id ++ str " is defined")
+        Feedback.msg_info (fun () -> str "Module Type " ++ Id.print id ++ str " is defined")
 
 
 let vernac_end_modtype {loc;v=id} =
   let mp = Declaremods.Interp.end_modtype () in
   Dumpglob.dump_modref ?loc mp "modtype";
-  Flags.if_verbose Feedback.msg_info (str "Module Type " ++ Id.print id ++ str " is defined")
+  Feedback.msg_info (fun () -> str "Module Type " ++ Id.print id ++ str " is defined")
 
 let vernac_include l = Declaremods.Interp.declare_include l
 
@@ -1765,7 +1761,7 @@ let vernac_coercion ~atts ref qidst =
      let source = cl_of_qualid qids in
      ComCoercion.try_add_new_coercion_with_target ref' ~local ~reversible
        ~source ~target;
-     Flags.if_verbose Feedback.msg_info (pr_global ref' ++ str " is now a coercion")
+     Feedback.msg_info (fun () -> pr_global ref' ++ str " is now a coercion")
   | None ->
      match Attributes.parse reversible atts with
      | None -> user_err (str "Expected `: Sourceclass >-> Targetclass`.")
@@ -3068,7 +3064,7 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
   | VernacComments l ->
     vtdefault(fun () ->
         unsupported_attributes atts;
-        Flags.if_verbose Feedback.msg_info (str "Comments ok\n"))
+        Feedback.msg_info (fun () -> str "Comments ok\n"))
 
   | VernacAttributes atts ->
     vtdefault(fun () ->

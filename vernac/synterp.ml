@@ -349,7 +349,7 @@ let synterp_chdir = function
           so we make it an error. *)
           user_err Pp.(str ("Cd failed: " ^ err))
       end;
-      Flags.if_verbose Feedback.msg_info (str (Sys.getcwd()))
+      Feedback.msg_info @@ fun () -> str (Sys.getcwd())
 
 (* External dependencies *)
 
