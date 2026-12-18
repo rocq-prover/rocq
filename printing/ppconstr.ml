@@ -202,27 +202,19 @@ let pr_with_comments ?loc pp = pr_located (fun x -> x) (loc, pp)
 
 let pr_sep_com sep f c = pr_with_comments ?loc:(constr_loc c) (sep() ++ f c)
 
-let pr_sort_name_expr = function
-  | CSProp -> str "SProp"
-  | CProp -> str "Prop"
-  | CSet -> str "Set"
-  | CType qid -> pr_qualid qid
-  | CRawType s -> Univ.Level.raw_pr s
+let pr_ground_level_expr = function
+  | CLevelZero -> str "Set"
+  | CLevel qid -> pr_qualid qid
+  | CLevelAnon _ -> str "_"
+  | CRawLevel s -> Univ.Level.raw_pr s
 
-let pr_univ_level_expr = function
-  | UNamed s -> tag_type (pr_sort_name_expr s)
-  | UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | UAnonymous {rigid=UnivFlexible b} -> assert (not b); tag_type (str "_")
+let pr_level_incr (u,n) =
+  tag_type (pr_ground_level_expr u) ++ (match n with 0 -> mt () | _ -> str"+" ++ int n)
 
-let pr_univ_expr (u,n) =
-  tag_type (pr_sort_name_expr u) ++ (match n with 0 -> mt () | _ -> str"+" ++ int n)
-
-let pr_univ l =
+let pr_level_expr l =
   match l with
-  | UNamed [x] -> pr_univ_expr x
-  | UNamed l -> str"max(" ++ prlist_with_sep (fun () -> str",") pr_univ_expr l ++ str")"
-  | UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | UAnonymous {rigid=UnivFlexible _} -> tag_type (str "_")
+  | [x] -> pr_level_incr x
+  | l -> str"max(" ++ prlist_with_sep (fun () -> str",") pr_level_incr l ++ str")"
 
 let pr_quality_expr = function
   | CQAnon _ -> tag_type (str "_")
@@ -240,19 +232,19 @@ let pr_relevance_info = function
   | Some r -> str "(* " ++ pr_relevance r ++ str " *) "
 
 let pr_quality_univ (q, l) = match q with
-  | None | Some (CQAnon _) -> pr_univ l
-  | Some q ->  pr_quality_expr q ++ spc() ++ str ";" ++ spc () ++ pr_univ l
+  | CQAnon _ -> pr_level_expr l
+  | q ->  pr_quality_expr q ++ spc() ++ str ";" ++ spc () ++ pr_level_expr l
 
 let pr_univ_annot pr x = hov 2 (str "@{" ++ pr x ++ str "}")
 
 let pr_sort_expr : sort_expr -> Pp.t = function
-  | None, UNamed [CSProp, 0] -> tag_type (str "SProp")
-  | None, UNamed [CProp, 0] -> tag_type (str "Prop")
-  | None, UNamed [CSet, 0] -> tag_type (str "Set")
-  | None, UAnonymous {rigid=UnivRigid} -> tag_type (str "Type")
-  | None, l -> hov 0 (tag_type (str "Type") ++ pr_univ_annot pr_univ l)
-  | Some (CQAnon _), UAnonymous {rigid=UnivRigid} -> tag_type (str "Univ")
-  | u -> hov 0 (tag_type (str "Univ") ++ pr_univ_annot pr_quality_univ u)
+  | CSProp -> tag_type (str "SProp")
+  | CProp -> tag_type (str "Prop")
+  | CSet -> tag_type (str "Set")
+  | CType None -> tag_type (str "Type")
+  | CType Some l -> tag_type (str "Type" ++ pr_univ_annot pr_level_expr l)
+  | CUniv None -> tag_type (str "Univ")
+  | CUniv Some u -> tag_type (str "Univ" ++ pr_univ_annot pr_quality_univ u)
 
 let pr_qualid sp =
   let (sl, id) = repr_qualid sp in
@@ -280,11 +272,11 @@ let pr_inside_universe_instance (i: instance_expr) =
     else mt()
   in
   if (not ext_ql) && (List.is_empty ql) then
-    prlist_with_sep spc pr_univ_level_expr ul ++ pr_ext ext_ul ul
+    prlist_with_sep spc pr_level_expr ul ++ pr_ext ext_ul ul
   else
     prlist_with_sep spc pr_quality_expr ql ++ pr_ext ext_ql ql ++
     strbrk " ; " ++
-    prlist_with_sep spc pr_univ_level_expr ul ++ pr_ext ext_ul ul
+    prlist_with_sep spc pr_level_expr ul ++ pr_ext ext_ul ul
 
 let pr_universe_instance l =
   pr_opt_no_spc (pr_univ_annot pr_inside_universe_instance) l

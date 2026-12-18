@@ -51,23 +51,25 @@ let glob_quality_eq g1 g2 = match g1, g2 with
   | GRawQVar q1, GRawQVar q2 -> Sorts.QVar.equal q1 q2
   | (GLocalQVar _ | GQuality _ | GRawQVar _), _ -> false
 
-let glob_sort_name_eq g1 g2 = match g1, g2 with
-  | GSProp, GSProp
-  | GProp, GProp
-  | GSet, GSet -> true
-  | GUniv u1, GUniv u2 -> Univ.Level.equal u1 u2
-  | GLocalUniv u1, GLocalUniv u2 -> lident_eq u1 u2
-  | GRawUniv u1, GRawUniv u2 -> Univ.Level.equal u1 u2
-  | (GSProp|GProp|GSet|GUniv _|GLocalUniv _|GRawUniv _), _ -> false
+let glob_ground_level_eq g1 g2 = match g1, g2 with
+  | GLevelZero, GLevelZero -> true
+  | GLevel l1, GLevel l2 -> Univ.Level.equal l1 l2
+  | GLocalLevel l1, GLocalLevel l2 -> CAst.eq Name.equal l1 l2
+  | GRawLevel l1, GRawLevel l2 -> Univ.Level.equal l1 l2
+  | (GLevelZero | GLevel _ | GLocalLevel _ | GRawLevel _), _ -> false
 
-exception ComplexSort
+let glob_level_eq l1 l2 =
+  List.equal (fun (x,m) (y,n) ->
+    glob_ground_level_eq x y
+    && Int.equal m n)
+    l1 l2
 
 let glob_rigid_univ = UAnonymous {rigid=UnivRigid}
-let glob_Univ_sort = Some (GLocalQVar (CAst.make Anonymous)), glob_rigid_univ
-let glob_Type_sort = None, glob_rigid_univ
-let glob_SProp_sort = None, UNamed [GSProp, 0]
-let glob_Prop_sort = None, UNamed [GProp, 0]
-let glob_Set_sort = None, UNamed [GSet, 0]
+let glob_Univ_sort = GUniv (Some (GLocalQVar (CAst.make Anonymous)), glob_rigid_univ)
+let glob_Type_sort = GType glob_rigid_univ
+let glob_SProp_sort = GSProp
+let glob_Prop_sort = GProp
+let glob_Set_sort = GSet
 
 let map_glob_sort_gen f = function
   | UNamed l -> UNamed (f l)
@@ -79,31 +81,28 @@ let glob_sort_gen_eq f u1 u2 =
   | UNamed l1, UNamed l2 -> f l1 l2
   | (UNamed _ | UAnonymous _), _ -> false
 
-let glob_sort_eq (q1, l1) (q2, l2) =
-  Option.equal glob_quality_eq q1 q2 &&
-  glob_sort_gen_eq
-    (List.equal (fun (x,m) (y,n) ->
-         glob_sort_name_eq x y
-         && Int.equal m n))
-    l1 l2
+let glob_sort_eq u1 u2 = match u1, u2 with
+  | GSProp, GSProp
+  | GProp, GProp
+  | GSet, GSet -> true
+  | GType l1, GType l2 -> glob_sort_gen_eq glob_level_eq l1 l2
+  | GUniv (q1, l1), GUniv (q2, l2) ->
+    Option.equal glob_quality_eq q1 q2 &&
+    glob_sort_gen_eq glob_level_eq l1 l2
+  | (GSProp | GProp | GSet | GType _ | GUniv _), _ -> false
 
-let glob_sort_quality s =
-  if glob_sort_eq s glob_Type_sort then UnivGen.QualityOrSet.qtype
-  else match s with
-       | None, UNamed [s, 0] ->
-          begin match s with
-          | GSProp -> UnivGen.QualityOrSet.sprop
-          | GProp -> UnivGen.QualityOrSet.prop
-          | GSet -> UnivGen.QualityOrSet.set
-          | GUniv _ | GLocalUniv _ | GRawUniv _ -> raise ComplexSort
-          end
-       | _ -> raise ComplexSort
+exception ComplexSort
+
+let glob_sort_quality = function
+  | GSProp -> UnivGen.QualityOrSet.sprop
+  | GProp -> UnivGen.QualityOrSet.prop
+  | GSet -> UnivGen.QualityOrSet.set
+  | GType l when glob_sort_gen_eq glob_level_eq l glob_rigid_univ ->
+    UnivGen.QualityOrSet.qtype
+  | GType _ | GUniv _ -> raise ComplexSort
 
 let fresh_glob_sort_in_quality sigma s =
   Evd.fresh_sort_in_quality sigma @@ glob_sort_quality s
-
-let glob_level_eq u1 u2 =
-  glob_sort_gen_eq glob_sort_name_eq u1 u2
 
 let instance_eq i1 i2 =
   List.equal glob_quality_eq i1.qualities i2.qualities

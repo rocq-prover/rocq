@@ -446,7 +446,7 @@ let rec glob_of_token token_kind ?loc env sigma c = match TokenValue.kind c with
   | TSort (Sorts.Type _ | Sorts.VSort _) -> DAst.make ?loc (Glob_term.GSort Glob_ops.glob_Type_sort)
   | TSort (Sorts.GSort (q, _)) ->
     let q = GQuality (QGlobal q) in
-    DAst.make ?loc (Glob_term.GSort (Some q, Glob_ops.glob_rigid_univ))
+    DAst.make ?loc (Glob_term.GSort (Glob_term.GUniv (Some q, Glob_ops.glob_rigid_univ)))
   | TOther ->
     let c = TokenValue.repr c in
     Loc.raise ?loc (PrimTokenNotationError(token_kind,env,sigma,UnexpectedTerm c))

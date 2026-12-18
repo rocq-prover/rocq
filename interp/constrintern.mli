@@ -260,7 +260,7 @@ val check_duplicate : ?loc:Loc.t -> (qualid * constr_expr) list -> unit
 
 val interp_univ_constraint
   : Evd.evar_map
-  -> sort_name_expr * Univ.UnivConstraint.kind * sort_name_expr
+  -> ground_level_expr * Univ.UnivConstraint.kind * ground_level_expr
   -> Univ.UnivConstraint.t
 
 val interp_elim_constraint

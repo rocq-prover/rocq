@@ -250,14 +250,11 @@ module PrintingLet = Goptions.MakeRefTable(PrintingCasesLet)
 
 (** univ and sort detyping *)
 
-let detype_level_name sigma l =
-  if Univ.Level.is_set l then GSet else
+let detype_ground_level sigma l =
+  if Univ.Level.is_set l then GLevelZero else
     match UState.id_of_level (Evd.ustate sigma) l with
-    | Some id -> GLocalUniv (CAst.make id)
-    | None -> GUniv l
-
-let detype_level sigma l =
-  UNamed (detype_level_name sigma l)
+    | Some id -> GLocalLevel (CAst.make (Name id))
+    | None -> GLevel l
 
 let detype_qvar sigma q =
   match UState.id_of_qvar (Evd.ustate sigma) q with
@@ -270,8 +267,11 @@ let detype_quality sigma q =
   | QConstant _ | QGlobal _ -> GQuality q
   | QVar q -> detype_qvar sigma q
 
+let detype_level sigma l =
+  [detype_ground_level sigma l, 0]
+
 let detype_universe sigma u =
-  UNamed (List.map (on_fst (detype_level_name sigma)) (Univ.Universe.repr u))
+  UNamed (List.map (on_fst (detype_ground_level sigma)) (Univ.Universe.repr u))
 
 let detype_sort ~universes ~qualities sigma = function
   | SProp -> glob_SProp_sort
@@ -279,21 +279,24 @@ let detype_sort ~universes ~qualities sigma = function
   | Set -> glob_Set_sort
   | Type u ->
       (if universes
-       then None, detype_universe sigma u
+       then GType (detype_universe sigma u)
        else glob_Type_sort)
   | GSort (q, u) ->
     let q = Some (GQuality (QGlobal q)) in
-    if universes then q, detype_universe sigma u
-    else q, UAnonymous {rigid=UState.univ_flexible}
+    let l =
+      if universes then detype_universe sigma u
+      else UAnonymous {rigid=UState.univ_flexible}
+    in
+    GUniv (q, l)
   | VSort (q, u) ->
     if universes then
       let q = if qualities || Evd.is_rigid_qvar sigma q then
           Some (detype_qvar sigma q)
         else Some (GLocalQVar (CAst.make Anonymous))
       in
-      q, detype_universe sigma u
+      GUniv (q, detype_universe sigma u)
     else if Evd.is_rigid_qvar sigma q then
-      Some (detype_qvar sigma q), UAnonymous {rigid=UState.univ_flexible}
+      GUniv (Some (detype_qvar sigma q), UAnonymous {rigid=UState.univ_flexible})
     else glob_Univ_sort
 
 let detype_sort_f ~flags sigma s =
