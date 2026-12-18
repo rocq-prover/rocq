@@ -14,7 +14,7 @@ open Names
 
 [@@@warning "-unused-field"] (* marshalled data *)
 
-let chk_pp = Feedback.msg_notice
+let chk_pp msg = Flags.if_verbose Feedback.msg_info msg
 
 let pr_dirpath dp = str (DirPath.to_string dp)
 let default_root_prefix = DirPath.empty
@@ -124,11 +124,11 @@ let check_one_lib ~output_context admit (senv,axioms) (dir,m) =
      be implemented). *)
   let senv =
     if LibrarySet.mem dir admit then
-      (Flags.if_verbose Feedback.msg_notice
+      (chk_pp
          (str "Admitting library: " ++ pr_dirpath dir);
        Safe_checking.unsafe_import senv md dig)
     else
-      (Flags.if_verbose Feedback.msg_notice
+      (chk_pp
          (str "Checking library: " ++ pr_dirpath dir);
        Safe_checking.import senv md dig)
   in
@@ -160,9 +160,11 @@ let remove_load_path dir =
   load_paths := List.filter2 (fun p d -> p <> dir) physical logical
 
 let add_load_path (phys_path,rocq_path) =
-  if CDebug.(get_flag misc) then
-    Feedback.msg_notice (str "path: " ++ pr_dirpath rocq_path ++ str " ->" ++ spc() ++
-           str phys_path);
+  (* XXX more specific debug? *)
+  let () = CDebug.pp_misc @@ fun () ->
+    str "path: " ++ pr_dirpath rocq_path ++ str " ->" ++ spc() ++
+    str phys_path
+  in
   let phys_path = CUnix.canonical_path_name phys_path in
   let physical, logical = !load_paths in
     match List.filter2 (fun p d -> p = phys_path) physical logical with
@@ -452,9 +454,9 @@ let recheck_library ?(output_context=false) senv ~norec ~admit ~check =
   let nochk =
     List.fold_right LibrarySet.remove (List.map fst (nrl@ml)) nochk in
   (* *)
-  Flags.if_verbose Feedback.msg_notice (fnl()++hv 2 (str "Ordered list:" ++ fnl() ++
+  chk_pp (fnl()++hv 2 (str "Ordered list:" ++ fnl() ++
     prlist
     (fun (dir,_) -> pr_dirpath dir ++ fnl()) needed));
   let senv = List.fold_left (check_one_lib ~output_context nochk) (senv, Mod_checking.empty_axioms) needed in
-  Flags.if_verbose Feedback.msg_notice (str"Modules were successfully checked");
+  chk_pp (str"Modules were successfully checked");
   senv
