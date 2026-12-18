@@ -198,17 +198,27 @@ let substl_rel_context laml r = substnl_rel_context laml 0 r
 let subst1_rel_context lam r = substnl_rel_context [lam] 0 r
 
 let esubst mk subst c =
-  let rec esubst subst c = match Constr.repr_node c with
-  | Rel { index = i; _ } ->
-    let open Esubst in
-    begin match expand_rel i subst with
-    | Util.Inl (k, v) -> mk k v
-    | Util.Inr (m, _) -> Constr.mkRel m
-    end
-  | _ ->
-    Constr.map_with_binders Esubst.subs_lift esubst subst c
+  (* [subst] stays fixed; [d] counts the binders crossed, which the old code
+     accumulated as lifts on the substitution. *)
+  let rec apply d c =
+    if Constr.definitely_closedn d c then c else
+    match Constr.repr_node c with
+    | Rel { index = i; _ } ->
+      if i > d then
+        begin match Esubst.expand_rel (i - d) subst with
+        | Util.Inl (k, v) -> mk (k + d) v
+        | Util.Inr (m, _) -> Constr.mkRel (m + d)
+        end
+      else if i >= 1 then c
+      else
+        (* ill-formed index: behave as before *)
+        begin match Esubst.expand_rel i (Esubst.subs_liftn d subst) with
+        | Util.Inl (k, v) -> mk k v
+        | Util.Inr (m, _) -> Constr.mkRel m
+        end
+    | _ -> Constr.map_with_binders succ apply d c
   in
-  if Esubst.is_subs_id subst then c else esubst subst c
+  if Esubst.is_subs_id subst then c else apply 0 c
 
 (* Instance of contexts *)
 
