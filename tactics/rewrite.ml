@@ -603,37 +603,38 @@ end) = struct
         [| t; mkLambda (make_annot n ERelevance.relevant, t, car);
            mkLambda (make_annot n ERelevance.relevant, t, rel) |]
 
-  let lift_cstr env ext evars (args : constr list) c ty cstr =
-    let start evars env ext car =
-      match cstr with
-      | None | Some (_, None) ->
-        let evars, rel = mk_relation env evars car in
-          new_cstr_evar evars ext rel
-      | Some (ty, Some rel) -> evars, rel
-    in
-    let rec aux evars env ext prod n =
-      if Int.equal n 0 then start evars env ext prod
-      else
-        let sigma = goalevars evars in
-        match EConstr.kind sigma (Reductionops.whd_all env sigma prod) with
-        | Prod (na, ty, b) ->
-          if noccurn sigma 1 b then
-            let b' = lift (-1) b in
-            let evars, rb = aux evars env ext b' (pred n) in
-              app_poly env evars pointwise_relation [| ty; b'; rb |]
-          else
-            let ext = Evarutil.push_rel_decl_to_named_context env sigma (LocalAssum (na, ty)) ext in
-            let evars, rb = aux evars (push_rel (LocalAssum (na, ty)) env) ext b (pred n) in
-              app_poly env evars forall_relation
-                [| ty; mkLambda (na, ty, b); mkLambda (na, ty, rb) |]
-        | _ -> raise Not_found
+  let rec lift_prod_cstr env ext evars prod n =
+    if Int.equal n 0 then
+      let evars, rel = mk_relation env evars prod in
+      new_cstr_evar evars ext rel
+    else
+      let sigma = goalevars evars in
+      match EConstr.kind sigma (Reductionops.whd_all env sigma prod) with
+      | Prod (na, ty, b) ->
+        if noccurn sigma 1 b then
+          let b' = lift (-1) b in
+          let evars, rb = lift_prod_cstr env ext evars b' (pred n) in
+          app_poly env evars pointwise_relation [| ty; b'; rb |]
+        else
+          let ext = Evarutil.push_rel_decl_to_named_context env sigma (LocalAssum (na, ty)) ext in
+          let evars, rb = lift_prod_cstr (push_rel (LocalAssum (na, ty)) env) ext evars b (pred n) in
+          app_poly env evars forall_relation [| ty; mkLambda (na, ty, b); mkLambda (na, ty, rb) |]
+      | _ -> raise Not_found
+
+  let lift_cstr env evars (args : constr list) c ty =
+    let rec has_prods env prod n =
+      Int.equal n 0 ||
+      match EConstr.kind (goalevars evars) (Reductionops.whd_all env (goalevars evars) prod) with
+      | Prod (na, ty, b) -> has_prods (push_rel (LocalAssum (na, ty)) env) b (pred n)
+      | _ -> false
     in
     let rec find env c ty = function
       | [] -> None
       | arg :: args ->
-        try let evars, found = aux evars env ext ty (succ (List.length args)) in
-              Some (evars, found, c, ty, arg :: args)
-        with Not_found ->
+        let n = succ (List.length args) in
+        if has_prods env ty n then
+          Some (c, ty, arg :: args)
+        else
           let sigma = goalevars evars in
           let ty = Reductionops.whd_all env sigma ty in
           find env (mkApp (c, [| arg |])) (prod_applist sigma ty [arg]) args
@@ -1415,12 +1416,12 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                   if not (Option.is_empty progress) && not all then
                     state, (None :: acc, evars, progress)
                   else
-                    let evars, argty = get_type_of_refresh env evars arg in
+                    let evars', argty = get_type_of_refresh env evars arg in
                     let state, res = s.strategy { state ; env ; ext_ctx ;
                                                   unfresh ;
                                                   term1 = arg ;        ty1 = argty ;
                                                   cstr = (prop,None) ;
-                                                  evars } in
+                                                  evars = evars' } in
                     let res' =
                       match res with
                       | Identity ->
@@ -1467,21 +1468,28 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
           in
             if flags.on_morphisms then
               let evars, mty = get_type_of_refresh env evars m in
-              let evars, cstr', m, mty, argsl, args =
+              let lift, m, mty, argsl, args =
                 let argsl = Array.to_list args in
                 let lift = if prop then PropGlobal.lift_cstr else TypeGlobal.lift_cstr in
-                  match lift env ext_ctx evars argsl m mty None with
-                  | Some (evars, cstr', m, mty, args) ->
-                    evars, Some cstr', m, mty, args, Array.of_list args
-                  | None -> evars, None, m, mty, argsl, args
+                  match lift env evars argsl m mty with
+                  | Some (m, mty, args) ->
+                    Some (), m, mty, args, Array.of_list args
+                  | None -> None, m, mty, argsl, args
               in
               let state, m' = s.strategy { state ; env ; ext_ctx ; unfresh ;
                                            term1 = m ; ty1 = mty ;
-                                           cstr = (prop, cstr') ; evars } in
+                                           cstr = (prop, None) ; evars } in
                 match m' with
                 | Fail -> rewrite_args state None (* Standard path, try rewrite on arguments *)
                 | Identity -> rewrite_args state (Some false)
                 | Success r ->
+                    let r = match r.rew_prf, lift with
+                    | RewPrf (rel, prf), Some () ->
+                      let lift_prod_cstr = if prop then PropGlobal.lift_prod_cstr else TypeGlobal.lift_prod_cstr in
+                      let rew_evars, cstr = lift_prod_cstr env ext_ctx r.rew_evars mty (Array.length args)in
+                      apply_constraint env r.rew_car rel prf (prop, Some cstr) { r with rew_evars }
+                    | _ -> r
+                    in
                     (* We rewrote the function and get a proof of pointwise rel for the arguments.
                        We just apply it. *)
                     let prf = match r.rew_prf with
@@ -1992,10 +2000,21 @@ end
 
 let rewrite_with l2r flags c occs : strategy = { strategy =
   fun ({ state = () } as input) ->
-    let unify env ext evars t =
-      let (sigma, cstrs) = evars in
-      let sigma, cbl = c env sigma in
-      let sigma, rew = decompose_applied_relation env ext sigma cbl in
+    let cache = ref [] in
+    let interp env ext sigma =
+      let hit (env', ext', sigma', _) = env' == env && ext' == ext && sigma' == sigma in
+      match !cache with
+      | (_, _, _, ans as e) :: _ when hit e -> ans
+      | [e1; (_, _, _, ans as e2)] when hit e2 -> cache := [e2; e1]; ans
+      | l ->
+        let sigma', cbl = c env sigma in
+        let ans = decompose_applied_relation env ext sigma' cbl in
+        let prev = match l with [] -> [] | e :: _ -> [e] in
+        cache := (env, ext, sigma, ans) :: prev;
+        ans
+    in
+    let unify env ext (sigma, cstrs) t =
+      let sigma, rew = interp env ext sigma in
       unify_eqn rew l2r flags env (sigma, cstrs) None t
     in
     let app = apply_rule unify in
