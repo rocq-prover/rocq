@@ -22,6 +22,6 @@ let check_fixture schema value expected bits =
   ) bits
 
 let () =
-  (* Coarse hash, fine hash, binder bound and syntactic flags. *)
+  (* Hash, unused bit, binder bound and syntactic flags. *)
   check_fixture Values.v_constr Constr.mkProp "Invalid term summary" [0; 12; 16; 23];
   check_fixture Values.v_id (Names.Id.of_string "example") "Invalid identifier hash" [0]

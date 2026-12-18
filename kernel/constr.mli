@@ -93,12 +93,6 @@ val hash : constr -> int
     [equal] and with every coarser syntactic equality which ignores at most
     those components, such as [Termops.ConstrData.equal]. *)
 
-val fine_hash : constr -> int
-(** Constant-time hash, stored in the term. Unlike [hash] it also depends on
-    binder names, universe instances and the contents of sorts: a function
-    of the term up to the canonical names of global references, relevance
-    marks and casts. Used as a key for hash-consing. *)
-
 val hash_differs : constr -> constr -> bool
 (** If [hash_differs t1 t2] then [t1] and [t2] are different for [equal] and
     for every syntactic equality coarser than it: up to binder names,

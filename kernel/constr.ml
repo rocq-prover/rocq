@@ -208,7 +208,6 @@ sig
   val may_have_const : t -> bool
   val is_closed_normal : t -> bool
   val no_redex : t -> bool
-  val fine_hash : t -> int
   val closedn_status : int -> t -> closedn_status
   val definitely_closedn : int -> t -> bool
   val max_rel : t -> int
@@ -275,7 +274,9 @@ let syntactic_flag_mask =
   lor may_have_const_bit
 let summary_mask = rel_bound_mask lor syntactic_flag_mask
 let summary_shift = 16
-let semantic_hash_mask = (1 lsl 16) - 1
+(* The hash takes the low twelve bits.  Bits 12 to 15 are unused and always
+   zero. *)
+let semantic_hash_mask = (1 lsl 12) - 1
 
 let[@inline] pack h summary =
   assert (0 <= summary && summary <= summary_mask);
@@ -345,16 +346,9 @@ let univ_of_sort (s : Sorts.t) = match s with
    which makes the hash of an application independent of the way its
    arguments are split between nested application nodes. *)
 let low_hash_mask = (1 lsl 12) - 1
-let[@inline] fine x = x lsl 12
-let[@inline] fine_instance u =
-  if UVars.Instance.is_empty u then 0 else UVars.Instance.hash u lsl 12
-let[@inline] fine_name na = match na.Context.binder_name with
-| Anonymous -> 0
-| Name id -> Id.hash id lsl 12
 
 let[@inline] hash c = stored_hash c land low_hash_mask
 
-let[@inline] fine_hash c = stored_hash c land semantic_hash_mask
 let[@inline] hash_differs c1 c2 =
   (stored_hash c1 lxor stored_hash c2) land low_hash_mask <> 0
 
@@ -490,7 +484,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let h = combine (Evar.hash evk) hl in
   Wrap.Evar { summary = pack (combinesmall 4 h) (bl lor may_have_evar_bit); evar = ev }
 | Sort s ->
-  Wrap.Sort { summary = pack (combinesmall 5 0 + fine (Sorts.hash s)) (univ_of_sort s); sort = s }
+  Wrap.Sort { summary = pack (combinesmall 5 0) (univ_of_sort s); sort = s }
 | Cast (c, k, t) ->
   (* Ignore the Cast node to preserve Constr.equal compat. *)
   let hc = stored_hash c in
@@ -510,7 +504,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
     (rel_bound_under 1 (summary_of_stored_hash hu))
   in
   Wrap.Prod {
-    summary = pack (combinesmall 7 h + fine_name na) (b lor univ_of_annot na);
+    summary = pack (combinesmall 7 h) (b lor univ_of_annot na);
     binder = na; typ = t; body = u;
   }
 | Lambda (na, t, c) ->
@@ -521,7 +515,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
     (rel_bound_under 1 (summary_of_stored_hash hc))
   in
   Wrap.Lambda {
-    summary = pack (combinesmall 8 h + fine_name na) (b lor univ_of_annot na);
+    summary = pack (combinesmall 8 h) (b lor univ_of_annot na);
     binder = na; typ = t; body = c;
   }
 | LetIn (na, b, t, c) ->
@@ -536,7 +530,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
        (rel_bound_under 1 (summary_of_stored_hash hc)))
   in
   Wrap.LetIn {
-    summary = pack (combinesmall 9 h + fine_name na)
+    summary = pack (combinesmall 9 h)
       (r lor univ_of_annot na lor may_reduce_bit);
     binder = na; value = b; typ = t; body = c;
   }
@@ -561,20 +555,20 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
 | Const ((cst, u) as pcst) ->
   let h = Constant.CanOrd.hash cst in
   Wrap.Const {
-    summary = pack (combinesmall 11 h + fine_instance u)
+    summary = pack (combinesmall 11 h)
     (univ_of_instance u lor may_have_const_bit);
     constant = pcst;
   }
 | Ind ((ind, u) as pind) ->
   let h = Ind.CanOrd.hash ind in
   Wrap.Ind {
-    summary = pack (combinesmall 12 h + fine_instance u) (univ_of_instance u);
+    summary = pack (combinesmall 12 h) (univ_of_instance u);
     inductive = pind;
   }
 | Construct ((cstr, u) as pcstr) ->
   let h = Construct.CanOrd.hash cstr in
   Wrap.Construct {
-    summary = pack (combinesmall 13 h + fine_instance u) (univ_of_instance u);
+    summary = pack (combinesmall 13 h) (univ_of_instance u);
     constructor = pcstr;
   }
 | Case (ci, u, pms, p, iv, c, br) ->
@@ -598,7 +592,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   | CaseInvert _ -> may_reduce_bit
   in
   Wrap.Case {
-    summary = pack (combinesmall 14 h + fine_instance u)
+    summary = pack (combinesmall 14 h)
       (b lor univ_of_instance u lor redex);
     info = ci; instance = u; params = pms; predicate = p; invert = iv; scrutinee = c; branches = br;
   }
@@ -680,7 +674,6 @@ let may_have_proj = View.may_have_proj
 let may_have_const = View.may_have_const
 let no_redex = View.no_redex
 let is_closed_normal = View.is_closed_normal
-let fine_hash = View.fine_hash
 let definitely_closedn = View.definitely_closedn
 let max_rel = View.max_rel
 let hash = View.hash
