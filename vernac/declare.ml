@@ -1481,11 +1481,14 @@ let declare_obligation prg obl ~uctx ~types ~body =
   | force, Evar_kinds.Define opaque ->
     let opaque = (not force) && opaque in
     let poly = prg.prg_info.Info.poly in
-    let ctx, body, ty, args =
-      if not (PolyFlags.univ_poly poly) then shrink_body body types
-      else ([], body, types, [||])
+    (* The obligation abstracts only the part of its context that it uses *)
+    let ctx, body, ty, args = shrink_body body types in
+    (* A polymorphic obligation quantifies over the universes of its shrunk statement and body
+       only, not over the other declared universes of the program *)
+    let uctx' =
+      if PolyFlags.univ_poly poly then UState.restrict_even_binders uctx (universes_of_decl body ty)
+      else UState.restrict uctx (universes_of_decl body types)
     in
-    let uctx' = UState.restrict uctx (universes_of_decl body types) in
     let univs = UState.univ_entry ~poly uctx' in
     let inst = instance_of_univs univs in
     let ce = definition_entry ?types:ty ~opaque ~univs body in
@@ -1500,7 +1503,8 @@ let declare_obligation prg obl ~uctx ~types ~body =
     definition_message obl.obl_name;
     let prg = update_global_obligation_uctx prg uctx univs in
     let body =
-      if PolyFlags.univ_poly poly then DefinedObl (constant, inst)
+      if PolyFlags.univ_poly poly then
+        TermObl (it_mkLambda_or_LetIn_or_clean (mkApp (mkConstU (constant, inst), args)) ctx)
       else
         let const = mkConstU (constant, inst) in
         (* the unification levels of the obligation are now global ones *)
