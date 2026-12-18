@@ -1178,8 +1178,6 @@ plugin:ci-equations:
   extends: .ci-template-flambda
   needs:
   - build:edge+flambda
-  - plugin:ci-micromega+flambda
-  - library:ci-stdlib+flambda
   variables:
     SAVE_BUILD_CI: "1" # for equations_test
 
