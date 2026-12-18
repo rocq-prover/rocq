@@ -6,8 +6,9 @@ Axiom L : f 0 = 1.
 Goal (fun n : nat => f (fst (0, n))) = (fun _ => 1).
 Proof.
 Fail rw L.
-Fail rw [f _]L.
-Abort.
+rw [f _]L.
+reflexivity.
+Qed.
 
 Lemma closed_redex_from_pattern :
   (fun n : nat => f (fst (0, n)) + 0) = (fun _ => 1 + 0).
