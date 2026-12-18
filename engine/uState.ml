@@ -100,7 +100,7 @@ module QState : sig
   type t
   type elt = QVar.t
   val empty : t
-  val union : fail:(t -> Quality.t -> Quality.t -> t) -> t -> t -> t
+  val merge : fail:(t -> Quality.t -> Quality.t -> t) -> into:t -> t -> t
   val add : check_fresh:bool -> rigid:bool -> elt -> t -> t
   val repr : elt -> t -> Quality.t
   val is_rigid : t -> QVar.t -> bool
@@ -118,17 +118,20 @@ module QState : sig
 end =
 struct
 
+type canonical_status =
+  | Rigid
+  (** Rigid variables may not be set to another *)
+  | RelatedToType of above_prop
+  (** Quality variables known to be either in Prop or Type. *)
+  | Default
+
 type node =
 | Equiv of Quality.t
-| Canonical of { rigid : bool }
-(** Rigid variables may not be set to another *)
+| Canonical of { status : canonical_status }
 
 type t = {
   qmap : node QMap.t;
   (* TODO: use a persistent union-find structure *)
-  above_prop : above_prop QMap.t;
-  (** Set for quality variables known to be either in Prop or Type.
-      If q ∈ above_prop then it must map to None in qmap. *)
   elims : QGraph.t;
   (** Elimination graph for quality variables. *)
   initial_elims : QGraph.t;
@@ -137,8 +140,11 @@ type t = {
 
 type elt = QVar.t
 
-let empty = { qmap = QMap.empty; above_prop = QMap.empty;
-              elims = QGraph.initial_graph; initial_elims = QGraph.initial_graph }
+let empty = {
+  qmap = QMap.empty;
+  elims = QGraph.initial_graph;
+  initial_elims = QGraph.initial_graph;
+}
 
 let rec repr q m = match QMap.find q m.qmap with
 | Canonical _ -> QVar q
@@ -149,33 +155,38 @@ let rec repr q m = match QMap.find q m.qmap with
 type repr =
 | ReprConstant of Quality.constant
 | ReprGlobal of QGlobal.t
-| ReprVar of QVar.t * bool
+| ReprVar of QVar.t * canonical_status
 
 let rec repr_node_qvar q m = match QMap.find q m.qmap with
-| Canonical { rigid } -> ReprVar (q, rigid)
+| Canonical { status } -> ReprVar (q, status)
 | Equiv q -> repr_node q m
-| exception Not_found -> ReprVar (q, true) (* a bit dubious but missing variables are considered rigid *)
+| exception Not_found -> ReprVar (q, Rigid) (* a bit dubious but missing variables are considered rigid *)
 
 and repr_node q m = match q with
 | QVar q -> repr_node_qvar q m
 | (QConstant qc) -> ReprConstant qc
 | (QGlobal q) -> ReprGlobal q
 
-let is_above_prop m q = QMap.mem q m.above_prop
-
-let above_prop m q = QMap.find_opt q m.above_prop
+let is_above_prop m q =
+  match repr_node_qvar q m with
+  | ReprConstant _ | ReprGlobal _ ->
+    CErrors.anomaly Pp.(str "is_above_prop called on a defined sort quality.")
+  | ReprVar (_, RelatedToType _) -> true
+  | ReprVar (_, (Rigid | Default)) -> false
 
 let eliminates_to_prop m q =
   QGraph.eliminates_to_prop m.elims (QVar q)
 
-let is_rigid m q = match repr_node_qvar q m with
-| ReprVar (_, rigid) -> rigid
-| ReprConstant _ | ReprGlobal _ -> true
+let is_rigid m q =
+  match repr_node_qvar q m with
+  | ReprConstant _ | ReprGlobal _
+  | ReprVar (_, Rigid) -> true
+  | ReprVar (_, (RelatedToType _ | Default)) -> false
 
 let set q qv m =
   let q = repr_node_qvar q m in
-  let q, rigid = match q with
-    | ReprVar (q, rigid) -> q, rigid
+  let q, status = match q with
+    | ReprVar (q, status) -> q, status
     | ReprConstant _ | ReprGlobal _ -> assert false
   in
   let qv = repr_node qv m in
@@ -184,49 +195,62 @@ let set q qv m =
     let () = QGraph.check_rigid_paths ans in
     ans
   in
-  match qv with
-  | ReprVar (qv, _qvrigd) ->
-    if QVar.equal q qv then Some m
-    else if rigid then None
-    else
-      let above_prop =
-        match above_prop m q with
-        | None -> m.above_prop
-        | Some above -> QMap.add qv above (QMap.remove q m.above_prop)
+  let merge_status from into =
+    match from, into with
+    | Rigid, _ -> None
+    | Default, into -> Some into
+    | from, Default -> Some from
+    | _, Rigid -> None
+    | RelatedToType BelowType, RelatedToType _
+    | RelatedToType _, RelatedToType BelowType -> Some (RelatedToType BelowType)
+    | RelatedToType AboveProp, RelatedToType AboveProp -> Some (RelatedToType AboveProp)
+  in
+  match status, qv with
+  | status, ReprVar (qv, status') ->
+    if QVar.equal q qv then Some m else
+    begin match merge_status status status' with
+    | None -> None
+    | Some merged ->
+      let map = if merged == status' then m.qmap else
+        QMap.set qv (Canonical { status = merged }) m.qmap
       in
       Some { m with
-             qmap = QMap.add q (Equiv (QVar qv)) m.qmap; above_prop;
-             elims = enforce_eq (QVar qv) (QVar q) m.elims; }
-  | ReprConstant qc ->
-    if qc == QSProp && (is_above_prop m q || eliminates_to_prop m q) then None
-    else if rigid then None
+        qmap = QMap.set q (Equiv (QVar qv)) map;
+        elims = enforce_eq (QVar qv) (QVar q) m.elims;
+      }
+    end
+  | Rigid, _ -> None
+  | RelatedToType _, ReprConstant (QProp | QType as qc) ->
+    let qv = QConstant qc in
+    Some { m with
+      qmap = QMap.set q (Equiv qv) m.qmap;
+      elims = enforce_eq qv (QVar q) m.elims;
+    }
+  | RelatedToType _, _ -> None
+  | Default, ReprConstant qc ->
+    if qc == QSProp && eliminates_to_prop m q then None
+    (* Is this not redundant with enforce_eq below? *)
     else
       let qv = QConstant qc in
-      Some { m with qmap = QMap.add q (Equiv qv) m.qmap;
-                    above_prop = QMap.remove q m.above_prop;
-                    elims = enforce_eq qv (QVar q) m.elims }
-  | ReprGlobal qg ->
-    if is_above_prop m q then None
-    else if rigid then None
-    else
-      let qv = QGlobal qg in
-      Some { m with qmap = QMap.add q (Equiv qv) m.qmap;
-                    above_prop = m.above_prop;
-                    elims = enforce_eq qv (QVar q) m.elims }
+      Some { m with
+        qmap = QMap.set q (Equiv qv) m.qmap;
+        elims = enforce_eq qv (QVar q) m.elims;
+      }
+  | Default, ReprGlobal qg ->
+    let qv = QGlobal qg in
+    Some { m with
+      qmap = QMap.set q (Equiv qv) m.qmap;
+      elims = enforce_eq qv (QVar q) m.elims;
+    }
 
 let set_above_prop q above m =
   let q = repr_node_qvar q m in
   let q, rigid = match q with ReprVar (q, rigid) -> q, rigid | ReprConstant _ | ReprGlobal _ -> assert false in
-  if rigid then None
-  else
-    let above_prop =
-      QMap.update q (fun prev ->
-          match above, prev with
-          | _, Some BelowType -> Some BelowType
-          | (AboveProp|BelowType), _ -> Some above)
-        m.above_prop
-    in
-    Some { m with above_prop }
+  match rigid with
+  | Rigid -> None
+  | Default | RelatedToType AboveProp ->
+    Some { m with qmap = QMap.set q (Canonical { status = RelatedToType above }) m.qmap }
+  | RelatedToType BelowType -> Some m
 
 let unify_quality ~fail c q1 q2 local = match q1, q2 with
 | QConstant QType, QConstant QType
@@ -265,70 +289,45 @@ let unify_quality ~fail c q1 q2 local = match q1, q2 with
 | (QConstant QSProp, QConstant (QType | QProp)) -> fail ()
 | (QConstant QProp, QConstant QSProp) -> fail ()
 
-let nf_quality m = function
-  | QConstant _ | QGlobal _ as q -> q
-  | QVar q -> repr q m
-
-let add_qvars m qmap qs =
-  let g = m.initial_elims in
-  let filter v = match QMap.find_opt v qmap with
-  | None | Some (Canonical _) -> true
-  | Some (Equiv _) -> false
-  in
-  (* Here, we filter instead of enforcing equality due to the collapse:
-     simply enforcing equality may lead to inconsistencies after it *)
-  let qs = QVar.Set.filter filter qs in
-  let fold v g = try QGraph.add_quality (QVar v) g with QGraph.AlreadyDeclared -> g in
-  QVar.Set.fold fold qs g
-
-let union ~fail s1 s2 =
-  let extra = ref [] in
-  let qmap = QMap.union (fun qk q1 q2 ->
-      match q1, q2 with
-      | Equiv q, (Canonical {rigid}) | (Canonical {rigid}), Equiv q ->
-        assert (not rigid);
-        Some (Equiv q)
-      | Canonical { rigid = r1 }, Canonical { rigid = r2 } ->
-        assert (Bool.equal r1 r2);
-        Some (Canonical { rigid = r1 })
-      | Equiv q1, Equiv q2 ->
-        let () = if not (Quality.equal q1 q2) then extra := (q1,q2) :: !extra in
-        Some (Equiv q1))
-      s1.qmap s2.qmap
-  in
-  let extra = !extra in
-  let qs = QVar.Set.union (QGraph.qvar_domain s1.elims) (QGraph.qvar_domain s2.elims) in
-  let filter_above v _ = match QMap.find_opt v qmap with
-  | None | Some (Canonical _) -> true
-  | Some (Equiv _) -> false
-  in
-  let above_union _ a b = match a, b with
-    | AboveProp, AboveProp -> Some AboveProp
-    | BelowType, _ | _, BelowType -> Some BelowType
-  in
-  let above_prop = QMap.filter filter_above @@ QMap.union above_union s1.above_prop s2.above_prop in
-  let elims = add_qvars s2 qmap qs in
-  let s = { qmap; above_prop;
-            elims; initial_elims = elims } in
-  List.fold_left (fun s (q1,q2) ->
-      let q1 = nf_quality s q1 and q2 = nf_quality s q2 in
-      unify_quality ~fail:(fun () -> fail s q1 q2) CONV q1 q2 s)
-    s
-    extra
-
 let add ~check_fresh ~rigid q m =
   if check_fresh then assert (not (QMap.mem q m.qmap));
   let add_quality g =
     try QGraph.add_quality (QVar q) g
     with QGraph.AlreadyDeclared as e -> if check_fresh then raise e else g
   in
-  { qmap = QMap.add q (Canonical { rigid }) m.qmap;
-    above_prop = m.above_prop;
+  let status = if rigid then Rigid else Default in
+  { qmap = QMap.add q (Canonical { status }) m.qmap;
     elims = add_quality m.elims;
     initial_elims = add_quality m.initial_elims }
 
 let of_elims elims =
   { empty with elims; initial_elims = elims }
+
+let merge ~fail ~into m' =
+  let additional = QSet.diff (QGraph.qvar_domain m'.elims) (QGraph.qvar_domain into.elims) in
+
+  let m = QSet.fold (add ~check_fresh:false ~rigid:false) additional into in
+  (* Not rigid for now, will be updated below *)
+  (* XXX: What about the additional elim constraints in m'? *)
+  let m = QMap.fold (fun s node m ->
+    match node with
+    | Equiv q ->
+      unify_quality ~fail:(fun () -> fail m (QVar s) q) CONV (repr s m) (Quality.subst (fun s -> repr s m) q) m
+    | Canonical { status = Default } -> m
+    | Canonical { status = RelatedToType AboveProp } ->
+      unify_quality ~fail:(fun () -> fail m qprop (QVar s)) CUMUL qprop (repr s m) m
+    | Canonical { status = RelatedToType BelowType } ->
+      unify_quality ~fail:(fun () -> fail m (QVar s) qtype) CUMUL (repr s m) qtype m
+    | Canonical { status = Rigid } ->
+      begin match QMap.find_opt s m.qmap with
+      | Some Canonical { status = Rigid } -> m
+      | Some Canonical { status = Default } ->
+        { m with qmap = QMap.set s (Canonical { status = Rigid }) m.qmap }
+      | _ -> CErrors.anomaly Pp.(str "QState.merge on incompatible states.")
+      end)
+    m'.qmap m
+  in
+  m
 
 (* XXX what about qvars in the elimination graph? *)
 let undefined m =
@@ -340,55 +339,31 @@ let undefined m =
   QMap.domain mq
 
 let collapse ?(except=QSet.empty) ~only_above_prop m =
-  let free_qualities = QMap.fold (fun q v fqs ->
-      match v with
-      | Equiv _ -> fqs
-      | Canonical _ -> QSet.add q fqs)
-      m.qmap QSet.empty
-  in
-  let dominates_above_prop q q' =
-    not (QVar.equal q q') && QGraph.eliminates_to m.elims (QVar q) (QVar q') && not (QMap.mem q m.above_prop)
-  in
-  QMap.fold (fun q v m ->
-      match v with
-      | Equiv _ -> m
-      | Canonical { rigid } ->
-        if rigid || QSet.mem q except then m
-        (* This check is necessary because there is a particular scenario where we could end up
-           with an unsatisfied elimination constraint or an unnecessary elaborated elimination constraint to Type
-           (or some inexistent sort variable); if we simply defaulted sort variables to Type, as before.
-           This comes from a weird interaction with "above Prop". The scenario is:
-           - An unbound sort variable β might be set to be above Prop during unification, which in practice
-             should be equal to Prop.
-           - A rigid sort s eliminates to Prop explicitly (and β, since they are supposed to be equal)
-           - Collapsing β to Type means that now sort s eliminates to Type, but this is an undeclared constraint,
-             and therefore the declaration fails.
-
-           This check is therefore simply finding if the sort variable above Prop is dominated by another one.
-           If so, the sort variable collapses to Prop, otherwise to Type (if collapsing is enabled), or we keep it.
-           TODO not sure if still needed with BelowType
-        *)
-        else match QMap.find_opt q m.above_prop with
-          | Some BelowType ->
-            if QSet.exists (fun q' -> dominates_above_prop q' q) free_qualities then
-              Option.get (set q qprop m)
-            else Option.get (set q qtype m)
-          | Some AboveProp -> Option.get (set q qprop m)
-          | None -> if not only_above_prop then Option.get (set q qtype m) else m)
+  QMap.fold (fun s node m ->
+    match node with
+    | Equiv _ -> m
+    | Canonical { status = Rigid } -> m
+    | Canonical _ when QSet.mem s except -> m
+    | Canonical { status = RelatedToType AboveProp } ->
+      set s qprop m |> Option.get
+    | Canonical { status = RelatedToType BelowType } ->
+      (* Something about a check with eliminations was present here *)
+      set s qtype m |> Option.get
+    | Canonical { status = Default } ->
+      if only_above_prop then m
+      else set s qtype m |> Option.get )
     m.qmap m
 
-let pr prqvar local_name ({ qmap; elims } as m) =
+let pr prqvar local_name { qmap; elims } =
   let open Pp in
   (* Print the "body" of the QVar, e.g. "α1 := Type", "α2 >= Prop" *)
   let prbody u = function
-  | Canonical { rigid } ->
-    begin match above_prop m u with
-    | Some AboveProp -> str " >= Prop"
-    | Some BelowType -> str " <= Type"
-    | None ->
-      if rigid then
-        str " (rigid)"
-      else mt ()
+  | Canonical { status } ->
+    begin match status with
+    | RelatedToType AboveProp -> str " >= Prop"
+    | RelatedToType BelowType -> str " <= Type"
+    | Rigid -> str " (rigid)"
+    | Default -> mt ()
     end
   | Equiv q ->
     let q = Quality.pr prqvar q in
@@ -583,7 +558,7 @@ let merge ~into:uctx uctx' =
         univ_variables =
           UnivFlex.biased_union uctx.univ_variables uctx'.univ_variables;
         (* FIXME: merge constraints from contextset *)
-        sort_variables = QState.union ~fail:fail_union uctx.sort_variables uctx'.sort_variables;
+        sort_variables = QState.merge ~fail:fail_union ~into:uctx.sort_variables uctx'.sort_variables;
         initial_universes = declarenew uctx.initial_universes;
         universes =
           (if local == uctx.local then uctx.universes
