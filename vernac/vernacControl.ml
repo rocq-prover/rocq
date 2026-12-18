@@ -271,7 +271,7 @@ let rec after_last_phase ~loc = function
       | ControlRedirect _ -> noop
       | ControlTimeout _ -> noop
       | ControlAllocLimit { remaining = _; allocated } ->
-        Feedback.msg_notice @@ fmt_allocated allocated;
+        let () = Flags.if_verbose (fun () -> Feedback.msg_info @@ fmt_allocated allocated) () in
         noop
       | ControlFail _ -> CErrors.user_err Pp.(str "The command has not failed!")
       | ControlSucceed _ -> true
