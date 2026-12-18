@@ -523,7 +523,7 @@ let matches_head env sigma pat c =
    mentions a constant (resp. a variable). *)
 let cannot_match_subterm_of (_, pat) =
   let rec scan ((cst, var, prj) as acc) = function
-  | PRef (GlobRef.ConstRef _) -> (true, var, prj)
+  | PRef (GlobRef.ConstRef c) -> (cst lor Constr.const_bucket c, var, prj)
   | PRef (GlobRef.VarRef _) | PVar _ -> (cst, true, prj)
   | PRef (GlobRef.IndRef _ | GlobRef.ConstructRef _) | PRel _ | PSort _ | PMeta _
   | PInt _ | PFloat _ | PString _ -> acc
@@ -541,14 +541,14 @@ let cannot_match_subterm_of (_, pat) =
   | PArray (t, def, ty) -> scan (scan (Array.fold_left scan acc t) def) ty
   | PExtra e -> Util.Empty.abort e
   in
-  let (cst, var, prj) = scan (false, false, false) pat in
-  if not (cst || var || prj) then (fun _ -> false)
+  let (cst, var, prj) = scan (0, false, false) pat in
+  if not (cst <> 0 || var || prj) then (fun _ -> false)
   else fun c ->
     let c = EConstr.Unsafe.to_constr c in
     not (Constr.may_have_evar c)
     && ((prj && not (Constr.may_have_proj c))
         || (not (Constr.may_have_proj c)
-            && ((cst && not (Constr.may_have_const c))
+            && ((cst land Constr.const_buckets c <> cst)
                 || (var && not (Constr.may_have_var c)))))
 
 (* Tells if it is an authorized occurrence and if the instance is closed *)

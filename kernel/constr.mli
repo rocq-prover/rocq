@@ -114,6 +114,12 @@ val may_have_proj : constr -> bool
 val may_have_const : constr -> bool
 (** [may_have_const t] is true exactly when [t] contains a [Const] node. *)
 
+val const_buckets : constr -> int
+(** Set of the buckets of the constants that may occur in the term. *)
+
+val const_bucket : Constant.t -> int
+(** The bucket of a constant, as a singleton set. *)
+
 val no_redex : constr -> bool
 (** If [no_redex t] then [t] contains no evar, no cast, and nothing that
     beta, iota (match, fix, cofix, primitive projections) or zeta reduction

@@ -206,6 +206,7 @@ sig
   val may_have_var : t -> bool
   val may_have_proj : t -> bool
   val may_have_const : t -> bool
+  val const_buckets : t -> int
   val is_closed_normal : t -> bool
   val no_redex : t -> bool
   val closedn_status : int -> t -> closedn_status
@@ -262,15 +263,16 @@ let rb_shift = 4
    itself makes no claim. *)
 let rb_unknown = (1 lsl rel_bound_bits) - 1
 let rel_bound_mask = rb_unknown lsl rb_shift
-let may_have_evar_bit = 1 lsl 11
-let may_have_meta_bit = 1 lsl 12
-let may_have_univ_bit = 1 lsl 13
-let may_have_var_bit = 1 lsl 14
-let may_have_proj_bit = 1 lsl 15
-let may_reduce_bit = 1 lsl 16
+let may_have_evar_bit = 1 lsl 10
+let may_have_meta_bit = 1 lsl 11
+let may_have_univ_bit = 1 lsl 12
+let may_have_var_bit = 1 lsl 13
+let may_have_proj_bit = 1 lsl 14
+let may_reduce_bit = 1 lsl 15
 (* A constant.  Together with the other bits this tells closed terms that are
    normal for every reduction strategy in every environment, e.g. numerals. *)
-let may_have_const_bit = 1 lsl 17
+(* Four buckets, by the canonical hash of the constant. *)
+let may_have_const_bit = 0xF
 let syntactic_flag_mask =
   may_have_evar_bit lor may_have_meta_bit lor may_have_univ_bit
   lor may_have_var_bit lor may_have_proj_bit lor may_reduce_bit
@@ -311,6 +313,8 @@ let[@inline] may_have_proj c =
   stored_hash c land (may_have_proj_bit lsl summary_shift) <> 0
 let[@inline] may_have_const c =
   stored_hash c land (may_have_const_bit lsl summary_shift) <> 0
+let[@inline] const_buckets c =
+  (stored_hash c lsr summary_shift) land may_have_const_bit
 let[@inline] no_redex c =
   stored_hash c
   land ((may_reduce_bit lor may_have_evar_bit) lsl summary_shift) = 0
@@ -556,7 +560,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   let h = Constant.CanOrd.hash cst in
   Wrap.Const {
     summary = pack (combinesmall 11 h)
-    (univ_of_instance u lor may_have_const_bit);
+    (univ_of_instance u lor (1 lsl (h land 3)));
     constant = pcst;
   }
 | Ind ((ind, u) as pind) ->
@@ -670,6 +674,8 @@ let may_have_univ = View.may_have_univ
 let may_have_var = View.may_have_var
 let may_have_proj = View.may_have_proj
 let may_have_const = View.may_have_const
+let const_buckets = View.const_buckets
+let const_bucket cst = 1 lsl (Constant.CanOrd.hash cst land 3)
 let no_redex = View.no_redex
 let is_closed_normal = View.is_closed_normal
 let definitely_closedn = View.definitely_closedn
