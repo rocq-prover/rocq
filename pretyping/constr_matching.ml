@@ -522,10 +522,13 @@ let matches_head env sigma pat c =
    without any [Const] (resp. [Var]) has no subterm matching a pattern that
    mentions a constant (resp. a variable). *)
 let cannot_match_subterm_of (_, pat) =
+  let ind = ref false and cstr = ref false in
   let rec scan ((cst, var, prj) as acc) = function
   | PRef (GlobRef.ConstRef c) -> (cst lor Constr.const_bucket c, var, prj)
   | PRef (GlobRef.VarRef _) | PVar _ -> (cst, true, prj)
-  | PRef (GlobRef.IndRef _ | GlobRef.ConstructRef _) | PRel _ | PSort _ | PMeta _
+  | PRef (GlobRef.IndRef _) -> ind := true; acc
+  | PRef (GlobRef.ConstructRef _) -> cstr := true; acc
+  | PRel _ | PSort _ | PMeta _
   | PInt _ | PFloat _ | PString _ -> acc
   | PEvar (_, l) | PSoApp (_, l) -> List.fold_left scan acc l
   | PApp (h, args) -> Array.fold_left scan (scan acc h) args
@@ -542,13 +545,16 @@ let cannot_match_subterm_of (_, pat) =
   | PExtra e -> Util.Empty.abort e
   in
   let (cst, var, prj) = scan (0, false, false) pat in
-  if not (cst <> 0 || var || prj) then (fun _ -> false)
+  let ind = !ind and cstr = !cstr in
+  if not (cst <> 0 || var || prj || ind || cstr) then (fun _ -> false)
   else fun c ->
     let c = EConstr.Unsafe.to_constr c in
     not (Constr.may_have_evar c)
     && ((prj && not (Constr.may_have_proj c))
         || (not (Constr.may_have_proj c)
             && ((cst land Constr.const_buckets c <> cst)
+                || (ind && not (Constr.may_have_ind c))
+                || (cstr && not (Constr.may_have_construct c))
                 || (var && not (Constr.may_have_var c)))))
 
 (* Tells if it is an authorized occurrence and if the instance is closed *)

@@ -120,6 +120,12 @@ val const_buckets : constr -> int
 val const_bucket : Constant.t -> int
 (** The bucket of a constant, as a singleton set. *)
 
+val may_have_ind : constr -> bool
+(** False only if the term has neither an [Ind] nor a [Case] node. *)
+
+val may_have_construct : constr -> bool
+(** [true] exactly when the term contains a [Construct] node. *)
+
 val no_redex : constr -> bool
 (** If [no_redex t] then [t] contains no evar, no cast, and nothing that
     beta, iota (match, fix, cofix, primitive projections) or zeta reduction

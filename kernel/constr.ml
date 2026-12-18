@@ -207,6 +207,8 @@ sig
   val may_have_proj : t -> bool
   val may_have_const : t -> bool
   val const_buckets : t -> int
+  val may_have_ind : t -> bool
+  val may_have_construct : t -> bool
   val is_closed_normal : t -> bool
   val no_redex : t -> bool
   val closedn_status : int -> t -> closedn_status
@@ -273,7 +275,10 @@ let may_reduce_bit = 1 lsl 15
    normal for every reduction strategy in every environment, e.g. numerals. *)
 (* Four buckets, by the canonical hash of the constant. *)
 let may_have_const_bit = 0xF
+let may_have_ind_bit = 1 lsl 16
+let may_have_construct_bit = 1 lsl 17
 let syntactic_flag_mask =
+  may_have_ind_bit lor may_have_construct_bit lor
   may_have_evar_bit lor may_have_meta_bit lor may_have_univ_bit
   lor may_have_var_bit lor may_have_proj_bit lor may_reduce_bit
   lor may_have_const_bit
@@ -315,6 +320,10 @@ let[@inline] may_have_const c =
   stored_hash c land (may_have_const_bit lsl summary_shift) <> 0
 let[@inline] const_buckets c =
   (stored_hash c lsr summary_shift) land may_have_const_bit
+let[@inline] may_have_ind c =
+  stored_hash c land (may_have_ind_bit lsl summary_shift) <> 0
+let[@inline] may_have_construct c =
+  stored_hash c land (may_have_construct_bit lsl summary_shift) <> 0
 let[@inline] no_redex c =
   stored_hash c
   land ((may_reduce_bit lor may_have_evar_bit) lsl summary_shift) = 0
@@ -566,13 +575,13 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
 | Ind ((ind, u) as pind) ->
   let h = Ind.CanOrd.hash ind in
   Wrap.Ind {
-    summary = pack (combinesmall 12 h) (univ_of_instance u);
+    summary = pack (combinesmall 12 h) (univ_of_instance u lor may_have_ind_bit);
     inductive = pind;
   }
 | Construct ((cstr, u) as pcstr) ->
   let h = Construct.CanOrd.hash cstr in
   Wrap.Construct {
-    summary = pack (combinesmall 13 h) (univ_of_instance u);
+    summary = pack (combinesmall 13 h) (univ_of_instance u lor may_have_construct_bit);
     constructor = pcstr;
   }
 | Case (ci, u, pms, p, iv, c, br) ->
@@ -597,7 +606,7 @@ let[@inline always] wrap (k : ('constr, 'types, 'sort, 'univs, 'r) kind_of_term)
   in
   Wrap.Case {
     summary = pack (combinesmall 14 h)
-      (b lor univ_of_instance u lor redex);
+      (b lor univ_of_instance u lor redex lor may_have_ind_bit);
     info = ci; instance = u; params = pms; predicate = p; invert = iv; scrutinee = c; branches = br;
   }
 | Fix ((ln, i), (nas, ft, fb) as rdef) ->
@@ -676,6 +685,8 @@ let may_have_proj = View.may_have_proj
 let may_have_const = View.may_have_const
 let const_buckets = View.const_buckets
 let const_bucket cst = 1 lsl (Constant.CanOrd.hash cst land 3)
+let may_have_ind = View.may_have_ind
+let may_have_construct = View.may_have_construct
 let no_redex = View.no_redex
 let is_closed_normal = View.is_closed_normal
 let definitely_closedn = View.definitely_closedn
