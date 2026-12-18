@@ -24,6 +24,8 @@ open UVars
 
 module NamedDecl = Context.Named.Declaration
 
+type sec_univs = (bool * UVars.Instance.t) option
+
 (* Checks the section variables for the body.
    Returns the closure of the union with the variables in the type.
 *)
@@ -93,19 +95,35 @@ let skip_trusted_seff sl b e =
     in
   aux sl b e
 
-type typing_context =
-  TyCtx of Environ.env * unsafe_type_judgment * Id.Set.t * universes
+type typing_context_universes =
+  | Monomorphic
+  | Polymorphic of universes
 
-let process_universes env = function
+type typing_context =
+  TyCtx of Environ.env * unsafe_type_judgment * Id.Set.t * typing_context_universes
+
+let process_universes env ?sec_univs = function
   | Entries.Monomorphic_entry ->
-    env, UVars.Instance.empty, Monomorphic
+    (match sec_univs with
+     | Some (true, _) ->
+      CErrors.user_err
+        Pp.(str "Cannot add a universe monomorphic declaration when \
+                 section polymorphic universes are present.")
+     | _ -> env, UVars.Instance.empty, Monomorphic)
   | Entries.Polymorphic_entry auctx ->
+    if AbstractContext.is_empty auctx && Option.is_empty sec_univs then
+      env, UVars.Instance.empty, Polymorphic AbstractContext.empty
+    else
     (** [ctx] must contain local universes, such that it has no impact
         on the rest of the graph (up to transitivity). *)
     let ctx = AbstractContext.repr auctx in
     let () = check_ucontext ctx env in
     let env = Environ.push_context ~strict:false ctx env in
     env, UVars.make_abstract_instance auctx, Polymorphic auctx
+
+let to_universes = function
+  | Monomorphic -> Declareops.empty_universes
+  | Polymorphic univs -> univs
 
 let check_primitive_type env op_t u t =
   let inft = Typeops.type_of_prim_or_type env u op_t in
@@ -137,17 +155,14 @@ let infer_primitive env { prim_entry_type = utyp; prim_entry_content = p; } =
     | None ->
       let u = UContext.instance (AbstractContext.repr auctx) in
       let typ = Typeops.type_of_prim_or_type env u p in
-      let univs = if AbstractContext.is_empty auctx then Monomorphic
-        else Polymorphic auctx
-      in
-      univs, typ
+      auctx, typ
 
     | Some (typ, univ_entry) ->
       let univ_entry = adjust_primitive_univ_entry p auctx univ_entry in
       let env, u, univs = process_universes env univ_entry in
       let typ = (Typeops.infer_type env typ).utj_val in
       let () = check_primitive_type env p u typ in
-      univs, typ
+      to_universes univs, typ
   in
   let body = match p with
     | OT_op op -> Declarations.Primitive op
@@ -181,20 +196,19 @@ let infer_symbol env { symb_entry_universes; symb_entry_unfold_fix; symb_entry_t
     const_type = j.uj_val;
     const_aliasing = None;
     const_body_code = ();
-    const_universes = univs;
+    const_universes = to_universes univs;
     const_relevance = r;
     const_inline_code = false;
     const_typing_flags = Environ.typing_flags env;
     const_def_height = None;
   }
 
-
 let make_univ_hyps = function
   | None -> Instance.empty
-  | Some us -> us
+  | Some (_, us) -> us
 
 let infer_parameter ~sec_univs env entry =
-  let env, _, univs = process_universes env entry.parameter_entry_universes in
+  let env, _, univs = process_universes env ?sec_univs entry.parameter_entry_universes in
   let typ = entry.parameter_entry_type in
   let j = Typeops.infer env typ in
   let r = Typeops.assumption_of_judgment env j in
@@ -208,7 +222,7 @@ let infer_parameter ~sec_univs env entry =
     const_type = typ;
     const_aliasing = None;
     const_body_code = ();
-    const_universes = univs;
+    const_universes = to_universes univs;
     const_relevance = r;
     const_inline_code = false;
     const_typing_flags = Environ.typing_flags env;
@@ -216,7 +230,7 @@ let infer_parameter ~sec_univs env entry =
   }
 
 let infer_definition ~sec_univs env entry =
-  let env, _, univs = process_universes env entry.definition_entry_universes in
+  let env, _, univs = process_universes env ?sec_univs entry.definition_entry_universes in
   let body = entry.definition_entry_body in
   let hbody = HConstr.of_constr env body in
   let j = Typeops.infer_hconstr env hbody in
@@ -240,7 +254,7 @@ let infer_definition ~sec_univs env entry =
     const_type = typ;
     const_aliasing = None;
     const_body_code = ();
-    const_universes = univs;
+    const_universes = to_universes univs;
     const_relevance = Relevanceops.relevance_of_term env body;
     const_inline_code = entry.definition_entry_inline_code;
     const_typing_flags = Environ.typing_flags env;
@@ -249,7 +263,7 @@ let infer_definition ~sec_univs env entry =
 
 (** Definition is opaque (Qed), so we delay the typing of its body. *)
 let infer_opaque ~sec_univs env entry =
-  let env, _, univs = process_universes env entry.opaque_entry_universes in
+  let env, _, univs = process_universes env ?sec_univs entry.opaque_entry_universes in
   let typ = entry.opaque_entry_type in
   let typj = Typeops.infer_type env typ in
   let context = TyCtx (env, typj, entry.opaque_entry_secctx, univs) in
@@ -263,7 +277,7 @@ let infer_opaque ~sec_univs env entry =
     const_type = typ;
     const_aliasing = None;
     const_body_code = ();
-    const_universes = univs;
+    const_universes = to_universes univs;
     const_relevance = Sorts.relevance_of_sort typj.utj_type;
     const_inline_code = false;
     const_typing_flags = Environ.typing_flags env;
@@ -279,7 +293,7 @@ let check_delayed (type a) ~admit (handle : a effect_handler) tyenv (body : a pr
     | Monomorphic ->
        push_context_set uctx env, Opaqueproof.PrivateMonomorphic uctx
     | Polymorphic _ ->
-       let () = assert (Int.equal valid_signatures 0) in
+       let () = assert (Int.equal valid_signatures 0 || Univ.ContextSet.is_empty uctx') in
        push_subgraph uctx env, Opaqueproof.PrivatePolymorphic uctx
   in
   let hbody = HConstr.of_constr env body in

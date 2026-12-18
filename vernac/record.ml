@@ -601,7 +601,7 @@ let check_add_elimination_constraints ~primitive (entry, binders as univs) elim_
     if eliminates_to qgraph record_quality proj_quality then univs, None
     else
       let entry, new_field_elim_cstrs = match entry with
-        | UState.Polymorphic_entry uctx ->
+        | UState.Polymorphic_entry uctx when not @@ UVars.UContext.is_empty uctx ->
           let open Sorts in
           let new_elim_cstr = record_quality, ElimConstraint.ElimTo, proj_quality in
           let (elim_cstrs, univ_cstrs) = UVars.UContext.constraints uctx in
@@ -720,7 +720,7 @@ let declare_projections indsp ~kind ~inhabitant_id flags ?fieldlocs fieldimpls =
     Declareops.inductive_polymorphic_context mib
   in
   let univs = match mib.mind_universes with
-    | Monomorphic -> UState.Monomorphic_entry (Univ.ContextSet.empty, Univ.Level.Map.empty)
+    | Template _ -> UState.Monomorphic_entry (Univ.ContextSet.empty, Univ.Level.Map.empty)
     | Polymorphic auctx -> UState.Polymorphic_entry (UVars.AbstractContext.repr auctx)
   in
   let univs = univs, UnivNames.empty_binders in

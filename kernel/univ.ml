@@ -499,6 +499,8 @@ module UnivConstraint = struct
 
   type t = Level.t * kind * Level.t
 
+  let levels (l, _, r) = Level.Set.add l (Level.Set.singleton r)
+
   let compare (u, c, v) (u', c', v') =
     let i = compare_kind c c' in
     if not (Int.equal i 0) then i

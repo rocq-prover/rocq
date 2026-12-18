@@ -192,6 +192,8 @@ module UnivConstraint : sig
   val compare_kind : kind -> kind -> int
   val pr_kind : kind -> Pp.t
   type t = Level.t * kind * Level.t
+
+  val levels : t -> Level.Set.t
 end
 
 module UnivConstraints : sig
