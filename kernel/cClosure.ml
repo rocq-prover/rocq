@@ -75,13 +75,102 @@ type table_key = Constant.t UVars.puniverses tableKey
 
 type evar_repack = Evar.t * constr list -> constr
 
-type fconstr = {
-  mutable mark : red_state;
-  mutable term: fterm;
+(* XXX why option? currently Some [] is invalid so if we use just list
+   [] would mean what None currently means *)
+type current_context = GlobRef.t list option
+(* seems not to matter sometimes, particularly on FApp terms?
+   seems to matter for flambda, zcase, zfix (or I guess the ffix in zfix)
+
+   probably incorrect in rewrite rule code (RedPattern)
+*)
+
+type fid = int
+(* Id for for fresh [fconstr]s : they don't appear in any cache entry yet. *)
+let default_fid = 0
+
+module type FConstrT = sig
+  type 't t
+  val mkf : current_context -> red_state -> 't -> 't t
+  val fmark : _ t -> red_state
+  val set_fmark : _ t -> red_state -> unit
+  val fterm : 't t -> 't
+  val set_fterm : 't t -> 't -> unit
+  val with_term : _ t -> 't -> 't t
+  val fctx : _ t -> current_context
+  val set_fctx : _ t -> current_context -> unit
+
   (* Stable cell id for the conversion cache; Conv.default_fid = unassigned.
      Preserved by in-place [update], reset by copies. *)
-  mutable fid : fid;
-}
+  val fid : _ t -> fid
+  val set_fid : _ t -> fid -> unit
+  type 'a withctx
+  val cval : 'a withctx -> 'a
+  val cctx : _ withctx -> current_context
+  val mkc : current_context -> 'a -> 'a withctx
+end
+
+module FConstrNoProf : FConstrT = struct
+  type 't t = {
+    mutable mark : red_state;
+    mutable term: 't;
+    mutable fid : fid;
+  }
+
+  let[@inline] mkf _ctx mark term = { mark; term; fid = default_fid }
+  let[@inline] fmark x = x.mark
+  let[@inline] set_fmark x m = x.mark <- m
+  let[@inline] fterm x = x.term
+  let[@inline] set_fterm x t = x.term <- t
+  let[@inline] with_term x t = { x with term = t; fid = default_fid }
+  let[@inline] fctx _ = None
+  let[@inline] set_fctx _ _ = ()
+  let[@inline] fid x = x.fid
+  let[@inline] set_fid x f = x.fid <- f
+
+  type 'a withctx = 'a
+  let[@inline] cval x = x
+  let[@inline] cctx _ = None
+  let[@inline] mkc _ x = x
+end
+
+module FConstrProf : FConstrT = struct
+  type 't t = {
+    mutable mark : red_state;
+    mutable term: 't;
+    mutable ctx : current_context;
+    mutable fid : fid;
+  }
+
+  let[@inline] mkf ctx mark term = { ctx; mark; term; fid = default_fid }
+  let[@inline] fmark x = x.mark
+  let[@inline] set_fmark x m = x.mark <- m
+  let[@inline] fterm x = x.term
+  let[@inline] set_fterm x t = x.term <- t
+  let[@inline] with_term x t = { x with term = t; fid = default_fid }
+  let[@inline] fctx x = x.ctx
+  let[@inline] set_fctx x c = x.ctx <- c
+  let[@inline] fid x = x.fid
+  let[@inline] set_fid x f = x.fid <- f
+
+  type 'a withctx = current_context * 'a
+  let[@inline] cval (_,x) = x
+  let[@inline] cctx (c,_) = c
+  let[@inline] mkc c x = (c, x)
+end
+
+module FConstr0 =
+  (val if Coq_config.lazy_profile then
+      (module FConstrProf : FConstrT)
+    else (module FConstrNoProf : FConstrT))
+
+open FConstr0
+
+type 'a withctx = 'a FConstr0.withctx
+let cctx = cctx
+let cval = cval
+let mkc = mkc
+
+type fconstr = fterm FConstr0.t
 
 and fterm =
   | FRel of int
@@ -116,20 +205,18 @@ and usubs = subs_content subs UVars.puniverses
 
 and finvert = fconstr array
 
-and fid = int
-
-let default_fid = 0
-(* Id for for fresh [fconstr]s : they don't appear in any cache entry yet. *)
-
 let get_invert fiv = fiv
 
-let fterm_of v = v.term
-let set_ntrl v = v.mark <- Ntrl
+let fterm_of = fterm
+let set_ntrl v = set_fmark v Ntrl
 
 (* Could issue a warning if no is still Red, pointing out that we loose
    sharing. *)
-let update v1 mark t =
-  v1.mark <- mark; v1.term <- t
+let update v1 mark ctx t =
+  set_fmark v1 mark; set_fterm v1 t; set_fctx v1 ctx
+
+let update_with v1 v2 =
+  update v1 (fmark v2) (fctx v2) (fterm v2)
 
 let rec strip_flift k v = match fterm_of v with
 | FLIFT (n, v') -> strip_flift (k + n) v'
@@ -223,14 +310,14 @@ module ConvCache64 : ConvCache = struct
   let get_fid cache v =
     (* [gen] is never 0, so this check is also false for cells with
        the [default_fid]. *)
-    if v.fid lsr id_bits == cache.gen then v.fid land id_mask
+    if fid v lsr id_bits == cache.gen then fid v land id_mask
     else
       let fresh_id = cache.nfid + 1 in
       if cache.gen < 0 || fresh_id > id_mask then raise OutOfPackingRange
       else
         let () = cache.nfid <- fresh_id in
         (* The [fconstr] stores the full id: cache stamp + fid. *)
-        let () = v.fid <- (cache.gen lsl id_bits) lor fresh_id in
+        let () = set_fid v ((cache.gen lsl id_bits) lor fresh_id) in
         (* The cache entries only use the actual [fid] (i.e. lower 31 bits) *)
         fresh_id
 
@@ -439,10 +526,10 @@ type 'a next_native_args = (CPrimitives.arg_kind * 'a) list
 
 type stack_member =
   | Zapp of fconstr array
-  | ZcaseT of case_info * UVars.Instance.t * constr array * case_return * case_branch array * usubs
-  | Zproj of Projection.Repr.t * Sorts.relevance
+  | ZcaseT of case_info withctx * UVars.Instance.t * constr array * case_return * case_branch array * usubs
+  | Zproj of Projection.Repr.t withctx * Sorts.relevance
   | Zfix of fconstr * stack
-  | Zprimitive of CPrimitives.t * pconstant * fconstr list * fconstr next_native_args
+  | Zprimitive of CPrimitives.t withctx * pconstant * fconstr list * fconstr next_native_args
        (* operator, constr def, arguments already seen (in rev order), next arguments *)
   | Zshift of int
   | Zupdate of fconstr
@@ -480,63 +567,61 @@ let usubs_liftn n (e,u) = subs_liftn n e, u
    lft_fconstr always create a new cell, while lift_fconstr avoids it
    when the lift is 0. *)
 let rec lft_fconstr n ft =
-  match ft.term with
+  match fterm ft with
     | (FInd _|FConstruct (_,[||])|FFlex(ConstKey _|VarKey _)|FInt _|FFloat _|FString _|FIrrelevant) -> ft
-    | FRel i -> {fid=default_fid; mark=ft.mark; term=FRel(i+n)}
-    | FLambda(k,tys,f,e) -> {fid=default_fid; mark=Cstr; term=FLambda(k,tys,f,usubs_shft(n,e))}
+    | FRel i -> mkf (fctx ft) (fmark ft) @@ FRel(i+n)
+    | FLambda(k,tys,f,e) -> mkf (fctx ft) Cstr @@ FLambda(k,tys,f,usubs_shft(n,e))
     | FFix(fx,e) ->
-      {fid=default_fid; mark=Cstr; term=FFix(fx,usubs_shft(n,e))}
+      mkf (fctx ft) Cstr @@ FFix(fx,usubs_shft(n,e))
     | FCoFix(cfx,e) ->
-      {fid=default_fid; mark=Cstr; term=FCoFix(cfx,usubs_shft(n,e))}
+      mkf (fctx ft) Cstr @@ FCoFix(cfx,usubs_shft(n,e))
     | FLIFT(k,m) -> lft_fconstr (n+k) m
-    | FConstruct (c,args) -> {fid=default_fid; mark=Cstr; term=FConstruct(c,Array.Fun1.map lft_fconstr n args)}
-    | FArray (u,ar,ty,l) -> {fid=default_fid; mark=Cstr; term=FArray(u,ar,ty,l+n)}
+    | FConstruct (c,args) -> mkf (fctx ft) Cstr @@ FConstruct(c,Array.Fun1.map lft_fconstr n args)
+    | FArray (u,ar,ty,l) -> mkf (fctx ft) Cstr @@ FArray(u,ar,ty,l+n)
     | FLOCKED -> assert false
     | FFlex (RelKey _) | FAtom _ | FApp _ | FProj _ | FCaseT _ | FCaseInvert _ | FProd _
-    | FLetIn _ | FEvar _ | FCLOS _ -> {fid=default_fid; mark=ft.mark; term=FLIFT(n,ft)}
+    | FLetIn _ | FEvar _ | FCLOS _ -> mkf (fctx ft) (fmark ft) @@ FLIFT(n,ft)
 let lift_fconstr k f =
   if Int.equal k 0 then f else lft_fconstr k f
 
 let rec relift_fconstr el v =
-  match v.term with
+  match fterm v with
   | FRel i ->
-    { v with fid=default_fid; term = FRel (reloc_rel i el) }
+    with_term v @@ FRel (reloc_rel i el)
   | FFlex (RelKey p) ->
     lift_fconstr (reloc_rel p el - p) v
   | FApp (f,ve) ->
-    { v with fid=default_fid; term =
-        FApp (relift_fconstr el f,
-              Array.Fun1.map relift_fconstr el ve) }
+    with_term v @@
+    FApp (relift_fconstr el f,
+          Array.Fun1.map relift_fconstr el ve)
   | FCaseT (ci, u, pms, p, c, ve, env) ->
     let env = lift_subs el env in
-    { v with fid=default_fid; term = FCaseT (ci, u, pms, p, relift_fconstr el c, ve, env) }
+    with_term v @@ FCaseT (ci, u, pms, p, relift_fconstr el c, ve, env)
   | FCaseInvert (ci, u, pms, p, indices, c, ve, env) ->
     let env = lift_subs el env in
     let indices = Array.Fun1.map relift_fconstr el indices in
-    { v with fid=default_fid; term = FCaseInvert (ci, u, pms, p, indices, relift_fconstr el c, ve, env) }
+    with_term v @@ FCaseInvert (ci, u, pms, p, indices, relift_fconstr el c, ve, env)
   | FFix (fx, e) ->
     let e = lift_subs el e in
-    { v with fid=default_fid; term = FFix (fx, e) }
+    with_term v @@ FFix (fx, e)
   | FCoFix (cfx, e) ->
     let e = lift_subs el e in
-    { v with fid=default_fid; term = FCoFix (cfx, e) }
+    with_term v @@ FCoFix (cfx, e)
   | FProj (p, r, c) ->
-    { v with fid=default_fid; term =
-      FProj (p, r, relift_fconstr el c) }
+    with_term v @@
+    FProj (p, r, relift_fconstr el c)
   | FLambda (len, tys, f, e) ->
     let e = lift_subs el e in
-    { v with fid=default_fid; term = FLambda (len, tys, f, e) }
+    with_term v @@ FLambda (len, tys, f, e)
   | FProd (n, t, c, e) ->
     let e = lift_subs el e in
-    { v with fid=default_fid; term = FProd (n, relift_fconstr el t, c, e) }
+    with_term v @@ FProd (n, relift_fconstr el t, c, e)
   | FLetIn (n, b, t, f, e) ->
     let e = lift_subs el e in
-    { v with fid=default_fid; term =
-      FLetIn (n, relift_fconstr el b, relift_fconstr el t, f, e) }
+    with_term v @@ FLetIn (n, relift_fconstr el b, relift_fconstr el t, f, e)
   | FEvar (ev, args, env, repack) ->
     let env = lift_subs el env in
-    { v with fid=default_fid; term =
-      FEvar (ev, args, env, repack) }
+    with_term v @@ FEvar (ev, args, env, repack)
   | FLIFT (lft, a) ->
     relift_fconstr (el_shft lft el) a
 
@@ -544,17 +629,14 @@ let rec relift_fconstr el v =
     let el = el_shft lft el in
     let t = Parray.map (relift_fconstr el) t in
     let ty = relift_fconstr el ty in
-    { v with fid=default_fid; term =
-      FArray (u, t, ty, 0) }
+    with_term v @@ FArray (u, t, ty, 0)
 
   | FConstruct (c, args) ->
-    { v with fid=default_fid; term =
-      FConstruct (c, Array.Fun1.map relift_fconstr el args) }
+    with_term v @@ FConstruct (c, Array.Fun1.map relift_fconstr el args)
 
   | FCLOS (t,env) ->
     let env = lift_subs el env in
-    { v with fid=default_fid; term =
-      FCLOS (t, env) }
+    with_term v @@ FCLOS (t, env)
 
   | FFlex (ConstKey _ | VarKey _) | FInd _ | FAtom _ | FInt _ | FFloat _ | FString _ -> v
 
@@ -572,9 +654,9 @@ let clos_rel e i =
   match expand_rel i e with
     | Inl (n, (Regular mt | HigherOrder (0, mt))) -> Regular (lift_fconstr n mt)
     | Inl (n, HigherOrder (nargs, mt)) -> HigherOrder (nargs, relift_fconstr (el_liftn nargs (el_shft n el_id)) mt)
-    | Inr (k, None) -> Regular {fid=default_fid;mark=Ntrl; term= FRel k}
+    | Inr (k, None) -> Regular (mkf None Ntrl @@ FRel k)
     | Inr (k, Some p) ->
-      Regular (lift_fconstr (k-p) {fid=default_fid; mark=Red; term=FFlex(RelKey p)})
+      Regular (lift_fconstr (k-p) (mkf None Red @@ FFlex(RelKey p)))
 
 (* since the head may be reducible, we might introduce lifts of 0 *)
 let rec compact_stack_strip_rec head depth = function
@@ -584,7 +666,7 @@ let rec compact_stack_strip_rec head depth = function
          lost by the update operation *)
       let h' = lft_fconstr depth head in
       (** The stack contains [Zupdate] marks only if in sharing mode *)
-      let () = update m h'.mark h'.term in
+      let () = update_with m h' in
       compact_stack_strip_rec head depth s
   | ((ZcaseT _ | Zproj _ | Zfix _ | Zapp _ | Zprimitive _) :: _ | []) as stk -> zshift depth stk
 
@@ -594,9 +676,9 @@ let compact_stack head stk =
 (* Put an update mark in the stack, only if needed *)
 let zupdate info m s =
   let share = info.i_cache.i_share in
-  if share && is_red m.mark then
+  if share && is_red (fmark m) then
     let s' = compact_stack m s in
-    let _ = m.term <- FLOCKED in
+    let () = set_fterm m FLOCKED in
     Zupdate(m)::s'
   else s
 
@@ -628,43 +710,45 @@ let mk_lambda env t =
   FLambda(List.length rvars, List.rev rvars, t', env)
 
 (* t must be a FLambda and binding list cannot be empty *)
-let destFLambda clos_fun t =
-  match [@ocaml.warning "-4"] t.term with
-  | FLambda(_,[(na,ty)],b,e) ->
-    (usubst_binder e na,clos_fun e ty,clos_fun (usubs_lift e) b)
-  | FLambda(n,(na,ty)::tys,b,e) ->
-    (usubst_binder e na,clos_fun e ty,{fid=default_fid; mark=t.mark; term=FLambda(n-1,tys,b,usubs_lift e)})
-  | _ -> assert false
-
 (* Optimization: do not enclose variables in a closure.
    Makes variable access much faster *)
-let mk_clos (e:usubs) t =
+let mk_clos ctx (e:usubs) t =
   match kind t with
     | Rel i ->
+      (* shortcut ignores the current ctx to use the one in the subst *)
       begin match clos_rel (fst e) i with
       | Regular v -> v
       | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
       end
-    | Var x -> {fid=default_fid; mark = Red; term = FFlex (VarKey x) }
-    | Const c -> {fid=default_fid; mark = Red; term = FFlex (ConstKey (usubst_punivs e c)) }
+    | Var x -> mkf ctx Red @@ FFlex (VarKey x)
+    | Const c -> mkf ctx Red @@ FFlex (ConstKey (usubst_punivs e c))
     | Sort s ->
       let s = usubst_sort e s in
-      {fid=default_fid; mark = Ntrl; term = FAtom (mkSort s) }
-    | Meta _ -> {fid=default_fid; mark = Ntrl; term = FAtom t }
-    | Ind kn -> {fid=default_fid; mark = Ntrl; term = FInd (usubst_punivs e kn) }
-    | Construct kn -> {fid=default_fid; mark = Cstr; term = FConstruct (usubst_punivs e kn,[||]) }
-    | Int i -> {fid=default_fid; mark = Cstr; term = FInt i}
-    | Float f -> {fid=default_fid; mark = Cstr; term = FFloat f}
-    | String s -> {fid=default_fid; mark = Cstr; term = FString s}
+      mkf ctx Ntrl @@ FAtom (mkSort s)
+    | Meta _ -> mkf ctx Ntrl @@ FAtom t
+    | Ind kn -> mkf ctx Ntrl @@ FInd (usubst_punivs e kn)
+    | Construct kn -> mkf ctx Cstr @@ FConstruct (usubst_punivs e kn, [||])
+    | Int i -> mkf ctx Cstr @@ FInt i
+    | Float f -> mkf ctx Cstr @@ FFloat f
+    | String s -> mkf ctx Cstr @@ FString s
     | (CoFix _|Lambda _|Fix _|Prod _|Evar _|App _|Case _|Cast _|LetIn _|Proj _|Array _) ->
-        {fid=default_fid; mark = Red; term = FCLOS(t,e)}
+        mkf ctx Red @@ FCLOS(t,e)
   (* Invariant, pattern variables under apps are deferred to knht by being wrapped in FCLOS *)
 
-let injectu c u = mk_clos (subs_id 0, u) c
+(* t must be a FLambda and binding list cannot be empty *)
+let destFLambda t =
+  match [@ocaml.warning "-4"] fterm t with
+  | FLambda(_,[(na,ty)],b,e) ->
+    (usubst_binder e na,mk_clos (fctx t) e ty,mk_clos (fctx t) (usubs_lift e) b)
+  | FLambda(n,(na,ty)::tys,b,e) ->
+    (usubst_binder e na,mk_clos (fctx t) e ty,mkf (fctx t) (fmark t) @@ FLambda(n-1,tys,b,usubs_lift e))
+  | _ -> assert false
 
-let inject c = injectu c UVars.Instance.empty
+let injectu src c u = mk_clos src (subs_id 0, u) c
 
-let mk_irrelevant = { fid=default_fid; mark = Cstr; term = FIrrelevant }
+let inject src c = injectu src c UVars.Instance.empty
+
+let mk_irrelevant = mkf None Cstr FIrrelevant
 
 let is_irrelevant info r = match info.i_cache.i_mode with
 | Reduction -> false
@@ -702,11 +786,11 @@ end = struct
 
   let assoc_defined d =
     match d with
-    | NamedDecl.LocalDef (_, c, _) -> inject c
+    | NamedDecl.LocalDef (_, c, _) -> inject None c
     | NamedDecl.LocalAssum (_, _) -> raise Not_found
 
   let constant_value_in u = function
-    | Def b -> injectu b u
+    | Def b -> injectu None b u
     | OpaqueDef _ -> raise (NotEvaluableConst Opaque)
     | Undef _ -> raise (NotEvaluableConst NoBody)
     | Primitive p -> raise (NotEvaluableConst (IsPrimitive (u,p)))
@@ -725,7 +809,7 @@ end = struct
           | RelDecl.LocalAssum _ -> raise Not_found
           | RelDecl.LocalDef (_, t, _) -> lift n t
         in
-        Def (inject body, [||])
+        Def (inject None body, [||])
       | VarKey id ->
         let def = Environ.lookup_named id env in
         shortcut_irrelevant info
@@ -770,22 +854,160 @@ end = struct
     Table.add tab ref v; v
 end
 
-type clos_tab = Table.t
+type step_kind = Beta | Delta | Match | Fix
 
-let create_tab = Table.create
+module RedContext = struct
+  type t = current_context
+
+  let equal (a:t) (b:t) = Option.equal (List.equal GlobRef.UserOrd.equal) a b
+
+  let rec hash_list subhash acc = function
+    | [] -> acc
+    | x :: tl -> hash_list subhash (Hashset.Combine.combine acc (subhash x)) tl
+
+  let hash (a:t) = Option.hash (hash_list GlobRef.UserOrd.hash 0) a
+end
+
+module RedContextTbl = Hashtbl.Make(RedContext)
+
+type recorded_steps = {
+  mutable betas : int;
+  mutable deltas : int;
+  mutable matches : int;
+  mutable fixpoints : int;
+  mutable seconds : float;
+}
+
+let empty_recorded_steps () = {
+  betas = 0;
+  deltas = 0;
+  matches = 0;
+  fixpoints = 0;
+  seconds = 0.;
+}
+
+let add_step record : step_kind -> unit = function
+  | Beta -> record.betas <- 1 + record.betas
+  | Delta -> record.deltas <- 1 + record.deltas
+  | Match -> record.matches <- 1 + record.matches
+  | Fix -> record.fixpoints <- 1 + record.fixpoints
+
+let global_steps = ref None
+
+type clos_tab = {
+  tab : Table.t;
+  recorded_steps : recorded_steps RedContextTbl.t option;
+  last_time : (current_context * float) ref option;
+}
+
+let gettime = Unix.gettimeofday
+
+type profile_mode = StepsOnly | StepsAndTime
+
+let create_tab ?profiling () = {
+  tab = Table.create ();
+  recorded_steps = if Option.has_some profiling then Some (RedContextTbl.create 17) else None;
+  last_time = (match profiling with
+      | None | Some StepsOnly -> None
+      | Some StepsAndTime -> Some (ref (None, gettime())));
+}
+
+let sample_rate = ref (1,1)
+
+let update_time ?(force=false) tab ctx =
+  if Coq_config.lazy_profile then
+  match tab.last_time with
+  | None -> ()
+  | Some last_time ->
+    let ctx0, t0 = !last_time in
+    let should_update = if force then true
+      else
+        let num, denum = !sample_rate in
+        (num = denum || Random.int denum < num)
+        && not (ctx0 == ctx || RedContext.equal ctx0 ctx)
+    in
+    if not should_update then ()
+    else begin
+      let records = Option.get tab.recorded_steps in
+      let record = match RedContextTbl.find_opt records ctx0 with
+        | Some record -> record
+        | None ->
+          let record = empty_recorded_steps () in
+          RedContextTbl.add records ctx0 record;
+          record
+      in
+      let t1 = gettime () in
+      record.seconds <- record.seconds +. (t1 -. t0);
+      last_time := (ctx, t1)
+    end
+
+module RecordedSteps = struct
+  (* immutable version for the API *)
+  type t = {
+    betas : int;
+    deltas : int;
+    matches : int;
+    fixpoints : int;
+    seconds : float;
+  }
+
+  let copy (steps:recorded_steps) : t = {
+    betas = steps.betas;
+    deltas = steps.deltas;
+    matches = steps.matches;
+    fixpoints = steps.fixpoints;
+    seconds = steps.seconds;
+  }
+
+  let empty_steps : t = {
+    betas = 0;
+    deltas = 0;
+    matches = 0;
+    fixpoints = 0;
+    seconds = 0.;
+  }
+
+  let add_steps (a:t) (b:t) : t = {
+    betas = a.betas + b.betas;
+    deltas = a.deltas + b.deltas;
+    matches = a.matches + b.matches;
+    fixpoints = a.fixpoints + b.fixpoints;
+    seconds = a.seconds +. b.seconds;
+  }
+
+  let has_recorded_steps tab =
+    match tab.recorded_steps with
+    | None -> false
+    | Some record -> RedContextTbl.length record > 0
+
+  let globally_record_steps () = global_steps := Some (RedContextTbl.create 57)
+
+  let get_global_steps () =
+    match !global_steps with
+    | None -> []
+    | Some record -> RedContextTbl.to_seq record |> Seq.map (on_snd copy) |> List.of_seq
+
+  let get_recorded_steps tab =
+    match tab.recorded_steps with
+    | None -> []
+    | Some record -> RedContextTbl.to_seq record |> Seq.map (on_snd copy) |> List.of_seq
+
+  let sample_rate = sample_rate
+
+end
 
 (************************************************************************)
 
 (** Hand-unrolling of the map function to bypass the call to the generic array
     allocation *)
-let mk_clos_vect env v = match v with
+let mk_clos_vect ctx env v = match v with
 | [||] -> [||]
-| [|v0|] -> [|mk_clos env v0|]
-| [|v0; v1|] -> [|mk_clos env v0; mk_clos env v1|]
-| [|v0; v1; v2|] -> [|mk_clos env v0; mk_clos env v1; mk_clos env v2|]
+| [|v0|] -> [|mk_clos ctx env v0|]
+| [|v0; v1|] -> [|mk_clos ctx env v0; mk_clos ctx env v1|]
+| [|v0; v1; v2|] -> [|mk_clos ctx env v0; mk_clos ctx env v1; mk_clos ctx env v2|]
 | [|v0; v1; v2; v3|] ->
-  [|mk_clos env v0; mk_clos env v1; mk_clos env v2; mk_clos env v3|]
-| v -> Array.Fun1.map mk_clos env v
+  [|mk_clos ctx env v0; mk_clos ctx env v1; mk_clos ctx env v2; mk_clos ctx env v3|]
+| v -> Array.Fun1.map (fun (ctx,env) v -> mk_clos ctx env v) (ctx,env) v
 
 let rec subst_constr (subst,usubst as e) c =
   let c = Vars.map_constr_relevance (usubst_relevance e) c in
@@ -838,7 +1060,7 @@ let rec subst_constr (subst,usubst as e) c =
     where [comp_subs lfts σ] returns a constr substitution,
     that can be applied to [v] *)
 let rec to_constr lfts v =
-  match v.term with
+  match fterm v with
     | FRel i -> mkRel (reloc_rel i lfts)
     | FFlex (RelKey p) -> mkRel (reloc_rel p lfts)
     | FFlex (VarKey x) -> mkVar x
@@ -985,59 +1207,55 @@ let lift_union k = function
   | HigherOrder (n, v) -> HigherOrder (n, relift_fconstr (el_liftn n (el_shft k el_id)) v)
 
 let rec resubst subs v =
-  match v.term with
+  match fterm v with
   | FRel i ->
     begin match clos_rel subs i with
     | Regular v -> v
     | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
     end
   | FApp (f,ve) ->
-    begin match [@ocaml.warning "-4"] f.term with
+    begin match [@ocaml.warning "-4"] fterm f with
     | FRel i ->
       let args = Array.Fun1.map resubst subs ve in
       begin match clos_rel subs i with
-      | Regular t -> { v with fid=default_fid; term = FApp (t, args) }
+      | Regular t -> with_term v @@ FApp (t, args)
       | HigherOrder (nargs, term) ->
         let subs', args = Array.chop nargs args in
         let subs' = Array.fold_left (fun s v -> subs_cons (Regular v) s) (subs_id 0) subs' in
         let head = resubst subs' term in
-        { v with fid=default_fid; term = FApp (head, args) }
+        with_term v @@ FApp (head, args)
       end
     | _ ->
-      { v with fid=default_fid; term =
-          FApp (resubst subs f,
-                Array.Fun1.map resubst subs ve) }
+      with_term v @@ FApp (resubst subs f,
+                Array.Fun1.map resubst subs ve)
     end
   | FCaseT (ci, u, pms, p, c, ve, env) ->
     let env = comp_subs subs env in
-    { v with fid=default_fid; term = FCaseT (ci, u, pms, p, resubst subs c, ve, env) }
+    with_term v @@ FCaseT (ci, u, pms, p, resubst subs c, ve, env)
   | FCaseInvert (ci, u, pms, p, indices, c, ve, env) ->
     let env = comp_subs subs env in
     let indices = Array.Fun1.map resubst subs indices in
-    { v with fid=default_fid; term = FCaseInvert (ci, u, pms, p, indices, resubst subs c, ve, env) }
+    with_term v @@ FCaseInvert (ci, u, pms, p, indices, resubst subs c, ve, env)
   | FFix (fx, e) ->
     let e = comp_subs subs e in
-    { v with fid=default_fid; term = FFix (fx, e) }
+    with_term v @@ FFix (fx, e)
   | FCoFix (cfx, e) ->
     let e = comp_subs subs e in
-    { v with fid=default_fid; term = FCoFix (cfx, e) }
+    with_term v @@ FCoFix (cfx, e)
   | FProj (p, r, c) ->
-    { v with fid=default_fid; term =
-      FProj (p, r, resubst subs c) }
+    with_term v @@ FProj (p, r, resubst subs c)
   | FLambda (len, tys, f, e) ->
     let e = comp_subs subs e in
-    { v with fid=default_fid; term = FLambda (len, tys, f, e) }
+    with_term v @@ FLambda (len, tys, f, e)
   | FProd (n, t, c, e) ->
     let e = comp_subs subs e in
-    { v with fid=default_fid; term = FProd (n, resubst subs t, c, e) }
+    with_term v @@ FProd (n, resubst subs t, c, e)
   | FLetIn (n, b, t, f, e) ->
     let e = comp_subs subs e in
-    { v with fid=default_fid; term =
-      FLetIn (n, resubst subs b, resubst subs t, f, e) }
+    with_term v @@ FLetIn (n, resubst subs b, resubst subs t, f, e)
   | FEvar (ev, args, env, repack) ->
     let env = comp_subs subs env in
-    { v with fid=default_fid; term =
-      FEvar (ev, args, env, repack) }
+    with_term v @@ FEvar (ev, args, env, repack)
   | FLIFT (k, a) ->
     resubst (subs_popn k subs) a
 
@@ -1045,17 +1263,14 @@ let rec resubst subs v =
     let subs = subs_popn lft subs in
     let t = Parray.map (resubst subs) t in
     let ty = resubst subs ty in
-    { v with fid=default_fid; term =
-      FArray (u, t, ty, 0) }
+    with_term v @@ FArray (u, t, ty, 0)
 
   | FConstruct (c, args) ->
-    { v with term =
-      FConstruct (c, Array.Fun1.map resubst subs args) }
+    with_term v @@ FConstruct (c, Array.Fun1.map resubst subs args)
 
   | FCLOS (t,env) ->
     let env = comp_subs subs env in
-    { v with fid=default_fid; term =
-      FCLOS (t, env) }
+    with_term v @@ FCLOS (t, env)
 
   | FFlex (RelKey _) -> v (* outside the substitution *)
   | FFlex (ConstKey _ | VarKey _) | FInd _ | FAtom _ | FInt _ | FFloat _ | FString _ -> v
@@ -1079,38 +1294,38 @@ let rec fstrong unfreeze_fun lfts v =
 
 let mkFApp h args =
   if CArray.is_empty args then h
-  else match[@warning "-4"] h.term with
+  else match[@warning "-4"] fterm h with
     | FConstruct (c, args0) ->
       let args = if CArray.is_empty args0 then args else Array.append args0 args in
-      {fid=default_fid; mark=Cstr; term=FConstruct(c, args)}
+      mkf None Cstr @@ FConstruct(c, args)
     | _ ->
       (* don't bother collapsing FApp nodes *)
-      {fid=default_fid; mark=neutr h.mark; term=FApp(h,args)}
+      mkf None (neutr (fmark h)) @@ FApp(h,args)
 
 let rec zip m stk =
   match stk with
     | [] -> m
     | Zapp args :: s -> zip (mkFApp m args) s
     | ZcaseT(ci, u, pms, p, br, e)::s ->
-        let t = FCaseT(ci, u, pms, p, m, br, e) in
-        let mark = (neutr m.mark) in
-        zip {fid=default_fid; mark; term=t} s
+        let t = FCaseT(cval ci, u, pms, p, m, br, e) in
+        let mark = (neutr (fmark m)) in
+        zip (mkf (cctx ci) mark t) s
     | Zproj (p,r) :: s ->
-        let mark = (neutr m.mark) in
-        zip {fid=default_fid; mark; term=FProj(Projection.make p true,r,m)} s
+        let mark = (neutr (fmark m)) in
+        zip (mkf (cctx p) mark @@ FProj(Projection.make (cval p) true,r,m)) s
     | Zfix(fx,par)::s ->
         zip fx (par @ append_stack [|m|] s)
     | Zshift(n)::s ->
         zip (lift_fconstr n m) s
     | Zupdate(rf)::s ->
       (** The stack contains [Zupdate] marks only if in sharing mode *)
-        let () = update rf m.mark m.term in
+        let () = update_with rf m in
         zip rf s
-    | Zprimitive(_op,c,rargs,kargs)::s ->
+    | Zprimitive(op,c,rargs,kargs)::s ->
       let args = List.rev_append rargs (m::List.map snd kargs) in
-      let f = {fid=default_fid; mark = Red; term = FFlex (ConstKey c)} in
+      let f = mkf (cctx op) Red @@ FFlex (ConstKey c) in
       (* don't need to mkFApp because not a constructor *)
-      zip {fid=default_fid; mark=(neutr m.mark); term = FApp (f, Array.of_list args)} s
+      zip (mkf (cctx op) (neutr (fmark m)) @@ FApp (f, Array.of_list args)) s
 
 let fapp_stack (m,stk) = zip m stk
 
@@ -1134,7 +1349,7 @@ let strip_update_shift_absorb_app head stk =
         strip_rec (mkFApp h args) s
     | Zupdate(m)::s ->
       (** The stack contains [Zupdate] marks only if in sharing mode *)
-        let () = update m h.mark h.term in
+        let () = update_with m h in
         strip_rec m s
     | ((ZcaseT _ | Zproj _ | Zfix _ | Zprimitive _) :: _ | []) as stk ->
       (* depth and rstk only matter for cofix *)
@@ -1157,28 +1372,27 @@ let strip_update_shift (head, stk) =
       let n, s = strip_rec (lift_fconstr k h) s in
       n + k, s
     | Zupdate m :: s ->
-      let () = update m h.mark h.term in
+      let () = update_with m h in
       strip_rec m s
-    | Zprimitive (op, c, rargs, kargs) as z :: s ->
+    | Zprimitive (ctxop, c, rargs, kargs) as z :: s ->
       let n, s = strip_rec (zip h [z]) s in
       let rargs = List.map (lift_fconstr n) rargs in
       let kargs = List.map (fun (kd, arg) -> kd, lift_fconstr n arg) kargs in
-      n, Zprimitive (op, c, rargs, kargs) :: s
+      n, Zprimitive (ctxop, c, rargs, kargs) :: s
     | (Zfix _ :: _ | []) as s -> 0, s
       (* We can reduce under a fix using the regular mechanism,
          so no need to remove lifts after them. *)
   in
   (* Apply a lift on a head (result of knh),
      such that rewrite rule head matcher finds shape. *)
-  let lift_head n h = match h.term with
+  let lift_head n h = match fterm h with
     | FInd _ | FFlex (ConstKey _ | VarKey _) | FAtom _
     | FInt _ | FFloat _ | FString _ | FIrrelevant -> h
     | FConstruct _ | FRel _ | FLambda _
     | FFlex (RelKey _) | FLetIn _ | FEvar _ | FCaseInvert _
     | FFix _ | FCoFix _ | FProj _ -> lift_fconstr n h
     | FProd (na, ty, c, e) ->
-      { h with fid=default_fid; term =
-        FProd (na, lift_fconstr n ty, c, usubs_shft (n, e)) }
+      with_term h @@ FProd (na, lift_fconstr n ty, c, usubs_shft (n, e))
     | FArray (u, t, ty, lft) ->
       let n = n + lft in
       if Int.equal n 0 then
@@ -1186,7 +1400,7 @@ let strip_update_shift (head, stk) =
       else
         let t = Parray.map (lft_fconstr n) t in
         let ty = lft_fconstr n ty in
-        { h with fid=default_fid; term = FArray (u, t, ty, 0) }
+        with_term h @@ FArray (u, t, ty, 0)
     | FLOCKED | FCLOS _ | FApp _ | FCaseT _ | FLIFT _ -> assert false
   in
   let n, stk = strip_rec head stk in
@@ -1201,7 +1415,7 @@ let strip_update_shift_app_red head stk =
         strip_rec (Zapp args :: rstk) (mkFApp h args) depth s
     | Zupdate(m)::s ->
       (** The stack contains [Zupdate] marks only if in sharing mode *)
-        let () = update m h.mark h.term in
+        let () = update_with m h in
         strip_rec rstk m depth s
     | ((ZcaseT _ | Zproj _ | Zfix _ | Zprimitive _) :: _ | []) as stk ->
       (* depth and rstk only matter for cofix *)
@@ -1210,11 +1424,11 @@ let strip_update_shift_app_red head stk =
   strip_rec [] head 0 stk
 
 let strip_update_shift_app head stack =
-  assert (not (is_red head.mark));
+  assert (not (is_red (fmark head)));
   strip_update_shift_app_red head stack
 
 let get_nth_arg head n stk =
-  assert (not (is_red head.mark));
+  assert (not (is_red (fmark head)));
   let rec strip_rec rstk h n = function
     | Zshift(k) as e :: s ->
         strip_rec (e::rstk) (lift_fconstr k h) n s
@@ -1231,7 +1445,7 @@ let get_nth_arg head n stk =
           (Some (stk', args.(n)), append_stack aft s')
     | Zupdate(m)::s ->
         (** The stack contains [Zupdate] mark only if in sharing mode *)
-        let () = update m h.mark h.term in
+        let () = update_with m h in
         strip_rec rstk m n s
     | ((ZcaseT _ | Zproj _ | Zfix _ | Zprimitive _) :: _ | []) as s -> (None, List.rev rstk @ s) in
   strip_rec [] head n stk
@@ -1249,13 +1463,13 @@ let usubs_consv v s =
 
 (* Beta reduction: look for an applied argument in the stack.
    Since the encountered update marks are removed, h must be a whnf *)
-let rec get_args n tys f e = function
+let rec get_args ctx n tys f e = function
     | Zupdate r :: s ->
         (** The stack contains [Zupdate] mark only if in sharing mode *)
-        let () = update r Cstr (FLambda(n,tys,f,e)) in
-        get_args n tys f e s
+        let () = update r Cstr ctx (FLambda(n,tys,f,e)) in
+        get_args ctx n tys f e s
     | Zshift k :: s ->
-        get_args n tys f (usubs_shft (k,e)) s
+        get_args ctx n tys f (usubs_shft (k,e)) s
     | Zapp l :: s ->
         let na = Array.length l in
         if n == na then (Inl (usubs_consn l 0 na e), s)
@@ -1264,9 +1478,9 @@ let rec get_args n tys f e = function
           (Inl (usubs_consn l 0 n e), Zapp eargs :: s)
         else (* more lambdas *)
           let etys = List.skipn na tys in
-          get_args (n-na) etys f (usubs_consn l 0 na e) s
+          get_args ctx (n-na) etys f (usubs_consn l 0 na e) s
     | ((ZcaseT _ | Zproj _ | Zfix _ | Zprimitive _) :: _ | []) as stk ->
-      (Inr {fid=default_fid; mark=Cstr; term=FLambda(n,tys,f,e)}, stk)
+      (Inr (mkf ctx Cstr @@ FLambda(n,tys,f,e)), stk)
 
 (* Eta expansion: add a reference to implicit surrounding lambda at end of stack *)
 let rec eta_expand_stack info na = function
@@ -1276,7 +1490,7 @@ let rec eta_expand_stack info na = function
   | [] ->
     let arg =
       if is_irrelevant info na.binder_relevance then mk_irrelevant
-      else {fid=default_fid; mark = Ntrl; term = FRel 1}
+      else mkf None Ntrl @@ FRel 1
     in
     [Zshift 1; Zapp [|arg|]]
 
@@ -1307,13 +1521,14 @@ let get_native_args op c stk =
            Zapp (Array.of_list eargs) :: s')
         | rnargs, kargs, _ ->
           (* head of h is not constructor -> no need to mkFApp *)
-          strip_rec rnargs {fid=default_fid; mark = h.mark;term=FApp(h, args)} depth kargs s'
+          strip_rec rnargs (mkf None (fmark h) @@ FApp(h, args)) depth kargs s'
       end
     | Zupdate(m) :: s ->
-      let () = update m h.mark h.term in
+      let () = update_with m h in
       strip_rec rnargs m depth  kargs s
     | (Zprimitive _ | ZcaseT _ | Zproj _ | Zfix _) :: _ | [] -> assert false
-  in strip_rec [] {fid=default_fid; mark = Red; term = FFlex(ConstKey c)} 0 kargs stk
+  in strip_rec [] (mkf None Red @@ FFlex(ConstKey c)) 0 kargs stk
+(* not sure about ctx=None here *)
 
 let get_native_args1 op c stk =
   match get_native_args op c stk with
@@ -1348,7 +1563,7 @@ let inductive_subst mib u pms =
     subs_cons (Regular pms.(i)) subs
   | RelDecl.LocalDef (_, c, _) :: ctx ->
     let subs = mk_pms i ctx in
-    subs_cons (Regular (mk_clos (subs,u) c)) subs
+    subs_cons (Regular (mk_clos None (subs,u) c)) subs
   in
   mk_pms (Array.length pms - 1) mib.mind_params_ctxt, u
 
@@ -1361,7 +1576,7 @@ let args_subst ind_subst ctx args e =
       let c = args.(i) in
       aux (usubs_cons c args_subst) (usubs_cons c ind_subst) (succ i) ctx
     | RelDecl.LocalDef (_, b, _) :: ctx ->
-      let c = mk_clos ind_subst b in
+      let c = mk_clos None ind_subst b in
       aux (usubs_cons c args_subst) (usubs_cons c ind_subst) i ctx
   in
   aux e ind_subst 0 (List.rev ctx)
@@ -1371,7 +1586,7 @@ let esubst_of_context ctx args e =
   | [] -> lft, e
   | None :: ctx -> aux (lft + 1) (usubs_lift e) (usubs_lift args) ctx
   | Some c :: ctx ->
-    let c = mk_clos args c in
+    let c = mk_clos None args c in
     aux lft (usubs_cons c e) (usubs_cons c args) ctx
   in
   aux 0 e args (List.rev ctx)
@@ -1394,7 +1609,7 @@ let get_branch infos ci pms ((ind, c), u) args br e =
     let mip = mib.mind_packets.(snd ind) in
     let (ctx, _) = mip.mind_nf_lc.(i) in
     let ctx, _ = List.chop mip.mind_consnrealdecls.(i) ctx in
-    let ind_subst = inductive_subst mib u (Array.map (mk_clos e) pms) in
+    let ind_subst = inductive_subst mib u (Array.map (mk_clos None e) pms) in
     let e = args_subst ind_subst ctx args e in
     (br, e)
 
@@ -1427,9 +1642,9 @@ let eta_expand_ind_stack env (ind,u) args m' =
       then raise Not_found (* partially applied constructor (missing non-param arguments) *)
     in
     let hstack = Array.map (fun (p,r) ->
-        { fid=default_fid;
-          mark = Red; (* right can't be a constructor though *)
-          term = FProj (Projection.make p true, UVars.subst_instance_relevance u r, right) })
+        mkf (fctx @@ fst m') (* not sure about ctx here *)
+          Red (* right can't be a constructor though *)
+        @@ FProj (Projection.make p true, UVars.subst_instance_relevance u r, right))
         projs
     in
     [Zapp argss], [Zapp hstack]
@@ -1443,18 +1658,16 @@ let eta_expand_ind_stack env (ind,u) args m' =
  *    -> (S. FCLOS(F0,S) . ... . FCLOS(Fn-1,S), Ti)
  *)
 (* does not deal with FLIFT *)
-let contract_fix_vect fix =
+let contract_fix_vect ctx fix =
   let (thisbody, make_body, env, nfix) =
     match [@ocaml.warning "-4"] fix with
       | FFix (((reci,i),(_,_,bds as rdcl)),env) ->
           (bds.(i),
-           (fun j -> { fid=default_fid; mark = Cstr;
-                       term = FFix (((reci,j),rdcl),env) }),
+           (fun j -> mkf ctx Cstr @@ FFix (((reci,j),rdcl),env)),
            env, Array.length bds)
       | FCoFix ((i,(_,_,bds as rdcl)),env) ->
           (bds.(i),
-           (fun j -> { fid=default_fid; mark = Cstr;
-                       term = FCoFix ((j,rdcl),env) }),
+           (fun j -> mkf ctx Cstr @@ FCoFix ((j,rdcl),env)),
            env, Array.length bds)
       | _ -> assert false
   in
@@ -1464,10 +1677,10 @@ let contract_fix_vect fix =
   in
   (on_fst (fun env -> mk_subs env 0) env, thisbody)
 
-let unfold_projection info p r =
+let unfold_projection info ctx p r =
   if red_projection info.i_flags p
   then
-    Some (Zproj (Projection.repr p, r))
+    Some (Zproj (mkc ctx @@ Projection.repr p, r))
   else None
 
 (************************************************************************)
@@ -1485,27 +1698,27 @@ module FNativeEntries =
 
     let mk_construct c =
       (* All constructors used in primitive functions are relevant *)
-      { fid=default_fid; mark = Cstr; term = FConstruct (UVars.in_punivs c, [||]) }
+      mkf None Cstr @@ FConstruct (UVars.in_punivs c, [||])
 
     let get = Array.get
 
     let get_int () e =
-      match [@ocaml.warning "-4"] e.term with
+      match [@ocaml.warning "-4"] fterm e with
       | FInt i -> i
       | _ -> assert false
 
     let get_float () e =
-      match [@ocaml.warning "-4"] e.term with
+      match [@ocaml.warning "-4"] fterm e with
       | FFloat f -> f
       | _ -> assert false
 
     let get_string () e =
-      match [@ocaml.warning "-4"] e.term with
+      match [@ocaml.warning "-4"] fterm e with
       | FString s -> s
       | _ -> assert false
 
     let get_parray () e =
-      match [@ocaml.warning "-4"] e.term with
+      match [@ocaml.warning "-4"] fterm e with
       | FArray (_u,t,_ty,lft) -> lft, t
       | _ -> assert false
 
@@ -1513,7 +1726,7 @@ module FNativeEntries =
 
     let lift n e = lift_fconstr n e
 
-    let dummy = {fid=default_fid; mark = Ntrl; term = FRel 0}
+    let dummy = mkf None Ntrl @@ FRel 0
 
     let current_retro = ref Retroknowledge.empty
     let defined_int = ref false
@@ -1523,7 +1736,7 @@ module FNativeEntries =
       match retro.Retroknowledge.retro_int63 with
       | Some c ->
         defined_int := true;
-        fint := { fid=default_fid; mark = Ntrl; term = FFlex (ConstKey (UVars.in_punivs c)) }
+        fint := mkf None Ntrl @@ FFlex (ConstKey (UVars.in_punivs c))
       | None -> defined_int := false
 
     let defined_float = ref false
@@ -1533,7 +1746,7 @@ module FNativeEntries =
       match retro.Retroknowledge.retro_float64 with
       | Some c ->
         defined_float := true;
-        ffloat := { fid=default_fid; mark = Ntrl; term = FFlex (ConstKey (UVars.in_punivs c)) }
+        ffloat := mkf None Ntrl @@ FFlex (ConstKey (UVars.in_punivs c))
       | None -> defined_float := false
 
     let defined_string = ref false
@@ -1543,7 +1756,7 @@ module FNativeEntries =
       match retro.Retroknowledge.retro_string with
       | Some c ->
         defined_string := true;
-        fstring := { fid=default_fid; mark = Ntrl; term = FFlex (ConstKey (UVars.in_punivs c)) }
+        fstring := mkf None Ntrl @@ FFlex (ConstKey (UVars.in_punivs c))
       | None -> defined_string := false
 
     let defined_bool = ref false
@@ -1594,7 +1807,7 @@ module FNativeEntries =
         fLt := mk_construct cLt;
         fGt := mk_construct cGt;
         let (icmp, _) = cEq in
-        fcmp := { fid=default_fid; mark = Ntrl; term = FInd (UVars.in_punivs icmp) }
+        fcmp := mkf None Ntrl @@ FInd (UVars.in_punivs icmp)
       | None -> defined_cmp := false
 
     let defined_f_cmp = ref false
@@ -1703,15 +1916,15 @@ module FNativeEntries =
 
     let mkInt env i =
       check_int env;
-      { fid=default_fid; mark = Cstr; term = FInt i }
+      mkf None Cstr @@ FInt i
 
     let mkFloat env f =
       check_float env;
-      { fid=default_fid; mark = Cstr; term = FFloat f }
+      mkf None Cstr @@ FFloat f
 
     let mkString env s =
       check_string env;
-      { fid=default_fid; mark = Cstr; term = FString s }
+      mkf None Cstr @@ FString s
 
     let mkBool env b =
       check_bool env;
@@ -1796,7 +2009,7 @@ module FNativeEntries =
 
     let mkArray env u t ty =
       check_array env;
-      { fid=default_fid; mark = Cstr; term = FArray (u,t,ty,0)}
+      mkf None Cstr @@ FArray (u,t,ty,0)
 
   end
 
@@ -1815,7 +2028,7 @@ let rec skip_irrelevant_stack info stk = match stk with
 | Zprimitive _ :: _ -> assert false (* no irrelevant primitives so far *)
 | Zupdate m :: s ->
   (** The stack contains [Zupdate] marks only if in sharing mode *)
-  let () = update m mk_irrelevant.mark mk_irrelevant.term in
+  let () = update m Cstr None FIrrelevant in
   skip_irrelevant_stack info s
 
 let is_irrelevant_constructor infos ((ind,_),u) =
@@ -1826,32 +2039,33 @@ let is_irrelevant_constructor infos ((ind,_),u) =
    atom or a subterm that may produce a redex (abstraction,
    constructor, cofix, letin, constant), or a neutral term (product,
    inductive) *)
-let rec knh info m stk =
-  match m.term with
-    | FLIFT(k,a) -> knh info a (zshift k stk)
-    | FCLOS(t,e) -> knht info e t (zupdate info m stk)
+let rec knh info tab m stk =
+  let () = update_time tab (fctx m) in
+  match fterm m with
+    | FLIFT(k,a) -> knh info tab a (zshift k stk)
+    | FCLOS(t,e) -> knht info tab e (fctx m) t (zupdate info m stk)
     | FLOCKED -> assert false
-    | FApp(a,b) -> knh info a (append_stack b (zupdate info m stk))
+    | FApp(a,b) -> knh info tab a (append_stack b (zupdate info m stk))
     | FCaseT(ci,u,pms,(_,r as p),t,br,e) ->
       let r' = usubst_relevance e r in
       if is_irrelevant info r' then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        knh info t (ZcaseT(ci,u,pms,p,br,e)::zupdate info m stk)
+        knh info tab t (ZcaseT(mkc (fctx m) ci,u,pms,p,br,e)::zupdate info m stk)
     | FFix (((ri, n), (lna, _, _)), e) ->
       if is_irrelevant info (usubst_relevance e (lna.(n)).binder_relevance) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
         (match get_nth_arg m ri.(n) stk with
-             (Some(pars,arg),stk') -> knh info arg (Zfix(m,pars)::stk')
+             (Some(pars,arg),stk') -> knh info tab arg (Zfix(m,pars)::stk')
            | (None, stk') -> (m,stk'))
     | FProj (p,r,c) ->
       if is_irrelevant info r then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-      (match unfold_projection info p r with
+      (match unfold_projection info (fctx m) p r with
        | None -> (m, stk)
-       | Some s -> knh info c (s :: zupdate info m stk))
+       | Some s -> knh info tab c (s :: zupdate info m stk))
     | FConstruct _ -> strip_update_shift_absorb_app m stk
 
 (* cases where knh stops *)
@@ -1861,80 +2075,81 @@ let rec knh info m stk =
         (m, stk)
 
 (* The same for pure terms *)
-and knht info e t stk =
+and knht info tab e ctx t stk =
+  let () = update_time tab ctx in
   match kind t with
   | Rel n ->
     begin match clos_rel (fst e) n with
-    | Regular v -> knh info v stk
+    | Regular v -> knh info tab v stk
     | HigherOrder _ -> CErrors.anomaly Pp.(str "Uncaught pattern variable")
     end
   | App (f, args) ->
     begin match [@ocaml.warning "-4"] kind f with
     | Rel n ->
-      let args = mk_clos_vect e args in
+      let args = mk_clos_vect ctx e args in
       begin match clos_rel (fst e) n with
-      | Regular t -> knh info t (append_stack args stk)
+      | Regular t -> knh info tab t (append_stack args stk)
       | HigherOrder (nargs, term) ->
         let subs', args = Array.chop nargs args in
         let id = subs_id (Range.length info.i_relevances) in
         let subs' = Array.fold_left (fun s v -> subs_cons (Regular v) s) id subs' in
         let head = resubst subs' term in
-        knh info head (append_stack args stk)
+        knh info tab head (append_stack args stk)
       end
-    | _ -> knht info e f (append_stack (mk_clos_vect e args) stk)
+    | _ -> knht info tab e ctx f (append_stack (mk_clos_vect ctx e args) stk)
     end
     | Case(ci,u,pms,(_,r as p),NoInvert,t,br) ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        knht info e t (ZcaseT(ci, u, pms, p, br, e)::stk)
+        knht info tab e ctx t (ZcaseT(mkc ctx ci, u, pms, p, br, e)::stk)
     | Case(ci,u,pms,(_,r as p),CaseInvert{indices},t,br) ->
       if is_irrelevant info (usubst_relevance e r) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        let term = FCaseInvert (ci, u, pms, p, (Array.map (mk_clos e) indices), mk_clos e t, br, e) in
-        { fid=default_fid; mark = Red; term }, stk
+        let term = FCaseInvert (ci, u, pms, p, (Array.map (mk_clos ctx e) indices), mk_clos ctx e t, br, e) in
+        mkf ctx Red term, stk
     | Fix (((_, n), (lna, _, _)) as fx) ->
       if is_irrelevant info (usubst_relevance e (lna.(n)).binder_relevance) then
         (mk_irrelevant, skip_irrelevant_stack info stk)
       else
-        knh info { fid=default_fid; mark = Cstr; term = FFix (fx, e) } stk
-    | Cast(a,_,_) -> knht info e a stk
+        knh info tab (mkf ctx Cstr @@ FFix (fx, e)) stk
+    | Cast(a,_,_) -> knht info tab e ctx a stk
     | Proj (p, r, c) ->
       let r = usubst_relevance e r in
       if is_irrelevant info r then
         (mk_irrelevant, skip_irrelevant_stack info stk)
-      else begin match unfold_projection info p r with
-      | None -> ({ fid=default_fid; mark = Red; term = FProj (p, r, mk_clos e c) }, stk)
-      | Some s -> knht info e c (s :: stk)
+      else begin match unfold_projection info ctx p r with
+      | None -> (mkf ctx Red @@ FProj (p, r, mk_clos ctx e c), stk)
+      | Some s -> knht info tab e ctx c (s :: stk)
       end
-    | Construct _ -> knh info (mk_clos e t) stk
-    | (Ind _|Const _|Var _|Meta _ | Sort _ | Int _|Float _|String _) -> (mk_clos e t, stk)
+    | Construct _ -> knh info tab (mk_clos ctx e t) stk
+    | (Ind _|Const _|Var _|Meta _ | Sort _ | Int _|Float _|String _) -> (mk_clos ctx e t, stk)
     | CoFix cfx ->
-      { fid=default_fid; mark = Cstr; term = FCoFix (cfx,e) }, stk
-    | Lambda _ -> { fid=default_fid; mark = Cstr ; term = mk_lambda e t }, stk
+      mkf ctx Cstr @@ FCoFix (cfx,e), stk
+    | Lambda _ -> mkf ctx Cstr @@ mk_lambda e t, stk
     | Prod (n, t, c) ->
-      { fid=default_fid; mark = Ntrl; term = FProd (n, mk_clos e t, c, e) }, stk
+      mkf ctx Ntrl @@ FProd (n, mk_clos ctx e t, c, e), stk
     | LetIn (n,b,t,c) ->
-      { fid=default_fid; mark = Red; term = FLetIn (n, mk_clos e b, mk_clos e t, c, e) }, stk
+      mkf ctx Red @@ FLetIn (n, mk_clos ctx e b, mk_clos ctx e t, c, e), stk
     | Evar ev ->
       begin match info.i_cache.i_sigma.evar_expand ev with
-      | EvarDefined c -> knht info e c stk
+      | EvarDefined c -> knht info tab e ctx c stk
       | EvarUndefined (evk, args) ->
         assert (UVars.Instance.is_empty (snd e));
         if info.i_cache.i_mode = Conversion && info.i_cache.i_sigma.evar_irrelevant ev then
           (mk_irrelevant, skip_irrelevant_stack info stk)
         else
           let repack = info.i_cache.i_sigma.evar_repack in
-          { fid=default_fid; mark = Ntrl; term = FEvar (evk, args, e, repack) }, stk
+          mkf ctx Ntrl @@ FEvar (evk, args, e, repack), stk
       end
     | Array(u,t,def,ty) ->
       let u = usubst_instance e u in
       let len = Array.length t in
-      let ty = mk_clos e ty in
-      let t = Parray.init (Uint63.of_int len) (fun i -> mk_clos e t.(i)) (mk_clos e def) in
+      let ty = mk_clos ctx e ty in
+      let t = Parray.init (Uint63.of_int len) (fun i -> mk_clos ctx e t.(i)) (mk_clos ctx e def) in
       let term = FArray (u,t,ty,0) in
-      knh info { fid=default_fid; mark = Cstr; term } stk
+      knh info tab (mkf ctx Cstr term) stk
 
 (************************************************************************)
 
@@ -1943,9 +2158,9 @@ let conv : (clos_infos -> clos_tab -> fconstr -> fconstr -> bool) ref
 let set_conv f = conv := f
 
 type ('a, 'b) reduction = {
-  red_ret : clos_infos -> Table.t -> pat_state:'b -> ?failed:bool -> (fconstr * stack) -> 'a;
-  red_kni : clos_infos -> Table.t -> pat_state:'b -> fconstr -> stack -> 'a;
-  red_knit : clos_infos -> Table.t -> pat_state:'b -> usubs -> Constr.t -> stack -> 'a;
+  red_ret : clos_infos -> clos_tab -> pat_state:'b -> ?failed:bool -> (fconstr * stack) -> 'a;
+  red_kni : clos_infos -> clos_tab -> pat_state:'b -> fconstr -> stack -> 'a;
+  red_knit : clos_infos -> clos_tab -> pat_state:'b -> usubs -> current_context -> Constr.t -> stack -> 'a;
 }
 
 type (_, _) escape =
@@ -1961,10 +2176,10 @@ type _ depth =
   | Nil: (fconstr * stack, 'ret) escape -> 'ret depth
   | Cons: resume_state * 'ret depth -> 'ret depth
 
-val match_symbol : ('a, 'a depth) reduction -> clos_infos -> Table.t ->
+val match_symbol : ('a, 'a depth) reduction -> clos_infos -> clos_tab ->
   pat_state:'a depth -> table_key -> UVars.Instance.t * bool * machine_rewrite_rule list -> stack -> 'a
 
-val match_head : ('a, 'a depth) reduction -> clos_infos -> Table.t ->
+val match_head : ('a, 'a depth) reduction -> clos_infos -> clos_tab ->
   pat_state:'a depth -> resume_state -> fconstr -> stack -> 'a
 
 end =
@@ -2075,7 +2290,7 @@ let rec match_main : type a. (a, a depth) reduction -> _ -> _ -> pat_state:a dep
         let subst, qsubst, usubst = Partial_subst.to_arrays subst in
         let subst = Array.fold_right (fun (n, v) s -> subs_cons (HigherOrder (n, v)) s) subst (subs_id 0) in
         let usubst = UVars.Instance.of_array (qsubst, usubst) in
-        let m' = mk_clos (subst, usubst) rhs in
+        let m' = mk_clos None (subst, usubst) rhs in
         begin match pat_state with
         | Nil Yes -> Some (m', stack)
         | _ -> red.red_kni info tab ~pat_state m' stack
@@ -2108,8 +2323,8 @@ and try_unfoldfix red info tab ~pat_state (b, m, stk) =
   match [@ocaml.warning "-4"] stack with
   | Zfix (fx, par) :: s ->
     let stk' = par @ append_stack [|rarg|] s in
-    let (fxe,fxbd) = contract_fix_vect fx.term in
-    red.red_knit info tab ~pat_state fxe fxbd stk'
+    let (fxe,fxbd) = contract_fix_vect (fctx fx) (fterm fx) in
+    red.red_knit info tab ~pat_state fxe (fctx fx) fxbd stk'
   | _ -> red.red_ret info tab ~pat_state ~failed:true (m, stk)
 
 and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth -> _ -> _ -> _ -> _ -> _ -> 'a =
@@ -2133,6 +2348,7 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
       let loc = Array.fold_right2 (fun patterns arg next -> LocArg { patterns; depth; arg; next }) (Array.transpose (Array.map (Status.split_array np) pargs)) args loc in
       match_main red info tab ~pat_state states loc
   | ZcaseT (ci, u, pms, ((pctx, p), _), brs, e) :: s ->
+      let ctx = cctx ci and ci = cval ci in
       let prets, pbrss, elims, states = extract_or_kill4 (function [@ocaml.warning "-4"]
       | PECase (pind, pret, pbrs) :: es, subst ->
         if not @@ QInd.equal (info_env info) pind ci.ci_ind then None else
@@ -2142,7 +2358,7 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
       in
       let mib = Environ.lookup_mind (fst ci.ci_ind) info.i_cache.i_env in
       let mip = mib.mind_packets.(snd ci.ci_ind) in
-      let ind_subst = inductive_subst mib u (Array.map (mk_clos e) pms) in
+      let ind_subst = inductive_subst mib u (Array.map (mk_clos ctx e) pms) in
       let loc = LocStart { elims; depth; stack=s; next } in
       let loc = Array.fold_right_i (fun i patterns next ->
         let brctx, br = brs.(i) in
@@ -2155,7 +2371,7 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
             let ctx = List.map Context.Rel.Declaration.get_value ctx in
             esubst_of_context ctx ind_subst e
         in
-        LocArg { patterns; depth = brdepth+depth; arg = mk_clos br_e br; next })
+        LocArg { patterns; depth = brdepth+depth; arg = mk_clos ctx br_e br; next })
         (Array.transpose (Array.map (Status.split_array (Array.length brs)) pbrss)) loc in
       let pdepth, pred_e =
         if Int.equal mip.mind_nrealargs mip.mind_nrealdecls then
@@ -2168,9 +2384,10 @@ and match_elim : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth ->
           let ctx = None :: List.map get_value ctx in
           esubst_of_context ctx ind_subst e
       in
-      let loc = LocArg { patterns = prets; depth = pdepth + depth; arg = mk_clos pred_e p; next = loc } in
+      let loc = LocArg { patterns = prets; depth = pdepth + depth; arg = mk_clos ctx pred_e p; next = loc } in
       match_main red info tab ~pat_state states loc
   | Zproj (proj', _) :: s ->
+      let proj' = cval proj' in
       let elims, states = extract_or_kill2 (function [@ocaml.warning "-4"]
       | PEProj proj :: es, subst ->
         if not @@ QProjection.Repr.equal (info_env info) proj proj' then None else
@@ -2205,7 +2422,7 @@ and match_arg : 'a. ('a, 'a depth) reduction -> _ -> _ -> pat_state:'a depth -> 
     match_main red info tab ~pat_state states next
 
 and match_head red info tab ~pat_state next depth states patterns t stack =
-  match [@ocaml.warning "-4"] t.term with
+  match [@ocaml.warning "-4"] fterm t with
   | FInd (ind', u) ->
     let elims, states = extract_or_kill2 (function [@ocaml.warning "-4"]
     | (PHInd (ind, pu), elims), psubst ->
@@ -2300,7 +2517,7 @@ and match_head red info tab ~pat_state next depth states patterns t stack =
       ) tysbodyelims states
     in
     let loc = LocStart { elims; depth; stack; next=Continue next } in
-    let loc = LocArg { patterns = pbody; depth = 1 + depth; arg = mk_clos (usubs_lift e) body; next = loc } in
+    let loc = LocArg { patterns = pbody; depth = 1 + depth; arg = mk_clos None (usubs_lift e) body; next = loc } in
     let loc = LocArg { patterns = pty; depth; arg = ty; next = loc } in
     match_main red info tab ~pat_state states loc
   | FLambda (na, ntys, body, e) ->
@@ -2317,9 +2534,9 @@ and match_head red info tab ~pat_state next depth states patterns t stack =
     let ntys, tys' = List.chop na ntys in
     let body = Term.compose_lam (List.rev tys') body in
     let tys = Array.of_list ntys in
-    let tys = Array.mapi (fun n (_, t) -> n, mk_clos (usubs_liftn n e) t) tys in
+    let tys = Array.mapi (fun n (_, t) -> n, mk_clos None (usubs_liftn n e) t) tys in
     let loc = LocStart { elims; depth; stack; next=Continue next } in
-    let loc = LocArg { patterns = pbody; depth = Array.length tys + depth; arg = mk_clos (usubs_liftn na e) body; next = loc } in
+    let loc = LocArg { patterns = pbody; depth = Array.length tys + depth; arg = mk_clos None (usubs_liftn na e) body; next = loc } in
     let loc = Array.fold_right2 (fun patterns (ldepth, arg) next -> LocArg { patterns; depth = ldepth + depth; arg; next }) (Array.transpose (Array.map (Status.split_array na) ptys)) tys loc
     in
     match_main red info tab ~pat_state states loc
@@ -2345,7 +2562,7 @@ let match_symbol red info tab ~pat_state fl (u, b, r) stk =
       | None -> Dead, Ignore
     ) (Array.of_list r)
   in
-  let m = { fid=default_fid; mark = Red; term = FFlex fl } in
+  let m = mkf None Red @@ FFlex fl in
   (* Stack purification is needed before entering the matcher machinery *)
   let _, stack = strip_update_shift (m, stk) in
   let loc = LocStart { elims; depth=0; stack; next = Return (unfold_fix, m, stack) } in
@@ -2358,21 +2575,107 @@ end
 
 type 'a depth = 'a RedPattern.depth
 
+let lazy_trace_flag, lazy_trace = CDebug.create_full ~name:"lazy-trace" ()
+
+let pr_step = function
+  | Beta  -> "beta "
+  | Delta -> "delta"
+  | Match -> "match"
+  | Fix   -> "fix  "
+
+let lazy_trace flag ctx = lazy_trace Pp.(fun () ->
+    hov 2
+      (str (pr_step flag) ++ str " in" ++ spc() ++
+       match ctx with
+       | None | Some [] -> str "top"
+       | Some kns -> prlist_with_sep pr_comma GlobRef.print kns))
+
+let record_step_in records flag ctx =
+  let record = match RedContextTbl.find_opt records ctx with
+    | Some record -> record
+    | None ->
+      let record = empty_recorded_steps () in
+      RedContextTbl.add records ctx record;
+      record
+  in
+  add_step record flag
+
+let record_step tab flag ctx =
+  if Coq_config.lazy_profile then begin
+    update_time tab ctx;
+    let () = match tab.recorded_steps, !global_steps with
+      | None, None -> ()
+      | Some records, None | None, Some records ->
+        let num,denum = !RecordedSteps.sample_rate in
+        (* sample [num / denum] of the steps *)
+        if num = denum || Random.int denum < num then
+          record_step_in records flag ctx
+      | Some records1, Some records2 ->
+        let num,denum = !RecordedSteps.sample_rate in
+        (* sample [num / denum] of the steps *)
+        if num = denum || Random.int denum < num then begin
+          record_step_in records1 flag ctx;
+          record_step_in records2 flag ctx
+        end
+    in
+    lazy_trace flag ctx
+  end
+
+let cons_context fl ctx =
+  let kn = let open GlobRef in
+    match fl with
+    | ConstKey (kn,_) -> Some (ConstRef kn)
+    | VarKey id -> Some (VarRef id)
+    | RelKey _ -> None
+  in
+  match kn with
+  | None -> None
+  | Some kn ->
+    let ctx = match ctx with
+      | None -> Some [kn]
+      | Some ctx -> Some (kn::ctx)
+    in
+    ctx
+
+let push_context fl ctx v =
+  match cons_context fl ctx with
+  | None -> ()
+  | Some _ as ctx ->
+    set_fctx v ctx
+
+let push_context tab fl ctx v =
+  if Option.is_empty !global_steps &&
+     Option.is_empty tab.recorded_steps &&
+     not (CDebug.get_flag lazy_trace_flag)
+  then ()
+  else push_context fl ctx v
+
 (* Computes a weak head normal form from the result of knh. *)
 let rec knr info tab ~pat_state m stk =
-  match m.term with
+  match fterm m with
   | FLambda(n,tys,f,e) when red_set info.i_flags fBETA ->
-      (match get_args n tys f e stk with
-          Inl e', s -> knit info tab ~pat_state e' f s
-        | Inr lam, s -> knr_ret info tab ~pat_state (lam,s))
+      (match get_args (fctx m) n tys f e stk with
+          Inl e', s ->
+          (* XXX should we count 1 step or length(args) steps? *)
+          record_step tab Beta (fctx m);
+          knit info tab ~pat_state e' (fctx m) f s
+        | Inr lam, s ->
+          (* XXX if we count length(args) above we should do so here too *)
+          knr_ret info tab ~pat_state (lam,s))
   | FFlex fl when red_set info.i_flags fDELTA ->
-      (match Table.lookup info tab fl with
-        | Def (v, _) -> kni info tab ~pat_state v stk
+      (* TODO missing record_step for non-Def definitions *)
+      (match Table.lookup info tab.tab fl with
+        | Def (v, _) ->
+          push_context tab fl (fctx m) v;
+          record_step tab Delta (fctx v);
+          kni info tab ~pat_state v stk
         | Primitive op ->
           if check_native_args op stk then
+            let ctx = cons_context fl (fctx m) in
+            let () = record_step tab Delta ctx in
             let c = match fl with ConstKey c -> c | RelKey _ | VarKey _ -> assert false in
             let rargs, a, nargs, stk = get_native_args1 op c stk in
-            kni info tab ~pat_state a (Zprimitive(op,c,rargs,nargs)::stk)
+            kni info tab ~pat_state a (Zprimitive(mkc ctx op,c,rargs,nargs)::stk)
           else
             (* Similarly to fix, partially applied primitives are not Ntrl! *)
             knr_ret info tab ~pat_state (m, stk)
@@ -2385,17 +2688,22 @@ let rec knr info tab ~pat_state m stk =
     begin match [@ocaml.warning "-4"] stk with
     | (Zshift _ | Zupdate _ | Zapp _) :: _ ->
       assert false (* knh / strip_update_shift_absorb_app *)
-    | ZcaseT (ci, _, pms, _, br, e) :: s when use_match ->
+    | ZcaseT(ci,_,pms,_,br,e)::s when use_match ->
+      let case_ctx = cctx ci and ci = cval ci in
       (* instance on the case and instance on the constructor are compatible by typing *)
+      record_step tab Match case_ctx;
       let (br, e) = get_branch info ci pms c args br e in
-      knit info tab ~pat_state e br s
-    | Zfix (fx, par) :: s when use_fix ->
+      knit info tab ~pat_state e case_ctx br s
+    | Zfix(fx,par)::s when use_fix ->
       let stk' = par @ append_stack [|m|] s in
-      let (fxe, fxbd) = contract_fix_vect fx.term in
-      knit info tab ~pat_state fxe fxbd stk'
-    | Zproj (p, _) :: s when use_match ->
+      record_step tab Fix (fctx fx);
+      let (fxe,fxbd) = contract_fix_vect (fctx fx) (fterm fx) in
+      knit info tab ~pat_state fxe (fctx fx) fxbd stk'
+    | Zproj (p,_)::s when use_match ->
+      let proj_ctx = cctx p and p = cval p in
       let rargs = drop_parameters (Projection.Repr.npars p) args in
       let rarg = rargs.(Projection.Repr.arg p) in
+      record_step tab Match proj_ctx;
       kni info tab ~pat_state rarg s
     | _ ->
       if is_irrelevant_constructor info c then
@@ -2409,19 +2717,23 @@ let rec knr info tab ~pat_state m stk =
     else if red_set info.i_flags fCOFIX then
       (match strip_update_shift_app m stk with
         | (_, _, args, (((ZcaseT _|Zproj _)::_) as stk')) ->
-            let (fxe,fxbd) = contract_fix_vect m.term in
-            knit info tab ~pat_state fxe fxbd (args@stk')
+            let (fxe,fxbd) = contract_fix_vect (fctx m) (fterm m) in
+            (* TODO record_step *)
+            knit info tab ~pat_state fxe (fctx m) fxbd (args@stk')
         | (_, _, args, ((Zapp _ | Zfix _ | Zshift _ | Zupdate _ | Zprimitive _) :: _ | [] as s)) ->
             knr_ret info tab ~pat_state (m,args@s))
     else knr_ret info tab ~pat_state (m, stk)
   | FLetIn (_,v,_,bd,e) when red_set info.i_flags fZETA ->
-      knit info tab ~pat_state (usubs_cons v e) bd stk
+      (* TODO record_step *)
+      knit info tab ~pat_state (usubs_cons v e) (fctx m) bd stk
   | FInt _ | FFloat _ | FString _ | FArray _ ->
     (match [@ocaml.warning "-4"] strip_update_shift_app m stk with
-     | (_, m, _, Zprimitive(op,(_,u as c),rargs,nargs)::s) ->
+     | (_, m, _, Zprimitive(ctxop,(_,u as c),rargs,nargs)::s) ->
+       let ctx = cctx ctxop and op = cval ctxop in
        let (rargs, nargs) = skip_native_args (m::rargs) nargs in
        begin match nargs with
-         | [] ->
+       | [] ->
+           let () = record_step tab Match ctx in
            let args = match rargs with
            | [] -> [||]
            | [a] -> [|a|]
@@ -2436,12 +2748,13 @@ let rec knr info tab ~pat_state m stk =
            end
          | (kd,a)::nargs ->
            assert (kd = CPrimitives.Kwhnf);
-           kni info tab ~pat_state a (Zprimitive(op,c,rargs,nargs)::s)
+           kni info tab ~pat_state a (Zprimitive(ctxop,c,rargs,nargs)::s)
              end
      | (depth, _, _, stk) -> knr_ret info tab ~pat_state (m,zshift depth stk))
   | FCaseInvert (ci, u, pms, ((_pnas, p), _r), iv, _c, v, env) when red_set info.i_flags fMATCH ->
+    (* TODO record_step *)
     begin match case_inversion info tab ci u pms p iv v env with
-      | Some c -> knit info tab ~pat_state env c stk
+      | Some c -> knit info tab ~pat_state env (fctx m) c stk
       | None -> knr_ret info tab ~pat_state (m, stk)
     end
   | FIrrelevant ->
@@ -2464,14 +2777,15 @@ and knr_ret : type a. _ -> _ -> pat_state: a depth -> ?failed: _ -> _ -> a =
       let m, stk = strip_update_shift i in
       RedPattern.match_head knred info tab ~pat_state patt m stk
   | RedPattern.Nil b ->
-      match b with No -> i | Yes -> if failed then None else Some i
+    let () = update_time ~force:true tab (fctx @@ fst i) in
+    match b with No -> i | Yes -> if failed then None else Some i
 
 (* Computes the weak head normal form of a term *)
 and kni info tab ~pat_state m stk =
-  let (hm,s) = knh info m stk in
+  let (hm,s) = knh info tab m stk in
   knr info tab ~pat_state hm s
-and knit info tab ~pat_state e t stk =
-  let (ht,s) = knht info e t stk in
+and knit info tab ~pat_state e ctx t stk =
+  let (ht,s) = knht info tab e ctx t stk in
   knr info tab ~pat_state ht s
 
 and case_inversion info tab ci u pms p indices brs env = match brs with
@@ -2482,7 +2796,7 @@ and case_inversion info tab ci u pms p indices brs env = match brs with
   if Array.is_empty indices then Some v
   else
     let u = usubst_instance env u in
-    let pms = mk_clos_vect env pms in
+    let pms = mk_clos_vect None env pms in
     let psubst = subs_consn pms 0 ci.ci_npar (subs_id 0) in
 
     let mib = Environ.lookup_mind (fst ci.ci_ind) (info_env info) in
@@ -2491,13 +2805,15 @@ and case_inversion info tab ci u pms p indices brs env = match brs with
     let _, indargs = mip.mind_nf_lc.(0) in
     let _, allargs = destApp indargs in
     let _, branch_indices = Array.chop ci.ci_npar allargs in
-    let branch_indices = Array.map (fun c -> mk_clos (psubst, u) c) branch_indices in
+    let branch_indices = Array.map (fun c -> mk_clos None (psubst, u) c) branch_indices in
     let branch_subs = usubs_cons mk_irrelevant (usubs_consv branch_indices env) in
     let external_subs = usubs_cons mk_irrelevant (usubs_consv indices env) in
-    let branch_type = mk_clos branch_subs p in
-    let external_type = mk_clos external_subs p in
+    let branch_type = mk_clos None branch_subs p in
+    let external_type = mk_clos None external_subs p in
 
-    let tab = if info.i_cache.i_mode == Conversion then tab else Table.create () in
+    let tab = if info.i_cache.i_mode == Conversion then tab
+      else { tab = Table.create (); recorded_steps = tab.recorded_steps; last_time = tab.last_time }
+    in
     let info = {info with i_cache = { info.i_cache with i_mode = Conversion}; i_flags=all} in
     if !conv info tab branch_type external_type
     then Some v else None
@@ -2520,9 +2836,9 @@ let kh info tab v stk = fapp_stack(kni info tab v stk)
    2- tries to rebuild the term. If a closure still has to be computed,
       calls itself recursively. *)
 
-let is_val v = match v.term with
+let is_val v = match fterm v with
 | FAtom _ | FRel _   | FInd _ | FConstruct (_,[||]) | FInt _ | FFloat _ | FString _ -> true
-| FFlex _ -> v.mark == Ntrl
+| FFlex _ -> fmark v == Ntrl
 | FConstruct _ | FApp _ | FProj _ | FFix _ | FCoFix _ | FCaseT _ | FCaseInvert _ | FLambda _
 | FProd _ | FLetIn _ | FEvar _ | FArray _ | FLIFT _ | FCLOS _ -> false
 | FIrrelevant | FLOCKED -> assert false
@@ -2535,13 +2851,13 @@ let rec kl info tab m =
     let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
     zip_term info tab (norm_head info tab nm) s
 
-and klt info tab e t = match kind t with
+and klt info tab e ctx t = match kind t with
 | Rel i ->
   begin match expand_rel i (fst e) with
   | Inl (n, Regular mt) -> kl info tab @@ lift_fconstr n mt
   | Inl (n, HigherOrder (nargs, term)) -> assert (Int.equal nargs 0); kl info tab @@ lift_fconstr n term
   | Inr (k, None) -> if Int.equal k i then t else mkRel k
-  | Inr (k, Some p) -> kl info tab @@ lift_fconstr (k-p) {fid=default_fid; mark=Red;term=FFlex(RelKey p)}
+  | Inr (k, Some p) -> kl info tab @@ lift_fconstr (k-p) (mkf None Red @@ FFlex(RelKey p))
   end
 | App (hd, args) ->
   let is_stuck = match kind hd with
@@ -2559,31 +2875,31 @@ and klt info tab e t = match kind t with
   | App _ -> assert false
   in
   if is_stuck then
-    let args' = Array.Smart.map (fun c -> klt info tab e c) args in
+    let args' = Array.Smart.map (fun c -> klt info tab e ctx c) args in
     let hd' = subst_instance_constr (snd e) hd in
     if hd' == hd && args' == args then t
     else mkApp (hd', args')
   else
     let share = info.i_cache.i_share in
-    let (nm,s) = knit info tab e t [] in
+    let (nm,s) = knit info tab e ctx t [] in
     let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
     zip_term info tab (norm_head info tab nm) s
 | Lambda (na, u, c) ->
   let na' = usubst_binder e na in
-  let u' = klt info tab e u in
-  let c' = klt (push_relevance info na') tab (usubs_lift e) c in
+  let u' = klt info tab e ctx u in
+  let c' = klt (push_relevance info na') tab (usubs_lift e) ctx c in
   if na' == na && u' == u && c' == c then t
   else mkLambda (na', u', c')
 | Prod (na, u, v) ->
   let na' = usubst_binder e na in
-  let u' = klt info tab e u in
-  let v' = klt (push_relevance info na') tab (usubs_lift e) v in
+  let u' = klt info tab e ctx u in
+  let v' = klt (push_relevance info na') tab (usubs_lift e) ctx v in
   if na' == na && u' == u && v' == v then t
   else mkProd (na', u', v')
-| Cast (t, _, _) -> klt info tab e t
+| Cast (t, _, _) -> klt info tab e ctx t
 | Var _ | Const _ | CoFix _ | Fix _ | Evar _ | Case _ | LetIn _ | Proj _ | Array _ ->
   let share = info.i_cache.i_share in
-  let (nm,s) = knit info tab e t [] in
+  let (nm,s) = knit info tab e ctx t [] in
   let () = if share then ignore (fapp_stack (nm, s)) in (* to unlock Zupdates! *)
   zip_term info tab (norm_head info tab nm) s
 | Meta _ | Sort _ | Ind _ | Construct _ | Int _ | Float _ | String _ ->
@@ -2593,39 +2909,39 @@ and klt info tab e t = match kind t with
    otherwise. *)
 and norm_head info tab m =
   if is_val m then term_of_fconstr m else
-    match m.term with
+    match fterm m with
       | FLambda(_n,tys,f,e) ->
         let fold (e, info, ctxt) (na, ty) =
           let na = usubst_binder e na in
-          let ty = klt info tab e ty in
+          let ty = klt info tab e (fctx m) ty in
           let info = push_relevance info na in
           (usubs_lift e, info, (na, ty) :: ctxt)
         in
         let (e', info, rvtys) = List.fold_left fold (e,info,[]) tys in
-        let bd = klt info tab e' f in
+        let bd = klt info tab e' (fctx m) f in
         List.fold_left (fun b (na,ty) -> mkLambda(na,ty,b)) bd rvtys
       | FLetIn(na,a,b,f,e) ->
           let na = usubst_binder e na in
-          let c = klt (push_relevance info na) tab (usubs_lift e) f in
+          let c = klt (push_relevance info na) tab (usubs_lift e) (fctx m) f in
           mkLetIn(na, kl info tab a, kl info tab b, c)
       | FProd(na,dom,rng,e) ->
         let na = usubst_binder e na in
-        let rng = klt (push_relevance info na) tab (usubs_lift e) rng in
+        let rng = klt (push_relevance info na) tab (usubs_lift e) (fctx m) rng in
           mkProd(na, kl info tab dom, rng)
       | FCoFix((n,(na,tys,bds)),e) ->
           let na = Array.Smart.map (usubst_binder e) na in
           let infobd = push_relevances info na in
-          let ftys = Array.map (fun ty -> klt info tab e ty) tys in
-          let fbds = Array.map (fun bd -> klt infobd tab (usubs_liftn (Array.length na) e) bd) bds in
+          let ftys = Array.map (fun ty -> klt info tab e (fctx m) ty) tys in
+          let fbds = Array.map (fun bd -> klt infobd tab (usubs_liftn (Array.length na) e) (fctx m) bd) bds in
           mkCoFix (n, (na, ftys, fbds))
       | FFix((n,(na,tys,bds)),e) ->
           let na = Array.Smart.map (usubst_binder e) na in
           let infobd = push_relevances info na in
-          let ftys = Array.map (fun ty -> klt info tab e ty) tys in
-          let fbds = Array.map (fun bd -> klt infobd tab (usubs_liftn (Array.length na) e) bd) bds in
+          let ftys = Array.map (fun ty -> klt info tab e (fctx m) ty) tys in
+          let fbds = Array.map (fun bd -> klt infobd tab (usubs_liftn (Array.length na) e) (fctx m) bd) bds in
           mkFix (n, (na, ftys, fbds))
       | FEvar(ev, args, env, repack) ->
-          repack (ev, List.map (fun a -> klt info tab env a) args)
+          repack (ev, List.map (fun a -> klt info tab env (fctx m) a) args)
       | FProj (p,r,c) ->
         mkProj (p, r, kl info tab c)
       | FArray (u, a, ty, lft) ->
@@ -2645,17 +2961,19 @@ and zip_term info tab m stk = match stk with
 | Zapp args :: s ->
     zip_term info tab (mkApp(m, Array.map (kl info tab) args)) s
 | ZcaseT(ci, u, pms, (p,r), br, e) :: s ->
+  let ctx = cctx ci and ci = cval ci in
   let zip_ctx (nas, c) =
       let nas = Array.map (usubst_binder e) nas in
       let e = usubs_liftn (Array.length nas) e in
-      (nas, klt info tab e c)
+      (nas, klt info tab e ctx c)
     in
     let r = usubst_relevance e r in
     let u = usubst_instance e u in
-    let t = mkCase(ci, u, Array.map (fun c -> klt info tab e c) pms, (zip_ctx p, r),
+    let t = mkCase(ci, u, Array.map (fun c -> klt info tab e ctx c) pms, (zip_ctx p, r),
       NoInvert, m, Array.map zip_ctx br) in
     zip_term info tab t s
 | Zproj (p,r)::s ->
+    let p = cval p in
     let t = mkProj (Projection.make p true, r, m) in
     zip_term info tab t s
 | Zfix(fx,par)::s ->
@@ -2679,13 +2997,13 @@ let whd_val info tab v = term_of_fconstr (kh info tab v [])
 
 (* strong reduction *)
 let norm_val info tab v = kl info tab v
-let norm_term info tab e t = klt info tab e t
+let norm_term info tab e t = klt info tab e None t
 
-let whd_stack infos tab m stk = match m.mark with
+let whd_stack infos tab m stk = match fmark m with
 | Ntrl ->
   (** No need to perform [kni] nor to unlock updates because
       every head subterm of [m] is [Ntrl] *)
-  knh infos m stk
+  knh infos tab m stk
 | Red | Cstr ->
   let k = kni infos tab m stk in
   let () =
@@ -2711,17 +3029,29 @@ let oracle_of_infos infos = Environ.oracle infos.i_cache.i_env
 let infos_with_reds infos reds =
   { infos with i_flags = reds }
 
-let unfold_ref_with_args infos tab fl v =
-  match Table.lookup infos tab fl with
-  | Def (def, _) -> Some (def, v)
+let unfold_ref_with_args infos tab m v =
+  let fl = match[@warning "-4"] fterm m with
+    | FFlex fl -> fl
+    | _ -> assert false
+  in
+  match Table.lookup infos tab.tab fl with
+  | Def (def, _) ->
+    push_context tab fl (fctx m) def;
+    Some (def, v)
   | Primitive op when check_native_args op v ->
     let c = match [@ocaml.warning "-4"] fl with ConstKey c -> c | _ -> assert false in
     let rargs, a, nargs, v = get_native_args1 op c v in
-    Some (a, (Zupdate a::(Zprimitive(op,c,rargs,nargs)::v)))
+    Some (a, (Zupdate a::(Zprimitive(mkc (cons_context fl (fctx m)) op,c,rargs,nargs)::v)))
   | Symbol (u, b, r) ->
     RedPattern.match_symbol knred (infos_with_reds infos all) tab ~pat_state:(RedPattern.Nil Yes) fl (u, b, r) v
   | Undef _ | OpaqueDef _ | Primitive _ -> None
 
-let get_ref_mask info tab fl = match Table.lookup info tab fl with
+let get_ref_mask info tab fl = match Table.lookup info tab.tab fl with
 | Def (_, mask) -> mask
 | Primitive _ | Symbol _ | Undef _ | OpaqueDef _ -> [||]
+
+let inject c = inject None c
+
+let unfold_projection info p r = unfold_projection info None p r
+
+let record_delta tab m = record_step tab Delta (fctx m)
