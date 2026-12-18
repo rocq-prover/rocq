@@ -176,10 +176,10 @@ let expand_path ?root dir =
      -R/-Q blocks with subdirectories that matches *)
   full, others
 
-let locate_file fname =
+let locate_file ~warn fname =
   let paths = List.map physical @@ Summary.Ref.get load_paths in
   let _,longfname =
-    System.find_file_in_path ~warn:(not !Flags.quiet) paths fname in
+    System.find_file_in_path ~warn paths fname in
   longfname
 
 (************************************************************************)

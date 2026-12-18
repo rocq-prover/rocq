@@ -782,7 +782,8 @@ let print_sorts () =
 (* "Locate" commands *)
 
 let locate_file f =
-  let file = Flags.silently Loadpath.locate_file f in
+  (* why not warn? *)
+  let file = Loadpath.locate_file ~warn:false f in
   str file
 
 let msg_found_library (fulldir, file) =
