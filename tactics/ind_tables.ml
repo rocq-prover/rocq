@@ -151,16 +151,17 @@ let local_lookup_scheme { sch_roles = roles } kind ind =
 let local_check_scheme kind ind eff =
   Option.has_some (local_lookup_scheme eff kind ind)
 
-let define ?loc internal role id c poly uctx sch =
+let define ?loc internal role id c ~poly env uctx sch =
   let avoid = Safe_typing.constants_of_private (Evd.seff_private sch.sch_eff) in
   let avoid = Id.Set.of_list @@ List.map (fun cst -> Constant.label cst) avoid in
   let id = compute_name internal id avoid in
   let uctx = UState.collapse_sort_variables ~only_above_prop:true uctx in
-  let uctx = UState.normalize_variables uctx in
-  let uctx = UState.minimize uctx in
-  let c = UState.nf_universes uctx c in
-  let uctx = UState.restrict uctx (Vars.universes_of_constr c) in
-  let univs = UState.univ_entry ~poly uctx in
+  let sigma = UnivVariances.register_universe_variances_of_constr env (Evd.from_ustate uctx) c in
+  let sigma = Evd.minimize_universes_no_collapse ~partial:false sigma in
+  let c = UState.nf_universes (Evd.ustate sigma) c in
+  let sigma = Evd.restrict_ustate sigma (Vars.universes_of_constr c) in
+  let variances = if PolyFlags.cumulative poly then Some Entries.Infer_variances else None in
+  let univs = Evd.univ_entry ~poly ?variances sigma in
   let effs = sch.sch_eff in
   let cst, effs = !declare_definition_scheme ~univs ~name:id ~effs c in
   let reg = (id, cst, loc, univs) :: sch.sch_reg in
@@ -222,7 +223,7 @@ let rec define_individual_scheme_base ?loc ~poly kind suff f ~internal idopt (mi
     | Some id -> id
     | None -> add_suffix mib.mind_packets.(i).mind_typename ("_"^suff) in
   let role = Schema (ind, kind) in
-  let const, eff = define ?loc internal role id c poly ctx eff in
+  let const, eff = define ?loc internal role id c ~poly env ctx eff in
   const, eff
 
 and define_individual_scheme ?loc ~poly kind ~internal names (mind,i as ind) eff =
@@ -246,7 +247,7 @@ and define_mutual_scheme_base ?(locmap=Locmap.default None) ~poly kind suff f ~i
   let fold i effs id cl =
     let role = Schema ((mind, i), kind)in
     let loc = Locmap.lookup ~locmap (mind,i) in
-    let cst, effs = define ?loc internal role id cl poly ctx effs in
+    let cst, effs = define ?loc internal role id cl ~poly env ctx effs in
     (effs, cst)
   in
   let (eff, consts) = Array.fold_left2_map_i fold eff ids cl in

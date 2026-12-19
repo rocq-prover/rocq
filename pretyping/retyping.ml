@@ -371,7 +371,7 @@ let get_sort_quality_of ?(polyprop=true) env sigma t =
     begin match EConstr.kind sigma f with
     | Ind (ind, u) when EInstance.is_empty u ->
       let (mib, mip) = Inductive.lookup_mind_specif env ind in
-      begin match mib.mind_template with
+      begin match Declareops.inductive_template mib with
       | None ->
         ESorts.quality sigma (sort_of_atomic_type env sigma (type_of env f) args)
       | Some templ ->

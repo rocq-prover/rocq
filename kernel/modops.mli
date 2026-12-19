@@ -27,7 +27,7 @@ val destr_functor : ('ty,'a) functorize -> MBId.t * 'ty * ('ty,'a) functorize
 val destr_nofunctor : ModPath.t -> ('ty,'a) functorize -> 'a
 
 val annotate_module_expression : module_expression -> module_signature ->
-  (module_type_body, (constr * UVars.AbstractContext.t option) module_alg_expr) functorize
+  (module_type_body, (constr * UVars.AbstractContext.t) module_alg_expr) functorize
 
 val annotate_struct_body : structure_body -> module_signature -> module_signature
 
@@ -138,7 +138,7 @@ type signature_mismatch_error =
   | IncompatibleQualities of { err : QGraph.elimination_error; env : env; t1 : types; t2 : types }
   | IncompatiblePolymorphism of env * types * types
   | IncompatibleUnivConstraints of { env : env; got : UVars.AbstractContext.t; expect : UVars.AbstractContext.t }
-  | IncompatibleVariance
+  | IncompatibleVariance of { got : UVars.Variances.t; expect : UVars.Variances.t }
   | NotConvertibleRewriteRule of env * constr * constr
 
 type with_constraint_error =
