@@ -23,7 +23,7 @@ open Printer
 *)
 val traverse :
   Global.indirect_accessor -> GlobRef.t list ->
-    (GlobRef.Set.t * GlobRef.Set.t option GlobRef.Map.t *
+    (int GlobRef.Map.t * int GlobRef.Map.t option GlobRef.Map.t *
      (GlobRef.t * Constr.rel_context * types) list GlobRef.Map.t)
 
 (** Collects all the assumptions (optionally including opaque definitions)
