@@ -31,24 +31,22 @@ type glob_relevance =
   | GRelevant | GIrrelevant
   | GRelevanceVar of glob_quality
 
-type glob_sort_name =
-  | GSProp (** representation of [SProp] literal *)
-  | GProp (** representation of [Prop] level *)
-  | GSet  (** representation of [Set] level *)
-  | GUniv of Univ.Level.t
-  | GLocalUniv of lident (** Locally bound universes (may also be nonstrict declaration) *)
-  | GRawUniv of Univ.Level.t
+type glob_ground_level =
+  | GLevelZero (** representation of 0 / Set as a level *)
+  | GLevel of Univ.Level.t
+  | GLocalLevel of lname (** Locally bound universes (may also be nonstrict declaration) *)
+  | GRawLevel of Univ.Level.t
   (** Hack for funind, DO NOT USE
 
       Note that producing the similar Constrexpr.CRawType for printing
       is OK, just don't try to reinterp it. *)
 
+(** levels, occurring in universe instances *)
+type glob_level = (glob_ground_level * int) list
+
 type 'a glob_sort_gen =
   | UAnonymous of { rigid : UState.rigid } (** not rigid = unifiable by minimization *)
   | UNamed of 'a
-
-(** levels, occurring in universe instances *)
-type glob_level = glob_sort_name glob_sort_gen
 
 type glob_instance = {
   qualities : glob_quality list;
@@ -58,9 +56,14 @@ type glob_instance = {
 }
 
 (** sort expressions *)
-type glob_sort = (glob_quality option * (glob_sort_name * int) list glob_sort_gen)
+type glob_sort =
+  | GSProp (** representation of [SProp] literal *)
+  | GProp (** representation of [Prop] literal *)
+  | GSet  (** representation of [Set] literal *)
+  | GType of glob_level glob_sort_gen
+  | GUniv of glob_quality option * glob_level glob_sort_gen
 
-type glob_constraint = glob_sort_name * Univ.UnivConstraint.kind * glob_sort_name
+type glob_constraint = glob_level * Univ.UnivConstraint.kind * glob_level
 
 type glob_recarg = int option
 

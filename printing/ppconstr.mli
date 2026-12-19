@@ -36,8 +36,8 @@ val pr_id : Id.t -> Pp.t
 val pr_qualid : qualid -> Pp.t
 val pr_patvar : Pattern.patvar -> Pp.t
 
-val pr_sort_name_expr : sort_name_expr -> Pp.t
-val pr_univ_level_expr : univ_level_expr -> Pp.t
+val pr_ground_level_expr : ground_level_expr -> Pp.t
+val pr_level_expr : level_expr -> Pp.t
 val pr_sort_expr : sort_expr -> Pp.t
 val pr_quality_expr : quality_expr -> Pp.t
 val pr_guard_annot

@@ -20,19 +20,11 @@ open Constrexpr
 (***********)
 (* Universes *)
 
-let expr_Type_sort = None, UAnonymous {rigid=UnivRigid}
-let expr_Univ_sort = Some (CQAnon None), UAnonymous {rigid=UnivRigid}
-let expr_SProp_sort = None, UNamed [CSProp, 0]
-let expr_Prop_sort = None, UNamed [CProp, 0]
-let expr_Set_sort = None, UNamed [CSet, 0]
-
-let sort_name_expr_eq c1 c2 = match c1, c2 with
-  | CSProp, CSProp
-  | CProp, CProp
-  | CSet, CSet -> true
-  | CType q1, CType q2 -> Libnames.qualid_eq q1 q2
-  | CRawType u1, CRawType u2 -> Univ.Level.equal u1 u2
-  | (CSProp|CProp|CSet|CType _|CRawType _), _ -> false
+let expr_Type_sort = CType None
+let expr_Univ_sort = CUniv None
+let expr_SProp_sort = CSProp
+let expr_Prop_sort = CProp
+let expr_Set_sort = CSet
 
 let quality_expr_eq c1 c2 = match c1, c2 with
   | CQVar q1, CQVar q2 -> Libnames.qualid_eq q1 q2
@@ -48,20 +40,32 @@ let relevance_expr_eq a b = match a, b with
 
 let relevance_info_expr_eq = Option.equal relevance_expr_eq
 
-let univ_level_expr_eq u1 u2 =
-  Glob_ops.glob_sort_gen_eq sort_name_expr_eq u1 u2
+let ground_level_expr_eq c1 c2 = match c1, c2 with
+  | CLevelZero, CLevelZero -> true
+  | CLevelAnon _, CLevelAnon _ -> true
+  | CLevel l1, CLevel l2 -> Libnames.qualid_eq l1 l2
+  | CRawLevel l1, CRawLevel l2 -> Univ.Level.equal l1 l2
+  | (CLevelZero | CLevelAnon _ | CLevel _ | CRawLevel _), _ -> false
 
-let sort_expr_eq (q1, l1) (q2, l2) =
-  Option.equal quality_expr_eq q1 q2 &&
-  Glob_ops.glob_sort_gen_eq
-    (List.equal (fun (x,m) (y,n) ->
-      sort_name_expr_eq x y
-      && Int.equal m n))
+let level_expr_eq l1 l2 =
+  List.equal (fun (x,m) (y,n) ->
+      ground_level_expr_eq x y
+      && Int.equal m n)
     l1 l2
+
+let sort_expr_eq u1 u2 = match u1, u2 with
+  | CSProp, CSProp
+  | CProp, CProp
+  | CSet, CSet -> true
+  | CType l1, CType l2 -> Option.equal level_expr_eq l1 l2
+  | CUniv None, CUniv None -> true
+  | CUniv Some (q1, l1), CUniv Some (q2, l2) ->
+    quality_expr_eq q1 q2 && level_expr_eq l1 l2
+  | (CSProp | CProp | CSet | CType _ | CUniv _), _ -> false
 
 let instance_expr_eq i1 i2 =
   List.equal quality_expr_eq i1.univannot_qualities i2.univannot_qualities
-  && List.equal univ_level_expr_eq i1.univannot_levels i2.univannot_levels
+  && List.equal level_expr_eq i1.univannot_levels i2.univannot_levels
   && Bool.equal i1.univannot_extensible_qualities i2.univannot_extensible_qualities
   && Bool.equal i1.univannot_extensible_levels i2.univannot_extensible_levels
 
