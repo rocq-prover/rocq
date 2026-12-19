@@ -698,9 +698,10 @@ let undefined_evars_of_named_context evd nc =
 (* not sure how useful it is to have 2 layers of mutability (mutable field + refs in the map) *)
 type undefined_evars_cache = {
   mutable cache : (EConstr.named_declaration * Evar.Set.t) ref Id.Map.t;
+  mutable contexts : (Constr.named_context * Evar.Set.t) Int.Map.t;
 }
 
-let create_undefined_evars_cache () = { cache = Id.Map.empty; }
+let create_undefined_evars_cache () = { cache = Id.Map.empty; contexts = Int.Map.empty }
 
 let cached_evar_of_hyp cache sigma decl accu = match cache with
 | None ->
@@ -730,7 +731,20 @@ let cached_evar_of_hyp cache sigma decl accu = match cache with
 let filtered_undefined_evars_of_evar_info (type a) ?cache sigma (evi : a evar_info) =
   let evars_of_named_context cache accu nc =
     let fold decl accu = cached_evar_of_hyp cache sigma (EConstr.of_named_decl decl) accu in
-    Context.Named.fold_outside fold nc ~init:accu
+    match cache with
+    | None -> Context.Named.fold_outside fold nc ~init:accu
+    | Some cache ->
+      let rec evars_of_suffix n nc = match nc with
+      | [] -> Evar.Set.empty
+      | decl :: rem ->
+        match Int.Map.find_opt n cache.contexts with
+        | Some (nc', evs) when nc' == nc -> evs
+        | None | Some _ ->
+          let evs = fold decl (evars_of_suffix (n - 1) rem) in
+          let () = cache.contexts <- Int.Map.add n (nc, evs) cache.contexts in
+          evs
+      in
+      Evar.Set.union (evars_of_suffix (List.length nc) nc) accu
   in
   let accu = match Evd.evar_body evi with
   | Evar_empty -> undefined_evars_of_term sigma (Evd.evar_concl evi)
