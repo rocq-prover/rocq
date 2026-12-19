@@ -47,6 +47,45 @@ let inBidiHints =
                    discharge_function = discharge_bidi_hints;
                  }
 
+let cache_tc_trigger (gr, otrigger) =
+  match otrigger with
+  | None -> Pretyping.clear_typeclass_trigger (Global.env ()) gr
+  | Some nargs -> Pretyping.add_typeclass_trigger (Global.env ()) gr nargs
+
+let load_tc_trigger _ r =
+  cache_tc_trigger r
+
+let subst_tc_trigger (subst, (gr, otrigger as orig)) =
+  let gr' = Globnames.subst_global_reference subst gr in
+  if gr == gr' then orig else (gr', otrigger)
+
+let discharge_tc_trigger (gr, otrigger) =
+  if Globnames.isVarRef gr && Global.is_in_section gr then None
+  else
+    let vars = Global.section_instance gr in
+    let n = Array.length vars in
+    Some (gr, Option.map ((+) n) otrigger)
+
+let inTCTrigger =
+  let open Libobject in
+  declare_object { (default_object "TYPECLASS-TRIGGERS" ) with
+                   load_function = load_tc_trigger;
+                   cache_function = cache_tc_trigger;
+                   classify_function = (fun o -> Substitute);
+                   subst_function = subst_tc_trigger;
+                   discharge_function = discharge_tc_trigger;
+                 }
+
+let set_typeclass_trigger ~section_local gr n =
+  if n < 0 then
+    CErrors.user_err Pp.(str "A typeclass trigger position cannot be negative.");
+  let otrigger = if Int.equal n 0 then None else Some n in
+  if section_local then
+    match otrigger with
+    | None -> Pretyping.clear_typeclass_trigger (Global.env ()) gr
+    | Some n -> Pretyping.add_typeclass_trigger (Global.env ()) gr n
+  else
+    Lib.add_leaf (inTCTrigger (gr, otrigger))
 
 let warn_arguments_assert =
   CWarnings.create ~name:"arguments-assert" ~category:CWarnings.CoreCategories.vernacular
@@ -73,6 +112,7 @@ let vernac_arguments ~section_local reference args more_implicits flags =
   let nomatch_flag = List.mem `SimplDontExposeCase flags in
   let clear_red_flag = List.mem `ClearReduction flags in
   let clear_bidi_hint = List.mem `ClearBidiHint flags in
+  let clear_tc_trigger = List.mem `ClearTCTrigger flags in
 
   let err_incompat x y =
     CErrors.user_err Pp.(str ("Options \""^x^"\" and \""^y^"\" are incompatible.")) in
@@ -84,19 +124,25 @@ let vernac_arguments ~section_local reference args more_implicits flags =
   if clear_implicits_flag && default_implicits_flag then
     err_incompat "clear implicits" "default implicits";
 
-  let args, nargs_for_red, nargs_before_bidi, _i =
-    List.fold_left (fun (args,red,bidi,i) arg ->
+  let args, nargs_for_red, nargs_before_bidi, nargs_before_tc, _i =
+    List.fold_left (fun (args,red,bidi,tc,i) arg ->
         match arg with
-        | RealArg arg -> (arg::args,red,bidi,i+1)
+        | RealArg arg -> (arg::args,red,bidi,tc,i+1)
         | VolatileArg ->
           if Option.has_some red
           then CErrors.user_err Pp.(str "The \"/\" modifier may only occur once.");
-          (args,Some i,bidi,i)
+          (args,Some i,bidi,tc,i)
         | BidiArg ->
           if Option.has_some bidi
           then CErrors.user_err Pp.(str "The \"&\" modifier may only occur once.");
-          (args,red,Some i,i))
-      ([],None,None,0)
+          (args,red,Some i,tc,i)
+        | TCTriggerArg ->
+          if Option.has_some tc
+          then CErrors.user_err Pp.(str "The \"?\" modifier may only occur once.");
+          if Int.equal i 0
+          then CErrors.user_err Pp.(str "The \"?\" modifier cannot be put before the first argument.");
+          (args,red,bidi,Some i,i))
+      ([],None,None,None,0)
       args
   in
   let args = List.rev args in
@@ -150,6 +196,9 @@ let vernac_arguments ~section_local reference args more_implicits flags =
 
   if Option.cata (fun n -> n > num_args) false nargs_before_bidi then
     CErrors.user_err Pp.(str "The \"&\" modifier should be put before any extra scope.");
+
+  if Option.cata (fun n -> n > num_args) false nargs_before_tc then
+    CErrors.user_err Pp.(str "The \"?\" modifier should be put before any extra scope.");
 
   let scopes_specified = List.exists ((<>) []) scopes in
 
@@ -262,6 +311,10 @@ let vernac_arguments ~section_local reference args more_implicits flags =
   if bidi_hint_specified && clear_bidi_hint then
     err_incompat "clear bidirectionality hint" "&";
 
+  let tc_trigger_specified = Option.has_some nargs_before_tc in
+
+  if tc_trigger_specified && clear_tc_trigger then
+    err_incompat "clear typeclass trigger" "?";
 
   (* Actions *)
 
@@ -311,9 +364,16 @@ let vernac_arguments ~section_local reference args more_implicits flags =
       Lib.add_leaf (inBidiHints (sr, None))
   end;
 
+  if tc_trigger_specified then
+    set_typeclass_trigger ~section_local sr (Option.get nargs_before_tc);
+
+  if clear_tc_trigger then
+    set_typeclass_trigger ~section_local sr 0;
+
   if not (renaming_specified ||
           implicits_specified ||
           scopes_specified ||
           red_modifiers_specified ||
-          bidi_hint_specified) && (List.is_empty flags) then
+          bidi_hint_specified ||
+          tc_trigger_specified) && (List.is_empty flags) then
     warn_arguments_assert sr

@@ -30,6 +30,16 @@ val get_bidirectionality_hint : env -> GlobRef.t -> int option
 
 val clear_bidirectionality_hint : env -> GlobRef.t -> unit
 
+val add_typeclass_trigger : env -> GlobRef.t -> int -> unit
+(** A typeclass trigger `n` for a global `g` tells the pretyper to run
+    typeclass resolution on the typeclass evars occurring in the first `n`
+    (elaborated) arguments of an application of `g`, before elaborating the
+    remaining ones. *)
+
+val get_typeclass_trigger : env -> GlobRef.t -> int option
+
+val clear_typeclass_trigger : env -> GlobRef.t -> unit
+
 (** An auxiliary function for searching for fixpoint guard indices *)
 
 (* Tells the possible indices liable to guard a fixpoint *)
@@ -176,6 +186,10 @@ val ise_pretype_gen :
 type pretype_flags = {
   poly: PolyFlags.t;
   resolve_tc : bool;
+  tc_trigger_must_solve : bool;
+  (** When true, a typeclass trigger (see [add_typeclass_trigger]) must
+      solve the typeclass evars on its left: if an instance is not found,
+      it is an error. When false, unsolved evars are left pending. *)
   program_mode : bool;
   use_coercions : bool;
   undeclared_evars_rr : bool;
