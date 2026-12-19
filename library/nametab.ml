@@ -221,31 +221,31 @@ struct
             if this == tree.path then tree
             else mktree this tree.map
 
-let rec push_exactly uname o level tree = function
-| [] ->
-  CErrors.anomaly (Pp.str "Prefix longer than path! Impossible!")
-| modid :: path ->
+let rec push_exactly uname o level tree path =
   if Int.equal level 0 then
     let this =
       match tree.path with
-        | Absolute (n,_) :: _ ->
-            (* This is an absolute name, we must keep it
-                otherwise it may become unaccessible forever *)
-            warn_masking_absolute n; tree.path
-        | current -> push_path (Relative (uname, o)) current
+      | Absolute (n,_) :: _ ->
+        (* This is an absolute name, we must keep it
+            otherwise it may become unaccessible forever *)
+        warn_masking_absolute n; tree.path
+      | current -> push_path (Relative (uname, o)) current
     in
     if this == tree.path then tree
     else mktree this tree.map
-  else (* not right level *)
-    let modify _ mc = push_exactly uname o (level-1) mc path in
-    let map =
-      try Id.Map.modify modid modify tree.map
-      with Not_found ->
-        let ptab = modify () empty_tree in
-        Id.Map.add modid ptab tree.map
-    in
-    if map == tree.map then tree
-    else mktree tree.path map
+  else match path with (* not right level *)
+    | [] ->
+      CErrors.anomaly (Pp.str "Prefix longer than path! Impossible!")
+    | modid :: path ->
+      let modify _ mc = push_exactly uname o (level-1) mc path in
+      let map =
+        try Id.Map.modify modid modify tree.map
+        with Not_found ->
+          let ptab = modify () empty_tree in
+          Id.Map.add modid ptab tree.map
+      in
+      if map == tree.map then tree
+      else mktree tree.path map
 
 let push visibility uname o tab =
   let dir,id = repr_path uname in
