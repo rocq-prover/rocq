@@ -43,7 +43,8 @@ a cumulative declaration was expected, but a non-cumulative declaration was foun
 File "./output/ModuleErrorsComprehensive.v", line 101, characters 0-52:
 The command has indeed failed with message:
 Signature components for field x do not match:
-a polymorphic declaration was expected, but a monomorphic declaration was found.
+incompatible polymorphic binders: got @{} but expected 
+@{u}.
 File "./output/ModuleErrorsComprehensive.v", line 110, characters 0-58:
 The command has indeed failed with message:
 Signature components for field I do not match: constructor names differ:
@@ -108,8 +109,7 @@ Cannot enforce big_type.u0 < Set because Set < big_type.u0 when comparing
 "Type" and "Set"
 File "./output/ModuleErrorsComprehensive.v", line 243, characters 0-71:
 The command has indeed failed with message:
-Incorrect constraint for label "p": incompatible polymorphic binders: got 
-@{} but expected @{u}
+Incorrect constraint for label "p": a monomorphic declaration was expected, but a polymorphic declaration was found
 File "./output/ModuleErrorsComprehensive.v", line 250, characters 0-95:
 The command has indeed failed with message:
 Incorrect constraint for label "b": expected type

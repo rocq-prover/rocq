@@ -106,7 +106,7 @@ let build_dependent_inductive ind (mib,mip) =
    scheme applying a previously declared scheme also needs constraints
    relating its universes to those of the latter (see
    [enforce_scheme_param_univs]). *)
-let maybe_template_instance uctx (mib, mip) u = match mib.mind_template with
+let maybe_template_instance uctx (mib, mip) u = match Declareops.inductive_template mib with
 | None -> uctx, u
 | Some templ ->
   let () = assert (UVars.Instance.is_empty u) in

@@ -473,6 +473,40 @@ let get_template template_context default_univs params arity lc =
     template_defaults = default_univs;
   }
 
+let fold_inductive_blocks f acc inds =
+  List.fold_left (fun acc ((arity,lc),_,_,_) ->
+      f (Array.fold_left f acc lc) arity)
+    acc inds
+
+let used_section_variables env inds =
+  let fold l c = Id.Set.union (Environ.global_vars_set env c) l in
+  let ids = fold_inductive_blocks fold Id.Set.empty inds in
+  keep_hyps env ids
+
+let sec_univs_instance secunivs =
+  List.fold_right (fun uctx acc -> Instance.append acc (UContext.instance uctx)) secunivs Instance.empty
+
+let compute_section_universes ctx inds =
+  let fold l c = Vars.universes_of_constr ~init:l c in
+  let used = fold_inductive_blocks fold Level.Set.empty inds in
+  let used = Vars.universes_of_named_context ~init:used ctx in
+  used
+
+(* The section universe contexts restricted to the universes used by the
+   inductive types, and the ones they are constrained with. *)
+let used_section_universes sec_univs univs ctx inds =
+  match sec_univs with
+  | None -> []
+  | Some sec_univs -> (* sec_univs represents all universes quantified in enclosing sections *)
+    match univs with
+    | Entries.Monomorphic_ind_entry -> []
+    | Entries.Template_ind_entry _ -> []
+    | Entries.Polymorphic_ind_entry uctx ->
+      let used = compute_section_universes ctx inds in
+      let _qcstrs, ucstrs = UContext.constraints (AbstractContext.repr uctx) in
+      let used = Univ.UnivConstraints.levels ~init:used ucstrs in
+      UVars.restrict_contexts sec_univs used
+
 let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
   let () = match mie.mind_entry_inds with
   | [] -> CErrors.anomaly Pp.(str "empty inductive types declaration.")
@@ -485,14 +519,14 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
   (* Abstract universes *)
   let env_univs, univs, template = match mie.mind_entry_universes with
   | Monomorphic_ind_entry ->
-    env, Monomorphic, None
+    env, None, None
   | Template_ind_entry { uctx = auctx; default_univs } ->
     let env = Environ.Internal.push_template_context (AbstractContext.repr auctx) env in
-    env, Monomorphic, Some (default_univs, auctx)
+    env, None, Some (default_univs, auctx)
   | Polymorphic_ind_entry auctx ->
     let () = check_ucontext (AbstractContext.repr auctx) env in
     let env = Environ.push_context (AbstractContext.repr auctx) env in
-    env, Polymorphic auctx, None
+    env, Some auctx, None
   in
 
   let params = mie.mind_entry_params in
@@ -561,21 +595,24 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
         data, Some None, Some reason (* back to FakeRecord with a reason why *)
   in
 
+  let hyps = used_section_variables env data in
+  let sec_univs' = used_section_universes sec_univs mie.mind_entry_universes hyps data in
+
   let variance = match mie.mind_entry_variance with
     | None -> None
     | Some variances ->
       match univs with
-      | Monomorphic ->
+      | None ->
         CErrors.user_err Pp.(str "Inductive cannot be both monomorphic and universe cumulative.")
-      | Polymorphic auctx ->
+      | Some auctx ->
         (* no variance for qualities *)
         let _qualities, univs = Instance.to_array @@ UContext.instance @@ AbstractContext.repr auctx in
         let univs = Array.map2 (fun a b -> a,b) univs variances in
         let univs = match sec_univs with
           | None -> univs
-          | Some sec_univs ->
+          | Some _ ->
             (* no variance for qualities *)
-            let _, sec_univs = UVars.Instance.to_array sec_univs in
+            let _, sec_univs = UVars.Instance.to_array (sec_univs_instance sec_univs') in
             let sec_univs = Array.map (fun u -> u, None) sec_univs in
             Array.append sec_univs univs
         in
@@ -598,5 +635,10 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
     ((arity, lc), b, univs.ind_squashed, relies_on_indices_not_mattering)
   in
   let data = List.map map data in
-
-  env_ar_par, univs, template, variance, record, not_prim_reason_or_has_eta, params, Array.of_list data
+  let univs = match univs, template with
+    | None, None -> Polymorphic Declareops.empty_universes
+    | None, Some templ -> Template templ
+    | Some auctx, None -> Polymorphic auctx
+    | Some _, Some _ -> assert false
+  in
+  env_ar_par, hyps, sec_univs', univs, variance, record, not_prim_reason_or_has_eta, params, Array.of_list data

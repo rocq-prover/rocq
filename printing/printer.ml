@@ -301,9 +301,7 @@ let pr_abstract_universe_ctx sigma ?variance ?priv c =
   else
     mt()
 
-let pr_universes sigma ?variance ?priv = function
-  | Declarations.Monomorphic -> mt ()
-  | Declarations.Polymorphic ctx -> pr_abstract_universe_ctx sigma ?variance ?priv ctx
+let pr_universes sigma ?variance ?priv ctx = pr_abstract_universe_ctx sigma ?variance ?priv ctx
 
 (**********************************************************************)
 (* Global references *)

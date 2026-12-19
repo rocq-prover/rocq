@@ -219,7 +219,7 @@ let inductive_nalldecls env ind =
 
 (* Others *)
 
-let get_template_instance mib u = match mib.mind_template with
+let get_template_instance mib u = match Declareops.inductive_template mib with
 | None -> u
 | Some templ ->
   let () = assert (UVars.Instance.is_empty (EConstr.Unsafe.to_instance u)) in
@@ -802,7 +802,7 @@ let control_only_guard env sigma c =
     and returns the context of parameters, the new evar_map, and the
     substitution for the template variable if there is one. *)
 let paramdecls_fresh_template sigma (mib,u) =
-  match mib.mind_template with
+  match Declareops.inductive_template mib with
   | None ->
     let params = Inductive.inductive_paramdecls (mib, EConstr.Unsafe.to_instance u) in
     sigma, EConstr.of_rel_context params, None

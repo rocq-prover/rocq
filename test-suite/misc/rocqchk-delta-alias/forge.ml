@@ -45,9 +45,9 @@ module Layout = struct
   let sfb_mind_tag = 1
 
   (* Declarations.pconstant_body *)
-  let const_aliasing = 2
-  let const_body = 3
-  let const_type = 4
+  let const_aliasing = 3
+  let const_body = 4
+  let const_type = 5
 
   (* Declarations.mutual_inductive_body *)
   let mind_aliasing = 0

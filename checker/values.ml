@@ -223,6 +223,8 @@ let v_instance = v_annot_c ("instance", v_pair (v_array v_quality) (v_array v_le
 let v_abs_context = v_tuple "abstract_universe_context" [|v_pair (v_array v_name) (v_array v_name); v_cstrs|]
 let v_univ_context_set = v_tuple "universe_context_set" [|v_hset v_level;v_univ_cstrs|]
 
+let v_ucontext = v_tuple "universe_context" [|v_pair (v_array v_name) (v_array v_name); v_pair v_instance v_cstrs|]
+
 (** kernel/term *)
 
 let v_sort = v_sum "sort" 3 (*SProp, Prop, Set*)
@@ -366,7 +368,9 @@ let v_typing_flags =
       v_oracle; v_bool; v_bool; v_bool; v_bool; v_bool;
       v_bool; v_bool; v_bool; v_bool; v_bool|]
 
-let v_univs = v_sum "universes" 1 [|[|v_abs_context|]|]
+let v_univs = v_abs_context
+
+let v_ind_univs = v_sum "ind_universes" 0 [| [| v_template_universes |]; [| v_univs |] |]
 
 let v_vm_reloc_table = v_array (v_pair v_int v_int)
 
@@ -422,6 +426,7 @@ let v_vm_to_patch = v_tuple "vm_to_patch" [|v_vm_emitcodes; v_vm_fv; v_vm_positi
 
 let v_cb = v_tuple "constant_body"
   [|v_section_ctxt;
+    v_list v_ucontext;
     v_instance;
     v_opt v_kn;
     v_cst_def;
@@ -478,12 +483,12 @@ let v_ind_pack = v_tuple "mutual_inductive_body"
     v_array v_one_ind;
     v_finite;
     v_section_ctxt;
+    v_list v_ucontext;
     v_instance;
     v_int;
     v_int;
     v_rctxt;
-    v_univs; (* universes *)
-    v_opt v_template_universes;
+    v_ind_univs; (* universes *)
     v_opt (v_array v_variance);
     v_opt (v_array v_variance);
     v_opt v_bool;
@@ -563,7 +568,7 @@ let v_rrb = v_tuple "rewrite_rules_body"
 
 let v_module_with_decl = v_sum "with_declaration" 0 [|
     [|v_list v_id; v_mp|];
-    [|v_list v_id; v_pair v_constr (v_opt v_abs_context)|];
+    [|v_list v_id; v_pair v_constr v_abs_context|];
   |]
 
 let v_mae =

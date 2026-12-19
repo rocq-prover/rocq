@@ -452,12 +452,12 @@ File "./output/sort_poly_elab.v", line 239, characters 13-21:
 The command has indeed failed with message:
 The reference foo7_ind was not found in the current environment. Did you mean
 foo5_ind, foo5_sind, foo5_ind' or bool_ind?
-foo7_prop_ind@{} :
+foo7_prop_ind :
 forall (P : forall _ : foo7@{Prop ; }, Prop) (_ : P Foo7_1@{Prop ; })
   (_ : P Foo7_2@{Prop ; }) (f : foo7@{Prop ; }),
 P f
 
-foo7_prop_ind is universe polymorphic
+foo7_prop_ind is not universe polymorphic
 Arguments foo7_prop_ind P%_function_scope H H' f
 foo7_prop_ind is transparent
 Expands to: Constant sort_poly_elab.Inductives.foo7_prop_ind
