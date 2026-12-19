@@ -64,7 +64,6 @@ val print_canonical_projections : env -> Evd.evar_map -> GlobRef.t list -> Pp.t
 (** Pretty-printing functions for type classes and instances *)
 val print_typeclasses : unit -> Pp.t
 val print_instances : GlobRef.t -> Pp.t
-val print_all_instances : unit -> Pp.t
 
 val inspect : env -> Evd.evar_map -> int -> Pp.t
 

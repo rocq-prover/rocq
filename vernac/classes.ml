@@ -53,6 +53,10 @@ let add_instance_hint ?(typeclasses_db=typeclasses_db) gr ~locality info =
       (Hints.HintsResolveEntry
           [info, false, gr])) ()
 
+(*
+ * instances persistent object
+ *)
+
 (* short names without opening all Hints *)
 type locality = Hints.hint_locality = Local | Export | SuperGlobal
 
@@ -65,7 +69,7 @@ type instance = {
   locality : Hints.hint_locality;
 }
 
-let add_instance_base inst =
+let cache_instance inst =
   let locality =
     (* in a section, declare the hint as local
        since cache_instance will call add_instance_hint again;
@@ -74,27 +78,6 @@ let add_instance_base inst =
     else inst.locality
   in
   add_instance_hint inst.instance ~locality inst.info
-
-(*
- * instances persistent object
- *)
-let perform_instance i =
-  let i = { is_class = i.class_name; is_info = i.info; is_impl = i.instance } in
-  Typeclasses.load_instance (Global.env ()) i
-
-let cache_instance inst =
-  perform_instance inst;
-  add_instance_base inst
-
-let load_instance _ inst = match inst.locality with
-| Local -> assert false
-| SuperGlobal -> perform_instance inst
-| Export -> ()
-
-let open_instance i inst = match inst.locality with
-| Local -> assert false
-| SuperGlobal -> ()
-| Export -> if Int.equal i 1 then perform_instance inst
 
 let subst_instance (subst, inst) =
   { inst with
@@ -116,9 +99,6 @@ let instance_input : instance -> obj =
   declare_object
     { (default_object "type classes instances state") with
       cache_function = cache_instance;
-      load_function = load_instance;
-      (* can't simple_open: crappy behaviour when superglobal *)
-      open_function = filtered_open ~cat:Hints.hint_cat open_instance;
       classify_function = classify_instance;
       discharge_function = discharge_instance;
       subst_function = subst_instance }

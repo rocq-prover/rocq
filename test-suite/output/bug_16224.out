@@ -2,7 +2,7 @@
 [cic] : Cic >-> A (reversible)
 [rc] : Rc >-> A (reversible)
 [ric] : Ric >-> A (reversible)
-ric : Ric -> A
-cic : Cic -> A
-ri : Ri -> A
-ci : Ci -> A
+cic : Cic -> A | 1
+ric : Ric -> A | 1
+ci : Ci -> A | 1
+ri : Ri -> A | 1
