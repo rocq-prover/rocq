@@ -366,7 +366,9 @@ let v_typing_flags =
       v_oracle; v_bool; v_bool; v_bool; v_bool; v_bool;
       v_bool; v_bool; v_bool; v_bool; v_bool|]
 
-let v_univs = v_sum "universes" 1 [|[|v_abs_context|]|]
+let v_univs = v_abs_context
+
+let v_ind_univs = v_sum "ind_universes" 0 [| [| v_template_universes |]; [| v_univs |] |]
 
 let v_vm_reloc_table = v_array (v_pair v_int v_int)
 
@@ -482,8 +484,7 @@ let v_ind_pack = v_tuple "mutual_inductive_body"
     v_int;
     v_int;
     v_rctxt;
-    v_univs; (* universes *)
-    v_opt v_template_universes;
+    v_ind_univs; (* universes *)
     v_opt (v_array v_variance);
     v_opt (v_array v_variance);
     v_opt v_bool;
@@ -563,7 +564,7 @@ let v_rrb = v_tuple "rewrite_rules_body"
 
 let v_module_with_decl = v_sum "with_declaration" 0 [|
     [|v_list v_id; v_mp|];
-    [|v_list v_id; v_pair v_constr (v_opt v_abs_context)|];
+    [|v_list v_id; v_pair v_constr v_abs_context|];
   |]
 
 let v_mae =

@@ -380,7 +380,7 @@ let make_param_univs env indu spec args argtys =
 let type_of_inductive_knowing_parameters env (ind,u as indu) args argst =
   let () = check_mind env (fst ind) in
   let (mib,_mip) as spec = lookup_mind_specif env ind in
-  let () = assert (Option.has_some mib.mind_template) in
+  let () = assert (Declareops.inductive_is_template mib) in
   let param_univs = make_param_univs env indu spec args argst in
   let t, cst = Inductive.type_of_inductive_knowing_parameters (spec,u) param_univs in
   let () = check_poly_constraints cst env in
@@ -399,7 +399,7 @@ let type_of_constructor_knowing_parameters env (c, u as cu) args argst =
   let ind = inductive_of_constructor c in
   let () = check_mind env (fst ind) in
   let (mib, _ as spec) = lookup_mind_specif env ind in
-  let () = assert (Option.has_some mib.mind_template) in
+  let () = assert (Declareops.inductive_is_template mib) in
   let param_univs = make_param_univs env (ind, u) spec args argst in
   let t, cst = Inductive.type_of_constructor_knowing_parameters cu spec param_univs in
   let () = check_poly_constraints cst env in
@@ -712,7 +712,7 @@ and execute_aux tbl env cstr =
         let mib, mip = Inductive.lookup_mind_specif env ci.ci_ind in
         let pmst = execute_array tbl env pms in
         let pms = Array.map self pms in
-        let cst, params = match mib.mind_template with
+        let cst, params = match Declareops.inductive_template mib with
         | None ->
           let cst = Inductive.instantiate_inductive_constraints mib u in
           cst, mib.mind_params_ctxt

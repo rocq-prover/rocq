@@ -376,7 +376,7 @@ let mind_of_kn ?(lax=false) env kn =
     while replacing names using [nas] (order reversed)
 *)
 
-let get_template_instance mib u = match mib.mind_template with
+let get_template_instance mib u = match Declareops.inductive_template mib with
 | None -> u
 | Some templ ->
   let () = assert (UVars.Instance.is_empty u) in
@@ -413,7 +413,7 @@ let expand_arity (mib, mip) (ind, u) params nas =
   let realdecls, _ = List.chop mip.mind_nrealdecls mip.mind_arity_ctxt in
   let self =
     let u =
-      if Option.has_some mib.mind_template then UVars.Instance.empty
+      if Declareops.inductive_is_template mib then UVars.Instance.empty
       else UVars.Instance.abstract_instance (UVars.Instance.length u)
     in
     let args = Context.Rel.instance mkRel 0 mip.mind_arity_ctxt in
@@ -989,7 +989,7 @@ let type_in_type_ind (mind,_i) env =
   not (lookup_mind mind env).mind_typing_flags.check_universes
 
 let template_polymorphic_ind (mind,_) env =
-  match (lookup_mind mind env).mind_template with
+  match Declareops.inductive_template (lookup_mind mind env) with
   | Some _ -> true
   | None -> false
 

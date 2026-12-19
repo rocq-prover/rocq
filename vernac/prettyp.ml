@@ -60,11 +60,11 @@ let type_of_global_for_print env ref =
     | IndRef ind ->
       let mib, mip = Inductive.lookup_mind_specif env ind in
       let ty = mip.mind_user_arity in
-      ty, (Option.get mib.mind_template).template_context
+      ty, (Option.get (Declareops.inductive_template mib)).template_context
     | ConstructRef (ind,ctor) ->
       let mib, mip = Inductive.lookup_mind_specif env ind in
       let ty = mip.mind_user_lc.(ctor-1) in
-      ty, (Option.get mib.mind_template).template_context
+      ty, (Option.get (Declareops.inductive_template mib)).template_context
 
 let print_ref env reduce ref udecl =
   let typ, univs = type_of_global_for_print env ref in
@@ -211,7 +211,7 @@ let print_if_is_coercion ref =
 (* XXX TODO print based on the actual binders not from the monomorphic data *)
 let template_poly_variables env ind =
   let mib, mip = Inductive.lookup_mind_specif env ind in
-  match mib.mind_template with
+  match Declareops.inductive_template mib with
   | None -> assert false
   | Some templ -> templ
 

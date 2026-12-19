@@ -42,8 +42,7 @@ type inductive_arity = { user_arity : Constr.types; sort : Sorts.t }
 val typecheck_inductive : env -> sec_univs:UVars.Instance.t option
   -> mutual_inductive_entry
   -> env
-  * universes
-  * template_universes option
+  * ind_universes
   * UVars.Variance.t array option
   * Names.Id.t array option option
   * (Declarations.has_eta, NotPrimRecordReason.t) result option
