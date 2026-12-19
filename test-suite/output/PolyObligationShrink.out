@@ -1,0 +1,12 @@
+f_obligation_1@{} = fun n : nat => eq_refl
+     : forall n : nat, n = n
+
+Arguments f_obligation_1 n%_nat_scope
+f@{u} =
+fun (A : Type) (a : A) (n : nat) (H : n = 0) =>
+exist (fun m : nat => m = n) n
+  ((fun (A0 : Type) (_ : A0) (n0 : nat) (_ : n0 = 0) => f_obligation_1 n0) A
+     a n H)
+     : forall A : Type, A -> forall n : nat, n = 0 -> {m : nat | m = n}
+
+Arguments f A%_type_scope a n%_nat_scope H
