@@ -1,0 +1,43 @@
+idT@{α1 ; ℓ1}
+     : forall A : Univ@{α1 ; ℓ1}, A -> A
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+idT@{_ ; _}
+     : forall A : Univ@{_}, A -> A
+(* {α1}; {ℓ1} | 
+Collapsed sorts:
+ α1 := Type
+Normalized constraints:
+ {ℓ1} |  *)
+Type@{u}
+     : Type@{u+1}
+foo
+     : Type@{foo.u0+1}
+(Type@{u} * Type@{_})%type
+     : Type@{_}
+(* {ℓ3 ℓ2 ℓ1} | u < ℓ1
+                ℓ3 < ℓ2
+Minimized universes:
+ ℓ2 := ℓ3+1
+ ℓ1 := u+1
+Normalized constraints:
+ {ℓ3} |  *)
+idT@{s ; u} =
+fun (A : Univ@{s ; _}) (a : A) => a
+     : forall A : Univ@{s ; _}, A -> A
+
+Arguments idT A%_type_scope a
+idT@{s ; u} : forall A : Univ@{s ; _}, A -> A
+
+idT is universe polymorphic
+Arguments idT A%_type_scope a
+idT is transparent
+Expands to: Constant PrintingAnonQVars.idT
+Declared in library PrintingAnonQVars, line 6, characters 11-14
+Univ
+     : Type
+idT
+     : forall A : Univ, A -> A
