@@ -36,9 +36,22 @@ module DetypeFlags = PrintingFlags.Detype
 type detyping_flags = {
   flg : DetypeFlags.t;
   flg_isgoal : bool;
+  flg_path : CAst.Path.t option;
+  (* the path of the subterm being detyped, when subterm paths are
+     recorded *)
 }
 
 let nongoal (f:detyping_flags) = { f with flg_isgoal = false }
+
+(* [at f i] descends to the child [i], [nopath f] to a part that has no
+   path; both are the identity when there are no paths *)
+let at (f:detyping_flags) i =
+  match f.flg_path with
+  | None -> f
+  | Some p -> { f with flg_path = Some (CAst.Path.child p i) }
+
+let nopath (f:detyping_flags) =
+  match f.flg_path with None -> f | Some _ -> { f with flg_path = None }
 
 (** Reimplementation of kernel case expansion functions in more lenient way *)
 module RobustExpand :
@@ -432,17 +445,17 @@ let factorize_eqns ~flags eqns =
 (**********************************************************************)
 (* Fragile algorithm to reverse pattern-matching compilation          *)
 
-let update_name ~flags sigma na ((_,(e,_)),c) =
+let update_name ~flags sigma na ((_,(e,_)),c,_) =
   match na with
   | Name _ when flags.flg.wildcard && noccurn sigma (List.index Name.equal na e) c ->
       Anonymous
   | _ ->
       na
 
-let decomp_branch flags e sigma (ctx, c) =
+let decomp_branch flags e sigma (ctx, c) p =
   let n = List.length ctx in
-  let rec aux i nal (avoid, env as e) c =
-    if Int.equal i 0 then (List.rev nal,(e,c))
+  let rec aux i nal (avoid, env as e) c p =
+    if Int.equal i 0 then (List.rev nal,(e,c,p))
     else
       let decl, c, let_in =
         match EConstr.kind sigma c with
@@ -451,11 +464,12 @@ let decomp_branch flags e sigma (ctx, c) =
         | _ -> assert false
     in
     let na',avoid' = compute_name sigma ~let_in ~pattern:true flags avoid env (get_name decl) c in
-    aux (i - 1) (na'::nal) (avoid', add_name (set_name na' decl) env) c
+    aux (i - 1) ((na',CAst.child_path p 0)::nal) (avoid', add_name (set_name na' decl) env) c
+      (CAst.child_path p (if let_in then 2 else 3))
   in
-  aux n [] e (EConstr.it_mkLambda_or_LetIn c ctx)
+  aux n [] e (EConstr.it_mkLambda_or_LetIn c ctx) p
 
-let rec build_tree ~flags na isgoal e sigma (ci, u, pms, cl) =
+let rec build_tree ~flags na isgoal e sigma p (ci, u, pms, cl) =
   let map i br =
     RobustExpand.branch (snd (snd e)) sigma (ci.ci_ind, i + 1) u pms br
   in
@@ -465,18 +479,18 @@ let rec build_tree ~flags na isgoal e sigma (ci, u, pms, cl) =
     na, DAst.make @@ PatCstr((ci.ci_ind,n+1),pl,na) in
   List.flatten
     (List.init (Array.length cl)
-      (fun i -> contract_branch ~flags isgoal e sigma (mkpat i,cl.(i))))
+      (fun i -> contract_branch ~flags isgoal e sigma (mkpat i,cl.(i)) (CAst.child_path p (i+2))))
 
-and align_tree ~flags nal isgoal (e,c as rhs) sigma = match nal with
+and align_tree ~flags nal isgoal (e,c,rp as rhs) sigma = match nal with
   | [] -> [Id.Set.empty,[],rhs]
-  | na::nal ->
+  | (na,np)::nal ->
     match EConstr.kind sigma c with
     | Case (ci,u,pms,(p,_),iv,c,cl) when
         eq_constr (snd (snd e)) sigma c (mkRel (List.index Name.equal na (fst (snd e))))
         && not (Int.equal (Array.length cl) 0)
         && (* don't contract if p dependent *)
         computable sigma p (* FIXME: can do better *) ->
-        let clauses = build_tree ~flags na isgoal e sigma (ci, u, pms, cl) in
+        let clauses = build_tree ~flags na isgoal e sigma rp (ci, u, pms, cl) in
         List.flatten
           (List.map (fun (ids,pat,rhs) ->
               let lines = align_tree ~flags nal isgoal rhs sigma in
@@ -484,12 +498,13 @@ and align_tree ~flags nal isgoal (e,c as rhs) sigma = match nal with
             clauses)
     | _ ->
         let na = update_name ~flags sigma na rhs in
-        let pat = DAst.make @@ PatVar na in
+        (* a pattern variable has the path of the abstraction binding it *)
+        let pat = DAst.make ?path:np @@ PatVar na in
         let mat = align_tree ~flags nal isgoal rhs sigma in
         List.map (fun (ids,hd,rest) -> Nameops.Name.fold_right Id.Set.add na ids,pat::hd,rest) mat
 
-and contract_branch ~flags isgoal e sigma (mkpat,rhs) =
-  let nal,rhs = decomp_branch isgoal e sigma rhs in
+and contract_branch ~flags isgoal e sigma (mkpat,rhs) p =
+  let nal,rhs = decomp_branch isgoal e sigma rhs p in
   let mat = align_tree ~flags nal isgoal rhs sigma in
   List.map (fun (ids,hd,rhs) ->
       let na, pat = mkpat rhs hd in
@@ -552,9 +567,11 @@ let get_cstr_tags env ind bl =
     let map (nas, _) = Array.map_to_list (fun _ -> false) nas in
     Array.map map bl
 
-let detype_case ~flags computable detype detype_eqns avoid env sigma (ci, univs, params, p, iv, c, bl) =
+let detype_case ~flags computable detype detype_at detype_eqns avoid env sigma (ci, univs, params, p, iv, c, bl) =
+  (* [detype_at i] detypes the immediate subterm i of the match, [detype]
+     a term that is not one of them (and has no path) *)
   let synth_type = flags.flg.synth_match_return in
-  let tomatch = detype c in
+  let tomatch = detype_at 0 c in
   let tomatch =
     if not (flags.flg.match_paramunivs) then tomatch
     else match iv with
@@ -582,7 +599,7 @@ let detype_case ~flags computable detype detype_eqns avoid env sigma (ci, univs,
       let ind_tags = get_ind_tag (snd env) ci.ci_ind p in
       let (ctx, p) = RobustExpand.return_clause (snd env) sigma ci.ci_ind univs params p in
       let p = EConstr.it_mkLambda_or_LetIn p ctx in
-      let p = detype p in
+      let p = detype_at 1 p in
       let nl,typ = it_destRLambda_or_LetIn_names ind_tags p in
       let n,typ = match DAst.get typ with
         | GLambda (x,_,_,t,c) -> x, c
@@ -617,7 +634,7 @@ let detype_case ~flags computable detype detype_eqns avoid env sigma (ci, univs,
     in
     let constagsl = get_cstr_tags (snd env) ci.ci_ind bl in
     let bl = Array.mapi map bl in
-    let bl' = Array.map detype bl in
+    let bl' = Array.mapi (fun i -> detype_at (i+2)) bl in
     let (nal,d) = it_destRLambda_or_LetIn_names constagsl.(0) bl'.(0) in
     GLetTuple (nal,(alias,pred),tomatch,d)
   | IfStyle, None ->
@@ -628,7 +645,7 @@ let detype_case ~flags computable detype detype_eqns avoid env sigma (ci, univs,
         in
         let constagsl = get_cstr_tags (snd env) ci.ci_ind bl in
         let bl = Array.mapi map bl in
-        let bl' = Array.map detype bl in
+        let bl' = Array.mapi (fun i -> detype_at (i+2)) bl in
         let nondepbrs = Array.map2 extract_nondep_branches bl' constagsl in
         GIf (tomatch,(alias,pred), nondepbrs.(0), nondepbrs.(1))
       else
@@ -767,8 +784,8 @@ let detype_instance ~flags sigma l =
 
 let delay (type a) (d : a delay) (f : a delay -> _ -> _ -> _ -> _ -> _ -> a glob_constr_r) flags env avoid sigma t : a glob_constr_g =
   match d with
-  | Now -> DAst.make (f d flags env avoid sigma t)
-  | Later -> DAst.delay (fun () -> f d flags env avoid sigma t)
+  | Now -> DAst.make ?path:flags.flg_path (f d flags env avoid sigma t)
+  | Later -> DAst.delay ?path:flags.flg_path (fun () -> f d flags env avoid sigma t)
 
 let rec detype d flags avoid env sigma t =
   delay d detype_r flags avoid env sigma t
@@ -797,8 +814,8 @@ and detype_r d flags avoid env sigma t =
          with Not_found -> GVar id)
     | Sort s -> GSort (detype_sort_f ~flags sigma (ESorts.kind sigma s))
     | Cast (c1,k,c2) ->
-      let d1 = detype d flags avoid env sigma c1 in
-      let d2 = detype d flags avoid env sigma c2 in
+      let d1 = detype d (at flags 1) avoid env sigma c1 in
+      let d2 = detype d (at flags 0) avoid env sigma c2 in
       GCast(d1,Some k,d2)
     | Prod (na,ty,c) -> detype_binder d flags BProd avoid env sigma (LocalAssum (na,ty)) c
     | Lambda (na,ty,c) -> detype_binder d flags BLambda avoid env sigma (LocalAssum (na,ty)) c
@@ -810,12 +827,12 @@ and detype_r d flags avoid env sigma t =
           GApp (f',args''@args')
         | _ -> GApp (f',args')
       in
-      mkapp (detype d flags avoid env sigma f)
-        (Array.map_to_list (detype d flags avoid env sigma) args)
+      mkapp (detype d (at flags 0) avoid env sigma f)
+        (List.mapi (fun i -> detype d (at flags (i+1)) avoid env sigma) (Array.to_list args))
     | Const (sp,u) -> GRef (GlobRef.ConstRef sp, detype_instance ~flags sigma u)
     | Proj (p,_,c) ->
       if Projection.unfolded p && flags.flg.unfolded_primproj_as_match then
-        let c = detype d flags avoid env sigma c in
+        let c = detype d (at flags 1) avoid env sigma c in
         let id, nargs, parg =
           try
             let _, mip = Global.lookup_inductive (Projection.inductive p) in
@@ -851,8 +868,8 @@ and detype_r d flags avoid env sigma t =
               let label = Id.of_string_soft (Projection.Repr.to_string p) in
               Constant.change_label (Constant.make knu knc) label
           in
-          GApp (DAst.make @@ GRef (GlobRef.ConstRef proj, None),
-                (args @ [detype d flags avoid env sigma c]))
+          GApp (DAst.make ?path:(at flags 0).flg_path @@ GRef (GlobRef.ConstRef proj, None),
+                (args @ [detype d (at flags 1) avoid env sigma c]))
         in
         if !Flags.in_debugger || !Flags.in_ml_toplevel
            || not flags.flg.primproj_params
@@ -860,7 +877,18 @@ and detype_r d flags avoid env sigma t =
         else begin
           try
             let c = Retyping.expand_projection (snd env) sigma p c [] in
-            DAst.get (detype d flags avoid env sigma c)
+            (* the projection applied to the parameters and the record: the
+               projection is at 0 and the record at 1, as in [Proj], and the
+               parameters have no path *)
+            begin match EConstr.kind sigma c with
+            | App (f, args) when Array.length args > 0 ->
+              let n = Array.length args in
+              let params = Array.to_list (Array.sub args 0 (n - 1)) in
+              GApp (detype d (at flags 0) avoid env sigma f,
+                    List.map (detype d (nopath flags) avoid env sigma) params
+                    @ [detype d (at flags 1) avoid env sigma args.(n - 1)])
+            | _ -> DAst.get (detype d flags avoid env sigma c)
+            end
           with Retyping.RetypeError _ -> noparams ()
         end
 
@@ -916,7 +944,7 @@ and detype_r d flags avoid env sigma t =
           (List.map (fun c -> (CAst.make @@ Id.of_string "__",c)) cl)
       in
         GEvar (CAst.make id,
-               List.map (on_snd (detype d flags avoid env sigma)) l)
+               List.map (on_snd (detype d (nopath flags) avoid env sigma)) l)
     | Ind (ind_sp,u) ->
         GRef (GlobRef.IndRef ind_sp, detype_instance ~flags sigma u)
     | Construct (cstr_sp,u) ->
@@ -924,15 +952,17 @@ and detype_r d flags avoid env sigma t =
     | Case (ci,u,pms,p,iv,c,bl) ->
         let comp = computable sigma (fst p) in
         let case = (ci, u, pms, p, iv, c, bl) in
-        detype_case ~flags comp (detype d flags avoid env sigma)
+        detype_case ~flags comp (detype d (nopath flags) avoid env sigma)
+          (fun i -> detype d (at flags i) avoid env sigma)
           (detype_eqns d flags avoid env sigma comp)
           avoid env sigma case
-    | Fix (nvn,recdef) -> detype_fix (detype d) flags avoid env sigma nvn recdef
-    | CoFix (n,recdef) -> detype_cofix (detype d) flags avoid env sigma n recdef
+    | Fix (nvn,recdef) -> detype_fix (detype d) (nopath flags) avoid env sigma nvn recdef
+    | CoFix (n,recdef) -> detype_cofix (detype d) (nopath flags) avoid env sigma n recdef
     | Int i -> GInt i
     | Float f -> GFloat f
     | String s -> GString s
     | Array(u,t,def,ty) ->
+      let flags = nopath flags in
       let t = Array.map (detype d flags avoid env sigma) t in
       let def = detype d flags avoid env sigma def in
       let ty = detype d flags avoid env sigma ty in
@@ -942,26 +972,29 @@ and detype_r d flags avoid env sigma t =
 and detype_eqns d flags avoid env sigma computable constructs bl =
   try
     if not flags.flg.matching then raise_notrace Exit;
-    let mat = build_tree ~flags Anonymous flags (avoid,env) sigma bl in
-    List.map (fun (ids,pat,((avoid,env),c)) ->
-        CAst.make (Id.Set.elements ids,[pat],detype d flags avoid env sigma c))
+    let mat = build_tree ~flags Anonymous flags (avoid,env) sigma flags.flg_path bl in
+    List.map (fun (ids,pat,((avoid,env),c,p)) ->
+        CAst.make (Id.Set.elements ids,[pat],detype d { flags with flg_path = p } avoid env sigma c))
       mat
   with e when CErrors.noncritical e ->
     let (ci, u, pms, bl) = bl in
     Array.to_list
-      (Array.map2 (detype_eqn d flags avoid env sigma u pms) constructs bl)
+      (Array.mapi (fun i (constr, br) -> detype_eqn d (at flags (i+2)) avoid env sigma u pms constr br)
+         (Array.map2 (fun c b -> (c, b)) constructs bl))
 
 and detype_eqn d flags avoid env sigma u pms constr br =
   let ctx, body = RobustExpand.branch (snd env) sigma constr u pms br in
   let branch = EConstr.it_mkLambda_or_LetIn body ctx in
-  let make_pat decl avoid env b ids =
+  (* a pattern variable is the name of the abstraction binding it (its child 0) *)
+  let make_pat pflags decl avoid env b ids =
+    let path = (at pflags 0).flg_path in
     if flags.flg.wildcard && not !Flags.in_debugger && noccurn sigma 1 b then
-      DAst.make @@ PatVar Anonymous,avoid,(add_name (set_name Anonymous decl) env),ids
+      DAst.make ?path @@ PatVar Anonymous,avoid,(add_name (set_name Anonymous decl) env),ids
     else
       let na,avoid' = compute_name sigma ~let_in:false ~pattern:true flags avoid env (get_name decl) b in
-      DAst.make (PatVar na),avoid',(add_name (set_name na decl) env),add_vname ids na
+      DAst.make ?path (PatVar na),avoid',(add_name (set_name na decl) env),add_vname ids na
   in
-  let rec buildrec ids patlist avoid env n b =
+  let rec buildrec flags ids patlist avoid env n b =
     if Int.equal n 0 then
       CAst.make @@
         (Id.Set.elements ids,
@@ -969,16 +1002,16 @@ and detype_eqn d flags avoid env sigma u pms constr br =
          detype d flags avoid env sigma b)
     else match EConstr.kind sigma b with
       | Lambda (x,t,b) ->
-            let pat,new_avoid,new_env,new_ids = make_pat (LocalAssum (x,t)) avoid env b ids in
-            buildrec new_ids (pat::patlist) new_avoid new_env (pred n) b
+            let pat,new_avoid,new_env,new_ids = make_pat flags (LocalAssum (x,t)) avoid env b ids in
+            buildrec (at flags 2) new_ids (pat::patlist) new_avoid new_env (pred n) b
 
       | LetIn (x,b,t,b') ->
-            let pat,new_avoid,new_env,new_ids = make_pat (LocalDef (x,b,t)) avoid env b' ids in
-            buildrec new_ids (pat::patlist) new_avoid new_env (pred n) b'
+            let pat,new_avoid,new_env,new_ids = make_pat flags (LocalDef (x,b,t)) avoid env b' ids in
+            buildrec (at flags 3) new_ids (pat::patlist) new_avoid new_env (pred n) b'
 
       | _ -> assert false
   in
-  buildrec Id.Set.empty [] avoid env (List.length ctx) branch
+  buildrec flags Id.Set.empty [] avoid env (List.length ctx) branch
 
 and detype_binder d flags bk avoid env sigma decl c =
   let na = get_name decl in
@@ -988,12 +1021,12 @@ and detype_binder d flags bk avoid env sigma decl c =
   let na',avoid' = match bk with
   | BLetIn -> compute_name sigma ~let_in:true ~pattern:false flags avoid env na c
   | _ -> compute_name sigma ~let_in:false ~pattern:false flags avoid env na c in
-  let r =  detype d flags avoid' (add_name (set_name na' decl) env) sigma c in
+  let r =  detype d (at flags (match bk with BLetIn -> 3 | _ -> 2)) avoid' (add_name (set_name na' decl) env) sigma c in
   match bk with
-  | BProd   -> GProd (na',rinfo,Explicit,detype d (nongoal flags) avoid env sigma ty, r)
-  | BLambda -> GLambda (na',rinfo,Explicit,detype d (nongoal flags) avoid env sigma ty, r)
+  | BProd   -> GProd (na',rinfo,Explicit,detype d (at (nongoal flags) 1) avoid env sigma ty, r)
+  | BLambda -> GLambda (na',rinfo,Explicit,detype d (at (nongoal flags) 1) avoid env sigma ty, r)
   | BLetIn ->
-      let c = detype d (nongoal flags) avoid env sigma (Option.get body) in
+      let c = detype d (at (nongoal flags) 2) avoid env sigma (Option.get body) in
       (* Heuristic: we display the type if in Prop *)
       let s =
         if !Flags.in_debugger then Sorts.Quality.qtype
@@ -1006,7 +1039,7 @@ and detype_binder d flags bk avoid env sigma decl c =
       let t =
         (* XXX also sprop? *)
         if flags.flg.nonpropositional_letin_types || Sorts.Quality.is_qprop s
-        then Some (detype d (nongoal flags) avoid env sigma ty)
+        then Some (detype d (at (nongoal flags) 1) avoid env sigma ty)
         else None
       in
       GLetIn (na', rinfo, c, t, r)
@@ -1027,13 +1060,13 @@ let detype_rel_context d flags avoid env sigma sign =
       (na,r,Explicit,b',t') :: aux avoid (add_name (set_name na decl) env) rest
   in aux avoid env (List.rev sign)
 
-let detype d ~flags ?(isgoal=false) ?avoid env sigma t =
-  let flags = { flg = flags; flg_isgoal = isgoal; } in
+let detype d ~flags ?(isgoal=false) ?(paths=false) ?avoid env sigma t =
+  let flags = { flg = flags; flg_isgoal = isgoal; flg_path = if paths then Some CAst.Path.root else None } in
   let avoid = Avoid.make ~fast:flags.flg.fast_names avoid in
   detype d flags avoid (names_of_rel_context env, env) sigma t
 
 let detype_rel_context d ~flags ?avoid env sigma sign =
-  let flags = { flg = flags; flg_isgoal = false; } in
+  let flags = { flg = flags; flg_isgoal = false; flg_path = None } in
   let avoid = Avoid.make ~fast:flags.flg.fast_names avoid in
   detype_rel_context d flags avoid env sigma sign
 
