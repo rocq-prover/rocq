@@ -49,7 +49,6 @@ type assoc =
 | LeftA
 | RightA
 | NonA
-| BothA
 
 type gram_symbol =
 | GSymbString of string
@@ -75,7 +74,6 @@ type symb =
 
 type gram_rule = {
   grule_label : string option;
-  grule_assoc : assoc option;
   grule_prods : gram_prod list;
 }
 

@@ -202,6 +202,28 @@ Some :ref:`associativities are predefined <init-notations>` in the
         (ex (fun x => .. (ex (fun y => p)) ..))
         (at level 10, x binder, y binder, p at level 200).
 
+.. warn:: Incompatible @string associativity with previous @string associativity at level @string .
+   :name: notation-incompatible-associativities
+
+   Notations with incompatible associativities at the same level can
+   lead to unexpected results if mixed together in the same
+   expression.
+
+.. warn:: Ignoring "no associativity" on a left associative level. This will change in the future, set the "No Associativity" flag to test the future behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the current behavior and silence the warning.
+   :name: ignored-no-associativity
+
+   Before Rocq 9.4, it was impossible to implement no associativity on
+   otherwise left associative levels.
+
+.. flag:: No Associativity
+
+   Set this flag (off by default) for the ``no associativity`` syntax
+   modifier (default) to mean no associativity even on
+   left-associative levels. Otherwise, for backward compatibility, the
+   ``no associativity`` modifier behaves as ``left associativity`` on
+   left associative levels. This will become on by default in the
+   future.
+
 Complex notations
 ~~~~~~~~~~~~~~~~~
 
@@ -761,6 +783,10 @@ Displaying information about notations
    spaces.
 
    .. example:: :cmd:`Print Notation`
+
+      .. rocqtop:: none
+
+         Set No Associativity.
 
       .. rocqtop:: all
 

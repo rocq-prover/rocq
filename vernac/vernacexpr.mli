@@ -165,7 +165,7 @@ type syntax_modifier =
   | SetItemScope of string list * scope_name
   | SetLevel of int
   | SetCustomEntry of qualid * int option
-  | SetAssoc of Gramlib.Gramext.g_assoc
+  | SetAssoc of Notationextern.g_assoc
   | SetEntryType of string * qualid Extend.simple_constr_prod_entry_key
   | SetOnlyParsing
   | SetOnlyPrinting

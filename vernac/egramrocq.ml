@@ -20,41 +20,33 @@ open Procq
 open Globnames
 
 (**********************************************************************)
-(* This determines (depending on the associativity of the current
-   level and on the expected associativity) if a reference to constr_n is
-   a reference to the current level (to be translated into "SELF" on the
-   left border and into "constr LEVEL n" elsewhere), to the level below
-   (to be translated into "NEXT") or to an below wrt associativity (to be
-   translated in camlp5 into "constr" without level) or to another level
-   (to be translated into "constr LEVEL n")
-
-   The boolean is true if the entry was existing _and_ empty;
+(* The boolean is true if the entry was existing _and_ empty;
    cf use in find_positions_gen *)
 
 let constr_level = string_of_int
 
-type one_level_info = int * Gramlib.Gramext.g_assoc * bool
+type one_level_info = int * bool
 type entry_level_info = one_level_info list
 
 let default_constr_levels : entry_level_info =
-  [200,Gramlib.Gramext.RightA,true;
-   100,Gramlib.Gramext.RightA,false;
-   99,Gramlib.Gramext.RightA,true;
-   90,Gramlib.Gramext.RightA,true;
-   10,Gramlib.Gramext.LeftA,false;
-   9,Gramlib.Gramext.RightA,false;
-   8,Gramlib.Gramext.RightA,true;
-   1,Gramlib.Gramext.LeftA,false;
-   0,Gramlib.Gramext.RightA,false]
+  [200,true;
+   100,false;
+   99,true;
+   90,true;
+   10,false;
+   9,false;
+   8,true;
+   1,false;
+   0,false]
 
 let default_pattern_levels : entry_level_info =
-  [200,Gramlib.Gramext.RightA,true;
-   100,Gramlib.Gramext.RightA,false;
-   99,Gramlib.Gramext.RightA,true;
-   90,Gramlib.Gramext.RightA,true;
-   10,Gramlib.Gramext.LeftA,false;
-   1,Gramlib.Gramext.LeftA,false;
-   0,Gramlib.Gramext.RightA,false]
+  [200,true;
+   100,false;
+   99,true;
+   90,true;
+   10,false;
+   1,false;
+   0,false]
 
 module ConstrEntryOrd = struct
   type t = notation_entry
@@ -75,74 +67,37 @@ let find_levels levels entry =
 let save_levels levels custom lev =
   ConstrEntryMap.add custom lev levels
 
-(* At a same level, LeftA takes precedence over RightA and NoneA *)
-(* In case, several associativity exists for a level, we make two levels, *)
-(* first LeftA, then RightA and NoneA together *)
-
-let admissible_assoc = function
-  | Gramlib.Gramext.LeftA, Some (Gramlib.Gramext.RightA | Gramlib.Gramext.NonA) -> false
-  | Gramlib.Gramext.RightA, Some Gramlib.Gramext.LeftA -> false
-  | Gramlib.Gramext.BothA, _ | _, Some Gramlib.Gramext.BothA -> assert false
-  | _ -> true
-
-let create_assoc = function
-  | None -> Gramlib.Gramext.RightA
-  | Some a -> a
-
-exception NotationLevelMismatch
-  of entry_level * Gramlib.Gramext.g_assoc * Gramlib.Gramext.g_assoc
-
-let () = CErrors.register_handler (function
-  | NotationLevelMismatch (p, current, expected) ->
-      Some Pp.(str "Level " ++ int p ++ str " is already declared to have " ++
-        Gramlib.Gramext.pr_assoc current ++
-        str " while it is now expected to have " ++
-        Gramlib.Gramext.pr_assoc expected ++ str ".")
-  | _ -> None)
-
-let error_level_assoc p current expected =
-  raise @@ NotationLevelMismatch (p, current, expected)
-
 type position = NewFirst | NewAfter of int | ReuseFirst | ReuseLevel of int
 
 let create_pos = function
   | None -> NewFirst
   | Some lev -> NewAfter lev
 
-let find_position_gen current ensure assoc lev =
+let find_position_gen current ensure lev =
   match lev with
   | None ->
-    current, (ReuseFirst, None, None)
+    current, (ReuseFirst, None)
   | Some n ->
     let rec add_level previous = function
-      | (p,_,_ as pa)::l when p > n ->
+      | (p,_ as pa)::l when p > n ->
         let updated, res = add_level (Some p) l in
         pa :: updated, res
-      | (p,a,empty)::l when Int.equal p n ->
+      | (p,empty)::l when Int.equal p n ->
         if empty then
-          (* XXX we ignore preexisting associativity for empty levels, is that what we want? *)
-          let a' = create_assoc assoc in
-          let updated = (p,a',false)::l in
-          updated, (ReuseLevel n, None, None)
-        else if admissible_assoc (a,assoc) then
-          raise_notrace Exit
+          let updated = (p,false)::l in
+          updated, (ReuseLevel n, None)
         else
-          error_level_assoc p a (Option.get assoc)
+          raise_notrace Exit
       | l ->
-        let assoc = create_assoc assoc in
-        let updated = (n,assoc,ensure)::l in
-        updated, (create_pos previous, Some assoc, Some (constr_level n))
+        let updated = (n,ensure)::l in
+        updated, (create_pos previous, Some (constr_level n))
     in
     try add_level None current
     with
     (* Nothing has changed *)
       Exit ->
-      (* Just inherit the existing associativity and name (None) *)
-      current, (ReuseLevel n, None, None)
-
-let rec list_mem_assoc_triple x = function
-  | [] -> false
-  | (a,b,c) :: l -> Int.equal a x || list_mem_assoc_triple x l
+      (* Just inherit the existing name (None) *)
+      current, (ReuseLevel n, None)
 
 let register_empty_levels accu forpat levels =
   let rec filter accu = function
@@ -151,8 +106,8 @@ let register_empty_levels accu forpat levels =
     let rem, accu = filter accu rem in
     let accu, (clev, plev) = find_levels accu where in
     let levels = if forpat then plev else clev in
-    if not (list_mem_assoc_triple n levels) then
-      let nlev, ans = find_position_gen levels true None (Some n) in
+    if not (List.mem_assoc n levels) then
+      let nlev, ans = find_position_gen levels true (Some n) in
       let nlev = if forpat then (clev, nlev) else (nlev, plev) in
       (where, ans) :: rem, save_levels accu where nlev
     else rem, accu
@@ -160,10 +115,10 @@ let register_empty_levels accu forpat levels =
   let (l,accu) = filter accu levels in
   List.rev l, accu
 
-let find_position accu custom forpat assoc level =
+let find_position accu custom forpat level =
   let accu, (clev, plev) = find_levels accu custom in
   let levels = if forpat then plev else clev in
-  let nlev, ans = find_position_gen levels false assoc level in
+  let nlev, ans = find_position_gen levels false level in
   let nlev = if forpat then (clev, nlev) else (nlev, plev) in
   (ans, save_levels accu custom nlev)
 
@@ -197,31 +152,14 @@ let find_position accu custom forpat assoc level =
 (**********************************************************************)
 (* Binding constr entry keys to entries                               *)
 
-(* Camlp5 levels do not treat NonA: use RightA with a NEXT on the left *)
-let camlp5_assoc =
-  let open Gramlib.Gramext in function
-    | Some NonA | Some RightA -> RightA
-    | None | Some LeftA -> LeftA
-    | Some BothA -> assert false
-
-let assoc_eq al ar =
-  let open Gramlib.Gramext in
-  match al, ar with
-  | NonA, NonA
-  | RightA, RightA
-  | LeftA, LeftA -> true
-  | BothA, _ | _, BothA -> assert false
-  | _, _ -> false
-
-(** [adjust_level assoc fromlev prod] where [assoc] and [fromlev] are the name
-   and associativity of the level where to add the rule; the meaning of
-   the result is
+(** [adjust_level fromlev prod] where [fromlev] is the name of the level
+   where to add the rule; the meaning of the result is
 
      DefaultLevel = entry name
      NextLevel = NEXT
      NumLevel n = constr LEVEL n *)
-let adjust_level custom assoc {notation_entry = custom'; notation_level = fromlev} p =
-  let open Gramlib.Gramext in match p with
+let adjust_level custom {notation_entry = custom'; notation_level = fromlev} p =
+  let open Extend in match p with
 (* If a level in a different grammar, no other choice than denoting it by absolute level *)
   | (NumLevel n,_) when not (notation_entry_eq custom custom') -> NumLevel n
 (* If a default level in a different grammar, the entry name is ok *)
@@ -239,20 +177,16 @@ let adjust_level custom assoc {notation_entry = custom'; notation_level = fromle
   | (NumLevel n,BorderProd (Right,Some RightA)) -> NumLevel n
   | (DefaultLevel,BorderProd (Right,Some RightA)) -> NumLevel fromlev
 (* Compute production name on the left side *)
-  (* If NonA on the left-hand side, adopt the current assoc ?? *)
-  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some NonA)) -> DefaultLevel
-  (* If the expected assoc is the current one, set to SELF *)
-  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some a)) when assoc_eq a (camlp5_assoc assoc) ->
+  (* For LeftA, set to SELF *)
+  | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some LeftA)) ->
       DefaultLevel
   (* Otherwise, force the level, n or n-1, according to expected assoc *)
-  | (NumLevel n,BorderProd (Left,Some LeftA)) -> NumLevel n
   | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some _)) -> NextLevel
   (* None means NEXT *)
   | (NextLevel,_) -> assert (notation_entry_eq custom custom'); NextLevel
 (* Compute production name elsewhere *)
   | (NumLevel n,InternalProd) ->
     if fromlev = n + 1 then NextLevel else NumLevel n
-  | (_,BorderProd (_,Some BothA)) -> assert false
 
 type _ target =
 | ForConstr : constr_expr target
@@ -339,7 +273,7 @@ let target_entry : type s. notation_entry -> s target -> s Entry.t = function
 let is_self custom {notation_entry = custom'; notation_level = fromlev} e =
   notation_entry_eq custom custom' && match e with
   | (NumLevel n, BorderProd (Right, _ (* Some(NonA|LeftA) *))) -> false
-  | (NumLevel n, BorderProd (Left, _)) -> Int.equal fromlev n
+  | (NumLevel n, BorderProd (Left, (None | Some LeftA))) -> Int.equal fromlev n
   | _ -> false
 
 let is_binder_level custom {notation_entry = custom'; notation_level = fromlev} e =
@@ -351,7 +285,7 @@ let is_binder_level custom {notation_entry = custom'; notation_level = fromlev} 
 type ('s, 'a) mayrec_symbol =
 | MayRec : ('s, _, 'a) Symbol.t -> ('s, 'a) mayrec_symbol
 
-let symbol_of_target : type s. _ -> _ -> _ -> _ -> s target -> (s, s) mayrec_symbol = fun custom p assoc from forpat ->
+let symbol_of_target : type s. _ -> _ -> _ -> s target -> (s, s) mayrec_symbol = fun custom p from forpat ->
   if is_binder_level custom from p
   then
     (* Prevent self *)
@@ -359,30 +293,30 @@ let symbol_of_target : type s. _ -> _ -> _ -> _ -> s target -> (s, s) mayrec_sym
   else if is_self custom from p then MayRec Procq.Symbol.self
   else
     let g = target_entry custom forpat in
-    let lev = adjust_level custom assoc from p in
+    let lev = adjust_level custom from p in
     begin match lev with
     | DefaultLevel -> MayRec (Procq.Symbol.nterm g)
     | NextLevel -> MayRec Procq.Symbol.next
     | NumLevel lev -> MayRec (Procq.Symbol.nterml g (string_of_int lev))
     end
 
-let rec symbol_of_entry : type s r. _ -> _ -> (s, r) entry -> (s, r) mayrec_symbol = fun assoc from typ -> match typ with
-| TTConstr (s, p, forpat) -> symbol_of_target s p assoc from forpat
+let rec symbol_of_entry : type s r. _ -> (s, r) entry -> (s, r) mayrec_symbol = fun from typ -> match typ with
+| TTConstr (s, p, forpat) -> symbol_of_target s p from forpat
 | TTConstrList (s, typ', [], forpat) ->
-  let MayRec s = symbol_of_target s typ' assoc from forpat in
+  let MayRec s = symbol_of_target s typ' from forpat in
   MayRec (Procq.Symbol.list1 s)
 | TTConstrList (s, typ', tkl, forpat) ->
-  let MayRec s = symbol_of_target s typ' assoc from forpat in
+  let MayRec s = symbol_of_target s typ' from forpat in
   MayRec (Procq.Symbol.list1sep s (Procq.Symbol.tokens tkl))
 | TTPattern p -> MayRec (Procq.Symbol.nterml Constr.pattern (string_of_int p))
 | TTOpenBinderList -> MayRec (Procq.Symbol.nterm Constr.open_binders)
 | TTClosedBinderListPure [] -> MayRec (Procq.Symbol.list1 (Procq.Symbol.nterm Constr.binder))
 | TTClosedBinderListPure tkl -> MayRec (Procq.Symbol.list1sep (Procq.Symbol.nterm Constr.binder) (Procq.Symbol.tokens tkl))
 | TTClosedBinderListOther (typ,[]) ->
-  let MayRec s = symbol_of_entry assoc from typ in
+  let MayRec s = symbol_of_entry from typ in
   MayRec (Procq.Symbol.list1 s)
 | TTClosedBinderListOther (typ,tkl) ->
-  let MayRec s = symbol_of_entry assoc from typ in
+  let MayRec s = symbol_of_entry from typ in
   MayRec (Procq.Symbol.list1sep s (Procq.Symbol.tokens tkl))
 | TTIdent -> MayRec (Procq.Symbol.nterm Prim.identref)
 | TTName -> MayRec (Procq.Symbol.nterm Prim.name)
@@ -504,7 +438,7 @@ let rec ty_erase : type s a r. (s, a, r) ty_rule -> (s, a, r) mayrec_rule = func
 type ('self, 'r) any_ty_rule =
 | AnyTyRule : ('self, 'act, Loc.t -> 'r) ty_rule -> ('self, 'r) any_ty_rule
 
-let make_ty_rule assoc from forpat prods =
+let make_ty_rule from forpat prods =
   let rec make_ty_rule = function
   | [] -> AnyTyRule TyStop
   | GramConstrTerminal (TPattern tk) :: rem ->
@@ -513,7 +447,7 @@ let make_ty_rule assoc from forpat prods =
   | GramConstrNonTerminal e :: rem ->
     let AnyTyRule r = make_ty_rule rem in
     let TTAny e = interp_entry forpat e in
-    let s = symbol_of_entry assoc from e in
+    let s = symbol_of_entry from e in
     AnyTyRule (TyNext (r, TyNonTerm (forpat, e, s)))
   | GramConstrListMark (n, b, p) :: rem ->
     let AnyTyRule r = make_ty_rule rem in
@@ -525,12 +459,12 @@ let target_to_bool : type r. r target -> bool = function
 | ForConstr -> false
 | ForPattern -> true
 
-let prepare_empty_levels forpat (where,(pos,p4assoc,name)) =
+let prepare_empty_levels forpat (where,(pos,name)) =
   let empty = match pos with
   | ReuseFirst -> Procq.Reuse (None, [])
   | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [])
-  | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [(name, p4assoc, [])])
-  | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [(name, p4assoc, [])])
+  | NewFirst -> Procq.Fresh (Gramlib.Grammar.First, [(name, [])])
+  | NewAfter n -> Procq.Fresh (Gramlib.Grammar.After (constr_level n), [(name, [])])
   in
   ExtendRule (target_entry where forpat, empty)
 
@@ -539,12 +473,12 @@ let different_levels (custom,opt_level) (custom',string_level) =
   | None -> true
   | Some level -> not (notation_entry_eq custom custom' && Int.equal level string_level)
 
-let rec pure_sublevels' assoc from forpat level = function
+let rec pure_sublevels' from forpat level = function
 | [] -> []
 | GramConstrNonTerminal e :: rem ->
-   let rem = pure_sublevels' assoc from forpat level rem in
+   let rem = pure_sublevels' from forpat level rem in
    let push where p rem =
-     let MayRec sym = symbol_of_target where p assoc from forpat in
+     let MayRec sym = symbol_of_target where p from forpat in
      match Procq.level_of_nonterm sym with
      | None -> rem
      | Some i ->
@@ -557,7 +491,7 @@ let rec pure_sublevels' assoc from forpat level = function
    | ETProdPattern i -> push InConstrEntry (NumLevel i,InternalProd) rem
    | ETProdConstr (s,p) -> push s p rem
    | _ -> rem)
-| (GramConstrTerminal _ | GramConstrListMark _) :: rem -> pure_sublevels' assoc from forpat level rem
+| (GramConstrTerminal _ | GramConstrListMark _) :: rem -> pure_sublevels' from forpat level rem
 
 let make_act : type r. r target -> _ -> r gen_eval = function
 | ForConstr -> fun notation loc env ->
@@ -567,7 +501,6 @@ let make_act : type r. r target -> _ -> r gen_eval = function
 
 let extend_constr (type r) state (forpat:r target) ng =
   let {notation_entry = custom; notation_level = _} as fromlev,_ = ng.notgram_level in
-  let assoc = ng.notgram_assoc in
   let entry = interp_constr_entry_key fromlev.notation_entry forpat in
   let level = fromlev.notation_level in
   let hack = match forpat with
@@ -575,13 +508,12 @@ let extend_constr (type r) state (forpat:r target) ng =
     | ForPattern -> false
   in
   let level = if hack then 10 else level in
-  let assoc = if hack then None else assoc in
   let fold (accu, state) pt =
-    let AnyTyRule r = make_ty_rule assoc fromlev forpat pt in
-    let pure_sublevels = pure_sublevels' assoc fromlev forpat (Some level) pt in
+    let AnyTyRule r = make_ty_rule fromlev forpat pt in
+    let pure_sublevels = pure_sublevels' fromlev forpat (Some level) pt in
     let isforpat = target_to_bool forpat in
     let needed_levels, state = register_empty_levels state isforpat pure_sublevels in
-    let (pos,p4assoc,name), state = find_position state custom isforpat assoc (Some level) in
+    let (pos,name), state = find_position state custom isforpat (Some level) in
     let empty_rules = List.map (prepare_empty_levels forpat) needed_levels in
     let act = ty_eval r (make_act forpat ng.notgram_notation) [] in
     let rule =
@@ -589,10 +521,10 @@ let extend_constr (type r) state (forpat:r target) ng =
         let MayRecR symbs = ty_erase r in
         Procq.Production.make symbs act
       in
-      let rule = name, p4assoc, [r] in
+      let rule = name, [r] in
       match pos with
-      | NewFirst -> Procq.Fresh (Gramlib.Gramext.First, [rule])
-      | NewAfter n -> Procq.Fresh (Gramlib.Gramext.After (constr_level n), [rule])
+      | NewFirst -> Procq.Fresh (Gramlib.Grammar.First, [rule])
+      | NewAfter n -> Procq.Fresh (Gramlib.Grammar.After (constr_level n), [rule])
       | ReuseFirst -> Procq.Reuse (None, [r])
       | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [r])
     in

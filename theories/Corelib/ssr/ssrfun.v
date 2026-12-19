@@ -227,7 +227,7 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 
 (** Parsing / printing declarations. *)
-Reserved Notation "f ^~ y" (at level 10, y at level 8, no associativity,
+Reserved Notation "f ^~ y" (at level 10, y at level 8, left associativity,
   format "f ^~  y").
 Reserved Notation "@^~ x" (at level 10, x at level 8, no associativity,
   format "@^~  x").
@@ -255,7 +255,7 @@ Reserved Notation "f =1 g" (at level 70, no associativity).
 Reserved Notation "f =1 g :> A" (at level 70, g at next level, A at level 90).
 Reserved Notation "f =2 g" (at level 70, no associativity).
 Reserved Notation "f =2 g :> A" (at level 70, g at next level, A at level 90).
-Reserved Notation "f \o g" (at level 50, format "f  \o '/ '  g").
+Reserved Notation "f \o g" (at level 50, left associativity, format "f  \o '/ '  g").
 Reserved Notation "f \; g" (at level 60, right associativity,
   format "f  \; '/ '  g").
 

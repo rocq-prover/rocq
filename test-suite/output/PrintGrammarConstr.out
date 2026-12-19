@@ -1,25 +1,25 @@
 Entry constr is
-[ LEFTA
+[ 
   [ "@"; global; univ_annot
   | term LEVEL "8" ] ]
 
 Entry lconstr is
-[ LEFTA
+[ 
   [ term LEVEL "200" ] ]
 
 Entry term is
-[ "200" RIGHTA
+[ "200"
   [  ]
-| "100" RIGHTA
-  [ SELF; "<:"; term LEVEL "200"
-  | SELF; "<<:"; term LEVEL "200"
-  | SELF; ":>"; term LEVEL "200"
-  | SELF; ":"; term LEVEL "200" ]
-| "99" RIGHTA
+| "100"
+  [ NEXT; "<:"; term LEVEL "200"
+  | NEXT; "<<:"; term LEVEL "200"
+  | NEXT; ":>"; term LEVEL "200"
+  | NEXT; ":"; term LEVEL "200" ]
+| "99"
   [  ]
-| "90" RIGHTA
+| "90"
   [  ]
-| "10" LEFTA
+| "10"
   [ SELF; LIST1 arg
   | "@"; global; univ_annot; LIST0 NEXT
   | "@"; pattern_ident; LIST1 identref
@@ -38,16 +38,16 @@ Entry term is
     term LEVEL "200"
   | "fix"; fix_decls
   | "cofix"; cofix_decls ]
-| "9" LEFTA
+| "9"
   [ ".."; term LEVEL "0"; ".." ]
-| "8" LEFTA
+| "8"
   [  ]
-| "1" LEFTA
+| "1"
   [ SELF; ".("; "@"; global; univ_annot; LIST0 (term LEVEL "9"); ")"
   | SELF; ".("; global; univ_annot; LIST0 arg; ")"
   | SELF; "%"; IDENT
   | SELF; "%_"; IDENT ]
-| "0" LEFTA
+| "0"
   [ "["; term LEVEL "10"; "+"; "+"; "*"; LIST1 (term LEVEL "10") SEP ["+";
     "+"; "*"]; "|"; term LEVEL "200"; "]"
   | "["; term LEVEL "10"; "|"; term LEVEL "200"; "]"
