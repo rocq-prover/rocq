@@ -796,20 +796,30 @@ let () =
 
 (** Substitution for notations containing tactic-in-terms *)
 
+let term_ntnvars ntnvars =
+  let filter _ status = match status.Genintern.ntnvar_typ with
+    | NtnInternTypeAny _ -> true
+    | NtnInternTypeOnlyBinder -> false
+  in
+  Id.Map.domain (Id.Map.filter filter ntnvars)
+
 let notation_subst ntnvars bindings (used_ntnvars,tac) =
-  let fold id accu =
+  let fold id (free, accu as acc) =
     match bindings id with
-    | exception (Nametab.GlobalizationError _) | None -> accu
+    | exception (Nametab.GlobalizationError _) | None -> acc
     | Some c ->
       let loc = Glob_ops.loc_of_glob_constr c in
+      let vars = Id.Set.inter (term_ntnvars ntnvars) (Glob_ops.free_glob_vars c) in
       let c = ConstrMayEval (ConstrTerm (c, None)) in
-      (make ?loc @@ Name id, c) :: accu
+      Id.Set.union vars free, (make ?loc @@ Name id, c) :: accu
   in
-  let bindings = Id.Set.fold fold used_ntnvars [] in
+  let used, (free, bindings) = Genintern.with_used_ntnvars ntnvars (fun () ->
+      Id.Set.fold fold used_ntnvars (Id.Set.empty, []))
+  in
   (* This is theoretically not correct due to potential variable
      capture, but Ltac has no true variables so one cannot simply
      substitute *)
   if List.is_empty bindings then Id.Set.empty, tac
-  else used_all_ntnvars ntnvars, CAst.make (TacLetIn (false, bindings, tac))
+  else Id.Set.union used free, CAst.make (TacLetIn (false, bindings, tac))
 
 let () = Genintern.register_ntn_subst0 wit_ltac_in_term notation_subst
