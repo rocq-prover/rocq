@@ -1,0 +1,5 @@
+DECLARE PLUGIN "coq-test-suite.plugin"
+
+VERNAC COMMAND EXTEND Test CLASSIFIED AS SIDEFF
+  | [ "TestCommand" ] -> { () }
+END
