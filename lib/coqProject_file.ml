@@ -38,6 +38,8 @@ type 'a project = {
   r_includes  : (path * logic_path) sourced list;
   q_includes  : (path * logic_path) sourced list;
   packages : string list;
+  (* OCaml/findlib packages needed by the project's plugins *)
+  ocaml_packages : string list;
   extra_args : string sourced list;
   defs : (string * string) sourced list;
 
@@ -69,6 +71,7 @@ let mk_project project_file makefile native_compiler extra_data = {
   r_includes = [];
   q_includes = [];
   packages = [];
+  ocaml_packages = [];
   extra_args = [];
   defs = [];
 
@@ -253,6 +256,9 @@ let process_cmd_line ~warning_fn orig_dir parse_extra proj args =
   | "-package" :: p :: r ->
     aux { proj with packages = p :: proj.packages } r
 
+  | "-ocaml-package" :: p :: r ->
+    aux { proj with ocaml_packages = proj.ocaml_packages @ [p] } r
+
   | "-native-compiler" :: flag :: r ->
     let proj = parse_native ~warning_fn ~error proj flag in
     aux proj r
@@ -366,7 +372,14 @@ let process_cmd_line ~warning_fn orig_dir parse_extra proj args =
                        (function {thing; source=CmdLine} -> Some {thing; source=CmdLine}
                                | {source=ProjectFile}    -> None)
                      project.files) in
-  { project with cmd_line_files; files = expand_paths project }
+  (* With no explicit packages, keep the default Ltac plugin dependency.
+     Explicit packages use the vernacular runtime as their base instead;
+     Ltac itself depends on vernac. *)
+  let ocaml_packages =
+    if CList.is_empty project.ocaml_packages then ["rocq-runtime.plugins.ltac"]
+    else "rocq-runtime.vernac" :: project.ocaml_packages
+  in
+  { project with cmd_line_files; files = expand_paths project; ocaml_packages }
 
  (******************************* API ************************************)
 
