@@ -1816,8 +1816,10 @@ let eval_pattern ?raise_NoMatch env0 sigma0 concl0 pattern occ (do_subst : subst
       let sigma = Evd.set_ustate sigma us in
       let p_sigma = unify_HO env sigma c p in
       let p, e_body = pop_evar p_sigma p0 in
+      (* The occurrences of [X] in [p] are the hole itself: the matched term
+         is its value [e_body], obtained by matching [c] *)
       let c, us = find_X env (Evd.ustate p_sigma) p h
-        ~k:(fun env us _ -> do_subst env us e_body) in
+        ~k:(fun env us _ _ h -> do_subst env us e_body e_body h) in
       fs p_sigma c, us) in
     let _ = end_X () in let _ = end_T () in
     concl, us

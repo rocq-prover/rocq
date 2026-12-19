@@ -89,6 +89,29 @@ Defined.
 Lemma unfold_E_as@{i} (A : Type@{i}) (x : A) : pf (pid (pid x)) x.
 Proof. rw [pid _ as X in pf X _]/pid. reflexivity. Defined.
 
+(** Simplification of a pattern whose instance is not reduced away: the
+    universes of the instance must keep the constraints obtained by matching *)
+
+Fixpoint plen@{u} {A : Type@{u}} (l : list A) : nat :=
+  match l with nil => 0 | cons _ l => S (plen l) end.
+
+Lemma simpl_pat@{i} (A : Type@{i}) (l : list A) : plen l = plen l.
+Proof. rw [plen _]/=. reflexivity. Defined.
+
+Lemma simpl_pat_in@{i} (A : Type@{i}) (l : list A) : plen l = plen l.
+Proof. rw [in X in _ = X]/=. reflexivity. Defined.
+
+Lemma simpl_X_in_T@{i} (A : Type@{i}) (x : A) : pf (pid x) (pid x).
+Proof. rw [in X in pf _ X]/=. rw [X in pf X _]/=. reflexivity. Defined.
+
+(** Unfolding with a pattern unfolds the matched subterm *)
+
+Lemma unfold_pat_app@{i} (A : Type@{i}) (l : list A) : plen l = plen l.
+Proof. rw [plen _]/plen. reflexivity. Defined.
+
+Lemma unfold_pat_term@{i} (A : Type@{i}) (x : A) : pf (pid x) (pid x).
+Proof. rw {1}[pid _]/(pid x). rw /pid. reflexivity. Defined.
+
 (** Pattern selection outside of rewriting *)
 
 Lemma set_pat@{i} (A : Type@{i}) (x : A) : pf (pid (pid x)) (pid x).
