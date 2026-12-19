@@ -98,7 +98,7 @@ let interp_vernac ~check ~state ({CAst.loc;_} as com) =
       Exninfo.iraise (reraise, info)
 
 (* Load a vernac file. CErrors are annotated with file and location *)
-let load_vernac_core ~beautify ~check ~state ?source file =
+let load_vernac_core ~beautify ~command_relative_locations ~check ~state ?source file =
   (* Keep in sync *)
   let in_chan = open_utf8_file_in file in
   let input_cleanup () = close_in in_chan in
@@ -107,11 +107,22 @@ let load_vernac_core ~beautify ~check ~state ?source file =
   let in_pa = Procq.Parsable.make ~loc:Loc.(initial source)
       (Gramlib.Stream.of_channel in_chan) in
   let open State in
+  (* Under [command_relative_locations], each command is parsed with
+     locations counted from its start. Positions shown to the user or
+     written for other tools are mapped back to the file by
+     [Loc.to_source]. *)
+  let outer_origin = Loc.get_command_origin () in
+  let reset_loc () =
+    if command_relative_locations then
+      Option.iter (fun o -> Loc.set_command_origin (Some (source, o)))
+        (Procq.Parsable.reset_loc in_pa)
+  in
 
   let rec loop state =
     let tstart = System.get_time () in
     match
       NewProfile.profile "parse_command" (fun () ->
+          reset_loc ();
           Stm.parse_sentence
             ~doc:state.doc ~entry:Pvernac.main_entry state.sid in_pa)
         ()
@@ -138,7 +149,7 @@ let load_vernac_core ~beautify ~check ~state ?source file =
                ~args:(fun () ->
                    let lnum = match ast.loc with
                      | None -> "unknown"
-                     | Some loc -> string_of_int loc.line_nb
+                     | Some loc -> string_of_int (Loc.to_source loc).line_nb
                    in
                    [("cmd", `String (Pp.string_of_ppcmds (Topfmt.pr_cmd_header ast)));
                     ("line", `String lnum)])
@@ -155,10 +166,18 @@ let load_vernac_core ~beautify ~check ~state ?source file =
 
       (loop [@ocaml.tailcall]) state
   in
-  try loop state
+  try
+    let state = loop state in
+    Loc.set_command_origin outer_origin;
+    state
   with any ->   (* whatever the exception *)
     let (e, info) = Exninfo.capture any in
     input_cleanup ();
+    let info = match Loc.get_loc info with
+      | Some loc when command_relative_locations -> Loc.add_loc info (Loc.to_source loc)
+      | Some _ | None -> info
+    in
+    Loc.set_command_origin outer_origin;
     Exninfo.iraise (e, info)
 
 let process_expr ~state loc_ast =
@@ -205,13 +224,13 @@ let open_beautify filename =
 
 (* Main driver for file loading. For now, we only do one beautify
    pass. *)
-let load_vernac ?(beautify=false) ~check ~state ?source filename =
+let load_vernac ?(beautify=false) ?(command_relative_locations=false) ~check ~state ?source filename =
   let beautify, close_beautify = if not beautify then None, Fun.id
     else let fmt, close = open_beautify filename in Some fmt, close
   in
   let ostate =
     Util.try_finally (fun () ->
-        load_vernac_core ~beautify ~check ~state ?source filename)
+        load_vernac_core ~beautify ~command_relative_locations ~check ~state ?source filename)
       ()
       close_beautify
       ()

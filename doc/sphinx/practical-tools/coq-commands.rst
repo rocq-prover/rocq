@@ -593,6 +593,28 @@ and ``rocq repl``, unless stated otherwise:
   when interpreting :cmd:`Require` commands.
 - :n:`-vok`: Indicate Rocq to check a file completely, to load ``.vos`` files instead
   of ``.vo`` files when interpreting :cmd:`Require` commands. No ``.vo`` file is written.
+- :n:`-command-relative-locations`: Count the source locations of each
+  command from the start of that command, instead of from the start of the
+  file: the first token of a command is at line 1, character 0. The
+  locations stored in the ``.vo`` file then depend only on the text of
+  their own command, so that adding or removing text between commands
+  (comments, blank lines, indentation, or a longer or shorter proof) does
+  not change the library segment of the ``.vo`` file for the declarations
+  that follow, nor the digest that the files requiring it record. This is
+  meant for build systems that stop recompiling when a file's output is
+  unchanged.
+
+  Errors, warnings, the output of ``-time`` and the ``.glob`` file still
+  give positions in the file. A location that belongs to an earlier
+  command of the same file is shown as if it were in the current command:
+  for example a ``Proof using`` suggestion printed at :cmd:`Qed`, or an
+  error raised inside a tactic or notation defined earlier in the file,
+  which can then be reported at a part of the current command instead of
+  the whole of it. Locations read from a library compiled with this
+  option, such as the one shown by :cmd:`About`, count from the start of
+  their command. The option cannot be
+  combined with ``-beautify``, and it does not apply to files read with
+  :cmd:`Load`.
 - :n:`-w {| all | none | w₁,…,wₙ }`: Configure the display of warnings. This
   option expects all, none or a comma-separated list of warning names or
   categories (see Section :ref:`controlling-display`).

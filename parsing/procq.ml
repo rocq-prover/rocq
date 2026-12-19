@@ -178,6 +178,7 @@ let extend_entry_sync tag interp data () =
 module Parsable = struct
   include Parsable
   let consume x len = consume x len (gstate ())
+  let reset_loc x = reset_loc x (gstate ())
 end
 
 module Entry = struct

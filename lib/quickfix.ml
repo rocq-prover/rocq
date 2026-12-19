@@ -15,7 +15,7 @@ let make ~loc txt = loc, txt
 let pp (_,x) = x
 let pp_wloc (loc,x) =
   let open Pp in
-  h (str "Replace " ++ Loc.pr loc ++ str " with " ++ x)
+  h (str "Replace " ++ Loc.pr (Loc.to_source loc) ++ str " with " ++ x)
 let loc (l,_) = l
 
 let handle_stack = ref []

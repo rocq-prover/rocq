@@ -57,6 +57,7 @@ module type S = sig
     val drop_comments : t -> unit
     val loc : t -> Loc.t
     val consume : t -> int -> unit with_gstate
+    val reset_loc : t -> Loc.origin option with_gstate
   end
 
   module Entry : sig

@@ -53,6 +53,11 @@ module type S = sig
     (** [consume pa n] Discard [n] tokens from [pa], updating the
        parsing position *)
 
+    val reset_loc : t -> Loc.origin option with_gstate
+    (** [reset_loc pa] Read the next token of [pa] and count the
+       locations of [pa] from its start from then on; return where it
+       starts in the input, [None] at the end of the input. *)
+
   end
 
   module Entry : sig
@@ -1494,6 +1499,17 @@ module Parsable = struct
 
   let loc t = LStream.current_loc t.pa_tok_strm
   let consume { pa_tok_strm } len gstate = LStream.njunk gstate.kwstate len pa_tok_strm
+
+  let reset_loc p gstate =
+    L.State.set !(p.lexer_state);
+    try
+      let o = LStream.reset_loc gstate.kwstate p.pa_tok_strm in
+      p.lexer_state := L.State.get ();
+      o
+    with exn ->
+      let exn,info = Exninfo.capture exn in
+      L.State.drop ();
+      Exninfo.iraise (exn,info)
 end
 
 module Entry = struct
