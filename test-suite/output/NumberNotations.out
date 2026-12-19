@@ -134,9 +134,9 @@ v := 0 : nat
 The term "v" has type "nat" while it is expected to have type "unit".
 let v := 0%test14' in v : unit
      : unit
-File "./output/NumberNotations.v", line 273, characters 4-71:
+File "./output/NumberNotations.v", line 273, characters 4-74:
 The command has indeed failed with message:
-This command does not support the Global option in sections.
+This command only supports Local in sections.
 let v := 0%test14'' in v : unit
      : unit
 File "./output/NumberNotations.v", line 275, characters 39-40:

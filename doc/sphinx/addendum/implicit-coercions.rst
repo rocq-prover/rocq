@@ -153,7 +153,10 @@ Coercion Classes
   the two given classes.  The second form defines :token:`ident_decl`
   just like :cmd:`Definition` :n:`@ident_decl @def_body`
   and then declares :token:`ident_decl` as a coercion between its source and its target.
-  Both forms support the :attr:`local` attribute, which makes the coercion local to the current section.
+
+  Both forms support attributes :attr:`local`, :attr:`export` and :attr:`global`
+  (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+  The default is :attr:`export`.
 
   :n:`{? : @coercion_class >-> @coercion_class }`
     The source and target classes of the coercion.

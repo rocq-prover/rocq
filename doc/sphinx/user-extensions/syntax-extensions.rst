@@ -41,9 +41,9 @@ Basic notations
    Defines a *notation*, an alternate syntax for entering or displaying
    a specific term or term pattern.
 
-   This command supports the :attr:`local` attribute, which limits its effect to the
-   current module.
-   If the command is inside a section, its effect is limited to the section.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
    Specifying :token:`scope_name` associates the notation with that scope.  Otherwise
    it is a :gdef:`lonely notation`, that is, not associated with a scope.
@@ -623,8 +623,9 @@ Enabling and disabling notations
    When multiple clauses are provided, the notations enabled or
    disabled must satisfy all of their constraints.
 
-   This command supports the :attr:`local` and :attr:`global`
-   attributes.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
    :n:`@string`
       Notations to enable or disable. :n:`@string` can be a single
@@ -1660,6 +1661,9 @@ Most commands use :token:`scope_name`; :token:`scope_key`\s are used within :tok
 
    Use commands such as :cmd:`Notation` to add notations to the scope.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`.
+   The default is :attr:`global` outside sections, and only :attr:`local` is allowed in sections.
+
 .. warn:: Declaring a scope implicitly is deprecated; use in advance an explicit "Declare Scope"
    :name: undeclared-scope
    :undocumented:
@@ -1695,25 +1699,15 @@ top of the scopes stack.
    Adds a scope to the notation scope stack.  If the scope is already present,
    the command moves it to the top of the stack.
 
-   If the command appears in a section: By default, the scope is only added within the
-   section.  Specifying :attr:`global` marks the scope for export as part of the current
-   module.  Specifying :attr:`local` behaves like the default.
-
-   If the command does not appear in a section: By default, the scope marks the scope for
-   export as part of the current module.  Specifying :attr:`local` prevents exporting the scope.
-   Specifying :attr:`global` behaves like the default.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`local` in sections and :attr:`export` outside sections.
 
 .. cmd:: Close Scope @scope
 
    Removes a scope from the notation scope stack.
 
-   If the command appears in a section: By default, the scope is only removed within the
-   section.  Specifying :attr:`global` marks the scope removal for export as part of the current
-   module.  Specifying :attr:`local` behaves like the default.
-
-   If the command does not appear in a section: By default, the scope marks the scope removal for
-   export as part of the current module.  Specifying :attr:`local` prevents exporting the removal.
-   Specifying :attr:`global` behaves like the default.
+   Attributes :attr:`local`, :attr:`export` and :attr:`global` are handled like :cmd:`Open Scope`.
 
    .. todo: Strange notion, exporting something that _removes_ a scope.
       See https://github.com/rocq-prover/rocq/pull/11718#discussion_r413667817
@@ -1750,6 +1744,10 @@ rather than all its subterms.
 
    Binds the delimiting key :token:`scope_key` to a scope.
 
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
    .. warn:: Hiding binding of key @scope_key to @scope_name__old.
       :name: hiding-delimiting-key
 
@@ -1758,6 +1756,10 @@ rather than all its subterms.
 .. cmd:: Undelimit Scope @scope_name
 
    Removes the delimiting keys associated with a scope.
+
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
 .. warn:: Scope delimiters should not start with an underscore.
    :name: scope-delimiter-underscore-start
@@ -1818,8 +1820,11 @@ Binding types or coercion classes to notation scopes
    In explicit :ref:`casts <type-cast>` :n:`@term : @coercion_class`, the :n:`term`
    is interpreted in the :token:`scope_name` associated with :n:`@coercion_class`.
 
-   This command supports the :attr:`local`, :attr:`global`,
-   :attr:`add_top` and :attr:`add_bottom` attributes.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
+
+   It also supports the :attr:`add_top` and :attr:`add_bottom` attributes.
 
    .. attr:: add_top
              add_bottom
@@ -2209,6 +2214,10 @@ Number notations
 
    Customizes the way number literals are parsed and printed within the current
    :term:`notation scope`.
+
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
       :n:`@qualid__type`
          the name of an inductive type,
@@ -2765,8 +2774,9 @@ Tactic notations allow customizing the syntax of tactics.
 
    Defines a *tactic notation*, which extends the parsing and pretty-printing of tactics.
 
-   This command supports the :attr:`local` attribute, which limits the notation to the
-   current module.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`
+   (:attr:`global` is a deprecated alias of :attr:`export` for this command).
+   The default is :attr:`export` outside sections, and only :attr:`local` is allowed in sections.
 
       :token:`natural`
          The parsing precedence to assign to the notation.  This information is particularly

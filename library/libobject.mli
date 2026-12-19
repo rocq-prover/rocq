@@ -261,6 +261,17 @@ type locality = Local | Export | SuperGlobal
 
     [cat] only matters when importing, ie only for [Export] values.
 *)
+val object_with_locality_gen : ?stage:Summary.Stage.t -> ?cat:category -> string ->
+  cache:('a -> unit) ->
+  subst:(Mod_subst.substitution * 'a -> 'a) option ->
+  discharge:('a -> 'b option) ->
+  rebuild:('b -> 'a) ->
+  (locality * 'a, locality * 'a, locality * 'b) object_declaration
+
+(** Specialization of [object_with_locality_gen] to the case where the
+    discharged data has the same type as the object data: the object is
+    always rebuilt with [discharge] applied to the section instance.
+*)
 val object_with_locality : ?stage:Summary.Stage.t -> ?cat:category -> string ->
   cache:('a -> unit) ->
   subst:(Mod_subst.substitution * 'a -> 'a) option ->

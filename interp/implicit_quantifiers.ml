@@ -27,15 +27,8 @@ module RelDecl = Context.Rel.Declaration
 
 let generalizable_table = Summary.ref Id.Pred.empty ~name:"generalizable-ident"
 
-let declare_generalizable_ident table {CAst.loc;v=id} =
-  if not (Id.equal id (root_of_id id)) then
-    user_err ?loc
-    ((Id.print id ++ str
-      " is not declarable as generalizable identifier: it must have no trailing digits, quote, or _."));
-  if Id.Pred.mem id table then
-    user_err ?loc
-                ((Id.print id++str" is already declared as a generalizable identifier."))
-  else Id.Pred.add id table
+let declare_generalizable_ident table id =
+  Id.Pred.add id table
 
 let add_generalizable gen table =
   match gen with
@@ -44,23 +37,30 @@ let add_generalizable gen table =
   | Some l -> List.fold_left (fun table lid -> declare_generalizable_ident table lid)
       table l
 
-let cache_generalizable_type (local,cmd) =
+let cache_generalizable cmd =
   let open Summary.Ref in
   generalizable_table := add_generalizable cmd !generalizable_table
 
-let load_generalizable_type _ (local,cmd) =
-  let open Summary.Ref in
-  generalizable_table := add_generalizable cmd !generalizable_table
+let in_generalizable : Libobject.locality * Id.t list option -> obj =
+  let open Libobject in
+  declare_object
+    (object_with_locality "GENERALIZED-IDENT"
+       ~cache:cache_generalizable
+       ~subst:None
+       ~discharge:(fun x -> x))
 
-let in_generalizable : bool * lident list option -> obj =
-  declare_object {(default_object "GENERALIZED-IDENT") with
-    load_function = load_generalizable_type;
-    cache_function = cache_generalizable_type;
-    classify_function = (fun (local, _) -> if local then Dispose else Keep)
-  }
+let check_generalizable_ident {CAst.loc;v=id} =
+  let () =
+    if not (Id.equal id (root_of_id id)) then
+      user_err ?loc
+        ((Id.print id ++ str
+            " is not declarable as generalizable identifier: it must have no trailing digits, quote, or _."))
+  in
+  id
 
 let declare_generalizable ~local gen =
- Lib.add_leaf (in_generalizable (local, gen))
+  let gen = Option.map (List.map check_generalizable_ident) gen in
+  Lib.add_leaf (in_generalizable (local, gen))
 
 let find_generalizable_ident id =
   let open Summary.Ref in

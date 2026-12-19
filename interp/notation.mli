@@ -188,7 +188,7 @@ val interp_notation_as_global_reference_expanded : ?loc:Loc.t -> head:bool ->
 
 (** Declares and looks for scopes associated to arguments of a global ref *)
 val declare_arguments_scope :
-  bool (** true=local *) -> GlobRef.t -> subscopes list -> unit
+  Libobject.locality -> GlobRef.t -> subscopes list -> unit
 
 val find_arguments_scope : Environ.env -> GlobRef.t -> subscopes list
 

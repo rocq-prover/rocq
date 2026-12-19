@@ -650,7 +650,13 @@ Multiple binders can be merged using ``,`` as a separator:
    Controls the set of generalizable identifiers.  By default, no variables are
    generalizable.
 
-   This command supports the :attr:`global` attribute.
+   This command supports attributes :attr:`local`, :attr:`export` and :attr:`global`.
+   The default is :attr:`local`.
+
+   When used in a module type the effect is not produced when
+   assigning that type to a module (e.g. for functor arguments or
+   :cmd:`Declare Module`), and when used in a functor the effect is
+   not produced when the functor is applied.
 
    The :n:`{| Variable | Variables } {+ @ident }` form allows generalization of only the given :n:`@ident`\s.
    Using this command multiple times adds to the allowed identifiers.  The other forms clear

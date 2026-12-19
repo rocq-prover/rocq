@@ -204,7 +204,7 @@ type hint_locality = Libobject.locality = Local | Export | SuperGlobal
    [use_dn] switches the use of the discrimination net for all hints
    and patterns. *)
 
-val create_hint_db : bool -> hint_db_name -> TransparentState.t -> bool -> unit
+val create_hint_db : Libobject.locality -> hint_db_name -> TransparentState.t -> bool -> unit
 
 val remove_hints : locality:hint_locality -> hint_db_name list -> GlobRef.t list -> unit
 

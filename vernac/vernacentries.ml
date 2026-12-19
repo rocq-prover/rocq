@@ -171,8 +171,8 @@ let with_def_attributes ?coercion ?discharge ?mayseal ~atts f =
   if atts.DefAttributes.program then Declare.Obls.check_program_libraries ();
   f ~atts
 
-let with_section_locality ~atts f =
-  let local = Attributes.(parse locality atts) in
+let with_section_locality_deprecated_global ~atts f =
+  let local = Attributes.(parse locality_deprecated_global atts) in
   let section_local = make_section_locality local in
   f ~section_local
 
@@ -808,16 +808,13 @@ let qualid_global id = smart_global (make ?loc:id.loc @@ Constrexpr.AN id)
 (**********)
 (* Syntax *)
 
-let vernac_declare_scope ~module_local sc =
-  Metasyntax.declare_scope module_local sc
-
 let vernac_delimiters ~module_local sc action =
   match action with
   | Some lr -> Metasyntax.add_delimiters module_local sc lr
   | None -> Metasyntax.remove_delimiters module_local sc
 
 let vernac_bind_scope ~atts sc cll =
-  let module_local, where = Attributes.(parse Notations.(module_locality ++ bind_scope_where) atts) in
+  let module_local, where = Attributes.(parse Notations.(module_locality_deprecated_global ++ bind_scope_where) atts) in
   Metasyntax.add_class_scope module_local sc where (List.map scope_class_of_qualid cll)
 
 let vernac_open_close_scope ~section_local (to_open,s) =
@@ -1758,7 +1755,7 @@ let vernac_coercion ~atts ref qidst =
   match qidst with
   | Some (qids, qidt) ->
      let local, reversible =
-       Attributes.parse Notations.(locality ++ reversible) atts in
+       Attributes.parse Notations.(locality_deprecated_global ++ reversible) atts in
      let local = enforce_locality local in
      let reversible = Option.default false reversible in
      let target = cl_of_qualid qidt in
@@ -1772,7 +1769,7 @@ let vernac_coercion ~atts ref qidst =
      | Some reversible -> ComCoercion.change_reverse ref' ~reversible
 
 let vernac_identity_coercion ~atts id qids qidt =
-  let local, poly = Attributes.(parse Notations.(locality ++ polymorphic) atts) in
+  let local, poly = Attributes.(parse Notations.(locality_deprecated_global ++ polymorphic) atts) in
   let local = enforce_locality local in
   let target = cl_of_qualid qidt in
   let source = cl_of_qualid qids in
@@ -1840,8 +1837,8 @@ let vernac_set_end_tac pstate tac =
 (************)
 (* Commands *)
 
-let vernac_create_hintdb ~module_local id b =
-  Hints.create_hint_db module_local id TransparentState.full b
+let vernac_create_hintdb ~local id b =
+  Hints.create_hint_db local id TransparentState.full b
 
 let warn_implicit_core_hint_db =
   CWarnings.create ~name:"implicit-core-hint-db" ~category:Deprecation.Version.v8_10
@@ -1874,7 +1871,7 @@ let vernac_hints ~atts dbnames h =
     | _ -> ()
     | exception Not_found ->
       let () = warn_implicit_create_hint_db db in
-      Hints.create_hint_db false db TransparentState.empty false
+      Hints.create_hint_db locality db TransparentState.empty false
   in
   let () = List.iter check_db dbnames in
   let poly = PolyFlags.of_univ_poly poly (* FIXME cumulativity not handled *) in
@@ -1913,7 +1910,6 @@ let vernac_reserve bl =
   in List.iter sb_decl bl
 
 let vernac_generalizable ~local =
-  let local = Option.default true local in
   Implicit_quantifiers.declare_generalizable ~local
 
 let () =
@@ -2119,7 +2115,6 @@ let () =
     }
 
 let vernac_set_strategy ~local l =
-  let local = Option.default false local in
   let glob_ref r =
     match smart_global r with
       | GlobRef.ConstRef sp ->
@@ -2135,7 +2130,6 @@ let vernac_set_strategy ~local l =
   Redexpr.set_strategy local l
 
 let vernac_set_opacity ~on_proj_constant ~local (v,l) =
-  let local = Option.default true local in
   let glob_ref r =
     match smart_global r with
       | GlobRef.ConstRef sp ->
@@ -2230,7 +2224,6 @@ let vernac_check_may_eval ~pstate redexp glopt rc =
   check_may_eval env sigma redexp rc
 
 let vernac_declare_reduction ~local s r =
-  let local = Option.default false local in
   let env = Global.env () in
   let sigma = Evd.from_env env in
   Redexpr.declare_red_expr local s (snd (Redexpr.interp_redexp_no_ltac env sigma r))
@@ -2808,15 +2801,17 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   (* Syntax *)
   | VernacDeclareScope sc ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_declare_scope sc)
+    vtdefault(fun () ->
+        let local = Attributes.(parse locality_no_sections_default_superglobal atts) in
+        Metasyntax.declare_scope local sc)
   | VernacDelimiters (sc,lr) ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_delimiters sc lr)
+    vtdefault(fun () -> with_module_locality_deprecated_global ~atts vernac_delimiters sc lr)
   | VernacBindScope (sc,rl) ->
     vtdefault(fun () -> vernac_bind_scope ~atts sc rl)
   | VernacOpenCloseScope (b, s) ->
-    vtdefault(fun () -> with_section_locality ~atts vernac_open_close_scope (b,s))
+    vtdefault(fun () -> with_section_locality_deprecated_global ~atts vernac_open_close_scope (b,s))
   | VernacEnableNotation (on,rule,interp,flags,scope) ->
-    vtdefault(fun () -> with_module_locality ~atts vernac_enable_notation on rule interp flags scope)
+    vtdefault(fun () -> with_module_locality_deprecated_global ~atts vernac_enable_notation on rule interp flags scope)
 
   (* Gallina *)
 
@@ -2972,7 +2967,11 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
   (* Commands *)
   | VernacCreateHintDb (dbname,b) ->
     vtdefault(fun () ->
-        with_module_locality ~atts vernac_create_hintdb dbname b)
+        let local = Attributes.parse Attributes.explicit_hint_locality atts in
+        let local =
+          Option.default (if Lib.sections_are_opened () then Hints.Local else Hints.SuperGlobal) local
+        in
+        vernac_create_hintdb ~local dbname b)
 
   | VernacRemoveHints (dbnames,ids) ->
     vtdefault(fun () ->
@@ -2987,8 +2986,8 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacArguments (qid, args, more_implicits, flags) ->
     vtdefault(fun () ->
-        with_section_locality ~atts
-          (ComArguments.vernac_arguments qid args more_implicits flags))
+        let local = Attributes.parse ComArguments.locality atts in
+        ComArguments.vernac_arguments ~local qid args more_implicits flags)
 
   | VernacReserve bl ->
     vtdefault(fun () ->
@@ -2996,14 +2995,19 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
         vernac_reserve bl)
 
   | VernacGeneralizable gen ->
-    vtdefault(fun () -> with_locality ~atts vernac_generalizable gen)
+    vtdefault(fun () ->
+        let local = Attributes.parse Attributes.hint_locality_default_local atts in
+        vernac_generalizable ~local gen)
 
   | VernacSetOpacity (qidl, on_proj_constant) ->
     vtdefault(fun () ->
-        with_locality ~atts (vernac_set_opacity ~on_proj_constant) qidl)
+        let local = Attributes.parse Attributes.hint_locality_default_local atts in
+        vernac_set_opacity ~on_proj_constant ~local qidl)
 
   | VernacSetStrategy l ->
-    vtdefault(fun () -> with_locality ~atts vernac_set_strategy l)
+    vtdefault(fun () ->
+        let local = Attributes.parse Attributes.hint_locality_default_superglobal atts in
+        vernac_set_strategy ~local l)
 
   | VernacRemoveOption (key,v) ->
     vtdefault(fun () ->
@@ -3033,7 +3037,8 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacDeclareReduction (s,r) ->
     vtdefault(fun () ->
-        with_locality ~atts vernac_declare_reduction s r)
+        let local = Attributes.parse Attributes.locality_no_sections_default_superglobal atts in
+        vernac_declare_reduction ~local s r)
 
   | VernacGlobalCheck c ->
     vtdefault(fun () ->

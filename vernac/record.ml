@@ -677,7 +677,7 @@ let build_named_proj ~primitive ~flags ~univs ~uinstance ~kind env paramdecls
       | _ -> applist (mkConstU (kn,uinstance),proj_args)
   in
   let refi = GlobRef.ConstRef kn in
-  Impargs.maybe_declare_manual_implicits false refi impls;
+  Impargs.maybe_declare_manual_implicits SuperGlobal refi impls;
   declare_proj_coercion_instance ~flags refi (GlobRef.IndRef indsp);
   let i = if is_local_assum decl then i+1 else i in
   (elim_cstrs_map, Some kn, i, Projection term::subst)
@@ -995,8 +995,8 @@ let declare_class_constant entry (data:Data.t) =
       (Declare.DefinitionEntry proj_entry) ~kind:Decls.(IsDefinition Definition)
   in
   let cref = GlobRef.ConstRef cst in
-  Impargs.declare_manual_implicits false cref impls;
-  Impargs.declare_manual_implicits false (GlobRef.ConstRef proj_cst) projimpls;
+  Impargs.declare_manual_implicits SuperGlobal cref impls;
+  Impargs.declare_manual_implicits SuperGlobal (GlobRef.ConstRef proj_cst) projimpls;
   Classes.set_typeclass_transparency ~locality:Hints.SuperGlobal
     [Evaluable.EvalConstRef cst] false;
   let () =

@@ -258,18 +258,28 @@ let hint_locality = explicit_hint_locality >>= function
   | Some v -> return v
   | None -> return (default_hint_locality())
 
-let hint_locality_no_sections =
+let locality_no_sections ~default =
   explicit_hint_locality >>= function
   | Some v ->
     let () = if v <> Local && Lib.sections_are_opened() then
         CErrors.user_err Pp.(str "This command does not support this locality in sections.")
     in
     return v
-  | None -> return (default_hint_locality())
+  | None -> return (if Lib.sections_are_opened() then Libobject.Local else default)
+
+let hint_locality_no_sections =
+  locality_no_sections ~default:Export
 
 let hint_locality_default_superglobal = explicit_hint_locality >>= function
   | Some v -> return v
   | None -> return Hints.SuperGlobal
+
+let hint_locality_default_local = explicit_hint_locality >>= function
+  | Some v -> return v
+  | None -> return Hints.Local
+
+let locality_no_sections_default_superglobal =
+  locality_no_sections ~default:SuperGlobal
 
 (* locality is supposed to be true when local, false when global *)
 let locality =
@@ -277,6 +287,23 @@ let locality =
   attribute_of_list [
     ("local", single_key_parser ~name ~key:"local" true);
     ("global", single_key_parser ~name ~key:"global" false);
+  ]
+
+let warn_deprecated_global_as_export =
+  CWarnings.create ~name:"deprecated-global-as-export" ~category:Deprecation.Version.v9_4
+    Pp.(fun () ->
+        strbrk "The \"global\" locality for this command is equivalent to \"export\". \
+                Its behaviour will change in a future release; \
+                use \"export\" to preserve the current behaviour.")
+
+let locality_deprecated_global =
+  let name = "Locality" in
+  attribute_of_list [
+    ("local", single_key_parser ~name ~key:"local" true);
+    ("global", (fun ?loc prev args ->
+        warn_deprecated_global_as_export ?loc ();
+        single_key_parser ~name ~key:"global" false ?loc prev args));
+    ("export", single_key_parser ~name ~key:"export" false);
   ]
 
 let ukey = "universes"

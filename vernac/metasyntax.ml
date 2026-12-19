@@ -2184,8 +2184,13 @@ let add_notation_syntax ~local ~infix user_warns ntn_decl =
 (** **************************************************************** **)
 (** Scopes, delimiters and classes bound to scopes                   **)
 
+let inDeclareScope =
+  declare_object @@ object_with_locality "DECLARESCOPE"
+    ~cache:Notation.declare_scope
+    ~subst:(Some ident_subst_function)
+    ~discharge:Fun.id
+
 type scope_command =
-  | ScopeDeclare
   | ScopeDelimAdd of string
   | ScopeDelimRemove
   | ScopeClasses of add_scope_where option * scope_class list
@@ -2195,7 +2200,6 @@ let load_scope_command_common silently_define_scope_if_undefined _ (local,scope,
     if silently_define_scope_if_undefined then Notation.declare_scope
     else Notation.ensure_scope in
   match o with
-  | ScopeDeclare -> Notation.declare_scope scope
   (* When the default shall be to require that a scope already exists *)
   (* the call to declare_scope_if_needed will have to be removed below *)
   | ScopeDelimAdd dlm -> declare_scope_if_needed scope
@@ -2207,7 +2211,6 @@ let load_scope_command =
 
 let open_scope_command (noexport,scope,o) =
   match o with
-  | ScopeDeclare -> ()
   | ScopeDelimAdd dlm -> Notation.declare_delimiters scope dlm
   | ScopeDelimRemove -> Notation.remove_delimiters scope
   | ScopeClasses (where, cl) ->
@@ -2240,7 +2243,7 @@ let inScopeCommand : locality_flag * scope_name * scope_command -> obj =
       classify_function = classify_scope_command}
 
 let declare_scope local scope =
-  Lib.add_leaf (inScopeCommand(local,scope,ScopeDeclare))
+  Lib.add_leaf (inDeclareScope (local,scope))
 
 let add_delimiters local scope key =
   Lib.add_leaf (inScopeCommand(local,scope,ScopeDelimAdd key))

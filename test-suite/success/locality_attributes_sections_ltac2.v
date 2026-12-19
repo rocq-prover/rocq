@@ -84,7 +84,7 @@ Section Bar.
   #[global]
   Ltac2 find_secret () := rewrite secret_is_42.
   (* A tactic notation: *)
-  #[global]
+  Fail #[global]
   Ltac2 Notation "rfl" := reflexivity.
 End Bar.
 
