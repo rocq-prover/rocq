@@ -12,12 +12,12 @@ open Evd
 
 (** Proofs, these functions obey [Hyps Limit] and [Compact contexts]. *)
 
-(** [pr_open_subgoals ~quiet ?oldp proof] shows the context for [proof] as used by, for example, coqtop.
-    The first active goal is printed with all its antecedents and the conclusion.  The other active goals only show their
-     conclusions.  If [oldp] is [Some oproof], highlight the differences between the old proof [oproof], and [proof].  [quiet]
-     disables printing messages as Feedback.
+(** [pr_open_subgoals ?oldp proof] shows the context for [proof] as used by, for example, coqtop.
+    The first active goal is printed with all its antecedents and the conclusion.
+    The other active goals only show their conclusions.
+    If [oldp] is [Some oproof], highlight the differences between the old proof [oproof], and [proof].
 *)
-val pr_open_subgoals : ?quiet:bool -> ?oldp:Proof.t option option -> ?flags:PrintingFlags.t ->
+val pr_open_subgoals : ?oldp:Proof.t option option -> ?flags:PrintingFlags.t ->
   Proof.t -> Pp.t
 val pr_nth_open_subgoal : ?flags:PrintingFlags.t ->
   ?oldp:Proof.t option option -> proof:Proof.t -> int -> Pp.t

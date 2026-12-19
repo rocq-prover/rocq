@@ -6,6 +6,8 @@ open Declarations
 open Mod_declarations
 open Environ
 
+let chk_pp msg = Feedback.msg_info (fun () -> msg)
+
 (** {6 Checking constants } *)
 
 type axioms = {
@@ -49,7 +51,7 @@ let set_indirect_accessor f = indirect_accessor := f
 exception BadConstant of KerName.t * Pp.t
 
 let check_constant_declaration env st kn cb =
-  Flags.if_verbose Feedback.msg_notice (str "  checking cst:" ++ KerName.print kn);
+  chk_pp (str "  checking cst:" ++ KerName.print kn);
   let env = CheckFlags.set_local_flags cb.const_typing_flags env in
   let poly, env =
     match cb.const_universes with
@@ -206,7 +208,7 @@ let check_rhs env holes_profile rhs =
   check 0 rhs
 
 let check_rewrite_rule env lab i (symb, rule) =
-  Flags.if_verbose Feedback.msg_notice (str "  checking rule:" ++ Id.print lab ++ str"#" ++ Pp.int i);
+  chk_pp (str "  checking rule:" ++ Id.print lab ++ str"#" ++ Pp.int i);
   let { nvars; lhs_pat; rhs } = rule in
   let symb_cb = Environ.lookup_constant symb env in
   let () =
@@ -268,7 +270,7 @@ let rec check_mexpression env sign mbtyp mp_mse = match sign with
   | MENoFunctor me -> check_mexpr env me mp_mse
 
 let rec check_module env st mp (mb : Mod_declarations.module_body) =
-  Flags.if_verbose Feedback.msg_notice (str "  checking module: " ++ str (ModPath.to_string mp));
+  chk_pp (str "  checking module: " ++ str (ModPath.to_string mp));
   let st =
     check_signature env st (mod_type mb) mp
   in
@@ -304,7 +306,7 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
   st
 
 and check_module_type env mp (mty : Mod_declarations.module_type_body) =
-  Flags.if_verbose Feedback.msg_notice (str "  checking module type: " ++ str (ModPath.to_string @@ mp));
+  chk_pp (str "  checking module type: " ++ str (ModPath.to_string @@ mp));
   let _ : check_state =
     check_signature env empty_state (mod_type mty) mp in
   ()

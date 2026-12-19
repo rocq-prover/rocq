@@ -36,7 +36,6 @@ type ssrtermkind = | InParens | WithAt | NoFlag | Cpattern
 
 let errorstrm = CErrors.user_err
 let loc_error loc msg = CErrors.user_err ?loc (str msg)
-let ppnl = Feedback.msg_info
 
 let pp = CDebug.create ~name:"ssrmatching" ()
 let pp s = pp (fun () -> Lazy.force s)
@@ -1983,6 +1982,7 @@ let () =
   Mltop.(declare_cache_obj_full (interp_only_obj obj) "rocq-runtime.plugins.ssrmatching")
 
 let ssrinstancesof arg =
+  let ppnl = Feedback.msg_notice in
   Proofview.Goal.enter begin fun gl ->
   let env = Proofview.Goal.env gl in
   let sigma = Proofview.Goal.sigma gl in

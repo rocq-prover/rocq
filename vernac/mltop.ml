@@ -336,10 +336,10 @@ let if_verbose_load req f name =
         (if implicit then str " (implicit dependency)" else mt()) ++ str " ..." in
       try
         let path = f name in
-        Feedback.msg_info (info ++ str " done]");
+        Feedback.msg_info (fun () -> info ++ str " done]");
         path
       with reraise ->
-        Feedback.msg_info (info ++ str " failed]");
+        Feedback.msg_info (fun () -> info ++ str " failed]");
         raise reraise
     end
   | Summary | Regular _ -> f name

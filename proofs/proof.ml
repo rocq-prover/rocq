@@ -537,7 +537,7 @@ let solve ?with_end_tac env gi info_lvl tac pr =
     let () =
       match info_lvl with
       | None -> ()
-      | Some i -> Feedback.msg_info (Pp.hov 0 (Proofview.Trace.pr_info env sigma ~lvl:i info))
+      | Some i -> Feedback.msg_notice (Pp.hov 0 (Proofview.Trace.pr_info env sigma ~lvl:i info))
     in
     (p, status)
 

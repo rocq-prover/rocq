@@ -525,8 +525,9 @@ let register_ltac atts = function
   let ist = Tacintern.make_empty_glob_sign ~strict:true in
   let body = Tacintern.intern_tactic_or_tacarg ist body in
   local |> List.iter (fun local -> Tacenv.redefine_ltac local kn body);
-  let name = Tacenv.shortest_qualid_of_tactic kn in
-  Flags.if_verbose Feedback.msg_info (Libnames.pr_qualid name ++ str " is redefined")
+  Feedback.msg_info (fun () ->
+      let name = Tacenv.shortest_qualid_of_tactic kn in
+      Libnames.pr_qualid name ++ str " is redefined")
 
 | tacl ->
   let local, deprecation = Attributes.(parse Attributes.Notations.(locality ++ deprecation) atts) in
@@ -571,7 +572,7 @@ let register_ltac atts = function
   let defs = Vernacstate.System.protect defs () in
   let iter (id, tac) =
     Tacenv.register_ltac false local id tac ?deprecation;
-    Flags.if_verbose Feedback.msg_info (Id.print id ++ str " is defined")
+    Feedback.msg_info (fun () -> Id.print id ++ str " is defined")
   in
   List.iter iter defs
 

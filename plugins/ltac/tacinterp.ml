@@ -1243,7 +1243,7 @@ and eval_tactic_ist ist tac : unit Proofview.tactic =
         interp_message ist s >>= fun msg ->
         return (hov 0 msg , hov 0 msg)
       in
-      let print (_,msgnl) = Proofview.(tclLIFT (NonLogical.print_info msgnl)) in
+      let print (_,msgnl) = Proofview.(tclLIFT (NonLogical.print_notice msgnl)) in
       let log (msg,_) = Proofview.Trace.log (fun () -> msg) in
       let break = Proofview.tclLIFT (db_breakpoint (curr_debug ist) s) in
       Ftactic.run msgnl begin fun msgnl ->

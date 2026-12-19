@@ -47,9 +47,10 @@ val find_extra_dep_with_logical_path :
   ?loc:Loc.t -> from:Names.DirPath.t -> file:string -> unit -> CUnix.physical_path
 (** finds a file rooted in from. @raise UserError if the file is not found *)
 
-val locate_file : string -> string
+val locate_file : warn:bool -> string -> string
 (** Locate a file among the registered paths. Do not use this function, as
-    it does not respect the visibility of paths. *)
+    it does not respect the visibility of paths.
+    If [warn] then warn on ambiguous path. *)
 
 (** {6 Locate a library in the load path } *)
 module Error : sig

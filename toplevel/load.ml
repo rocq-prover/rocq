@@ -20,14 +20,14 @@ let load_init_file opts ~state =
     Topfmt.(in_phase ~phase:LoadingRcFile) (fun () ->
         Coqrc.load_rcfile ~rcfile:opts.config.rcfile ~state) ()
   else begin
-    Flags.if_verbose Feedback.msg_info (str"Skipping rcfile loading.");
+    Feedback.msg_info (fun () -> str"Skipping rcfile loading.");
     state
   end
 
 let load_vernacular opts ~state =
   List.fold_left
     (fun state f_in ->
-      let s = Loadpath.locate_file f_in in
+      let s = Loadpath.locate_file ~warn:true f_in in
       let load_vernac f = Vernac.load_vernac ~check:true ~state f in
       load_vernac s
     ) state opts.pre.load_vernacular_list

@@ -48,7 +48,7 @@ let compact el ({ solution } as pv) =
   let apply_subst_einfo _ ei = Evd.map_evar_info nf ei in
   let new_solution = Evd.raw_map_undefined apply_subst_einfo pruned_solution in
   let new_size = Evd.fold (fun _ _ i -> i+1) new_solution 0 in
-  Feedback.msg_info (Pp.str (Printf.sprintf "Evars: %d -> %d\n" size new_size));
+  Feedback.msg_info (fun () -> Pp.fmt "Evars: %d -> %d\n" size new_size);
   new_el, { pv with solution = new_solution; }
 
 
@@ -1048,7 +1048,7 @@ let tclALLOCLIMIT n t =
   let () = match r with
     | Error _ -> ()
     | Ok (_, {kilowords=n}) ->
-      Feedback.msg_info Pp.(str "Allocated " ++ str Int64.(to_string (div n 1000L)) ++ str "Mw.")
+      Feedback.msg_info Pp.(fun () -> str "Allocated " ++ str Int64.(to_string (div n 1000L)) ++ str "Mw.")
   in
   let r = match r with
     | Error info -> Inr (TacAllocLimit, info)
@@ -1071,8 +1071,9 @@ let tclTIME s t =
       else
         str (msg ^ " after ") ++ int n ++ str (String.plural n " backtracking")
     in
-    Feedback.msg_info(str "Tactic call" ++ pr_opt str s ++ str " ran for " ++
-             System.fmt_time_difference t1 t2 ++ str " " ++ surround msg) in
+    Feedback.msg_notice
+      (str "Tactic call" ++ pr_opt str s ++ str " ran for " ++
+       System.fmt_time_difference t1 t2 ++ str " " ++ surround msg) in
   let rec aux n t =
     let open Proof in
     tclUNIT () >>= fun () ->

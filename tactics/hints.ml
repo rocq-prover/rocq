@@ -1149,7 +1149,7 @@ let report_eauto_only_entry env sigma (_, hint) = match hint.code.obj with
   let miss, _ = Clenv.clenv_missing ce in
   let nmiss = List.length miss in
   let variables = str (CString.plural nmiss "variable") in
-  Feedback.msg_info (
+  Feedback.msg_info (fun () ->
     strbrk "The hint " ++
     pr_global (fst c) ++
     strbrk " will only be used by eauto, because applying " ++

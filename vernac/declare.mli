@@ -613,7 +613,7 @@ val solve_obligations :
 val solve_all_obligations : pm:OblState.t -> unit Proofview.tactic option -> OblState.t
 
 (** Implementation of the [Obligations of id] command *)
-val show_obligations : pm:OblState.t -> ?msg:bool -> Names.Id.t option -> unit
+val show_obligations : pm:OblState.t -> Names.Id.t option -> unit
 
 (** Implementation of the [Preterm of id] command *)
 val show_term : pm:OblState.t -> Names.Id.t option -> Pp.t

@@ -846,7 +846,7 @@ let declare_variable ~name ~kind ~typing_flags d =
 let pr_rank i = pr_nth (i+1)
 
 let fixpoint_message indexes l =
-  Flags.if_verbose Feedback.msg_info (match l with
+  Feedback.msg_info (fun () -> match l with
   | [] -> CErrors.anomaly (Pp.str "no recursive definition.")
   | [id] -> Id.print id ++ str " is recursively defined" ++
       (match indexes with
@@ -861,7 +861,7 @@ let fixpoint_message indexes l =
                     | None -> mt ()))
 
 let cofixpoint_message l =
-  Flags.if_verbose Feedback.msg_info (match l with
+  Feedback.msg_info (fun () -> match l with
   | [] -> CErrors.anomaly (Pp.str "No corecursive definition.")
   | [id] -> Id.print id ++ str " is corecursively defined"
   | l -> hov 0 (prlist_with_sep pr_comma Id.print l ++
@@ -873,13 +873,13 @@ let recursive_message indexes l =
   | Some indexes -> fixpoint_message (Some indexes) l
 
 let definition_message id =
-  Flags.if_verbose Feedback.msg_info (Id.print id ++ str " is defined")
+  Feedback.msg_info (fun () -> Id.print id ++ str " is defined")
 
 let assumption_message id =
   (* Changing "assumed" to "declared", "assuming" referring more to
   the type of the object than to the name of the object (see
   discussion on coqdev: "Chapter 4 of the Reference Manual", 8/10/2015) *)
-  Flags.if_verbose Feedback.msg_info (Id.print id ++ str " is declared")
+  Feedback.msg_info (fun () -> Id.print id ++ str " is declared")
 
 (* The word [proof] is to be understood as [justification] *)
 (* A possible alternatve would be [evidence]?? *)
@@ -1588,10 +1588,10 @@ let progmap_replace prg' pm = map_replace prg'.prg_cinfo.CInfo.name prg' pm
 let obligations_solved prg = Int.equal prg.prg_obligations.remaining 0
 
 let obligations_message rem =
-  Format.asprintf "%s %s remaining"
+  Feedback.msg_info @@ fun () ->
+  Pp.fmt "%s %s remaining"
     (if rem > 0 then string_of_int rem else "No more")
     (CString.plural rem "obligation")
-  |> Pp.str |> Flags.if_verbose Feedback.msg_info
 
 let get_obligation_body expand obl =
   match obl.obl_body with
@@ -2685,8 +2685,7 @@ let solve_prg_obligations ~pm prg ?oblset tac =
   update_obls ~pm prg obls' !rem
 
 let auto_solve_obligations ~pm n ?oblset tac : State.t * progress =
-  Flags.if_verbose Feedback.msg_info
-    (str "Solving obligations automatically...");
+  Feedback.msg_info (fun () -> str "Solving obligations automatically...");
   let prg = get_unique_prog ~pm n in
   solve_prg_obligations ~pm prg ?oblset tac
 
@@ -2759,25 +2758,27 @@ let show_single_obligation i name obls x =
     ++ spc () ++ str "of" ++ spc () ++ Id.print name ++ str ":" ++ spc ()
     ++ hov 1 (Printer.pr_constr_env env sigma x.obl_type
               ++ str "." ++ fnl ()) in
-  Feedback.msg_info msg
+  msg
 
-let show_obligations_of_prg ?(msg = true) prg =
+let show_obligations_of_prg ~msg prg =
   let name = Internal.get_name prg in
   let {obls; remaining} = Internal.get_obligations prg in
   let showed = ref 5 in
-    if msg then Feedback.msg_info (int remaining ++ str " obligation(s) remaining: ");
-    Array.iteri
-      (fun i x ->
-         match x.obl_body with
-         | None ->
-           if !showed > 0 then begin
-             decr showed;
-             show_single_obligation i name obls x
-           end
-         | Some _ -> ())
-      obls
+  let init = if msg then [int remaining ++ str " obligation(s) remaining: "] else [] in
+  let msgs = Array.fold_left_i
+    (fun i acc x ->
+       match x.obl_body with
+       | None when !showed > 0 ->
+         decr showed;
+         show_single_obligation i name obls x :: acc
+       | _ -> acc)
+    init
+    obls
+  in
+  let msgs = List.rev msgs in
+  prlist_with_sep fnl Fun.id msgs
 
-let show_obligations ~pm ?(msg = true) name =
+let show_obligations ~pm name =
   let progs =
     match name with
     | None ->
@@ -2787,7 +2788,7 @@ let show_obligations ~pm ?(msg = true) name =
        | Some prg -> [prg]
        | None -> Error.no_obligations (Some name))
   in
-  List.iter (fun x -> show_obligations_of_prg ~msg x) progs
+  List.iter (fun x -> Feedback.msg_notice @@ show_obligations_of_prg ~msg:true x) progs
 
 (** Implementation of the [Preterm of name] command *)
 let show_term ~pm name =
@@ -2795,13 +2796,13 @@ let show_term ~pm name =
   ProgramDecl.show prg
 
 let msg_generating_obl name obls =
+  Feedback.msg_info @@ fun () ->
   let len = Array.length obls in
   let info = Id.print name ++ str " has type-checked" in
-  Feedback.msg_info
-    (if len = 0 then info ++ str "."
-     else
-       info ++ str ", generating " ++ int len ++
-       str (String.plural len " obligation"))
+  if len = 0 then info ++ str "."
+  else
+    info ++ str ", generating " ++ int len ++
+    str (String.plural len " obligation")
 
 let add_definition ~pm ~info ~cinfo ~opaque ~uctx ?body
     ?tactic ?(reduce = reduce) ?using ?obl_hook obls =
@@ -2811,16 +2812,18 @@ let add_definition ~pm ~info ~cinfo ~opaque ~uctx ?body
   in
   let name = CInfo.get_name cinfo in
   let {obls;_} = Internal.get_obligations prg in
+  let () = msg_generating_obl name obls in
   if Int.equal (Array.length obls) 0 then
-    let () = Flags.if_verbose (msg_generating_obl name) obls in
     let pm, _cst = Obls_.declare_definition ~pm prg in
     pm
   else
-    let () = Flags.if_verbose (msg_generating_obl name) obls in
     let pm = State.add pm name prg in
     let pm, res = auto_solve_obligations ~pm (Some name) tactic in
     let () = match res with
-    | Remain -> Flags.if_verbose (show_obligations ~pm ~msg:false) (Some name)
+    | Remain ->
+      (* msg:false because auto_solve_obligations already printed "n obls remaining" *)
+      Feedback.msg_info @@ fun () -> show_obligations_of_prg ~msg:false
+        (Option.get @@ State.find pm name)
     | Dependent | Defined -> ()
     in
     pm

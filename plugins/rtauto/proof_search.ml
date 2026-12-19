@@ -526,31 +526,28 @@ let pp =
 let pp_info () =
   let count_info =
     if pruning () then
-        str "Proof steps : " ++
-        int s_info.created_steps ++ str " created / " ++
-        int s_info.pruned_steps ++ str " pruned" ++ fnl () ++
-        str "Proof branches : " ++
-        int s_info.created_branches ++ str " created / " ++
-        int s_info.pruned_branches ++ str " pruned" ++ fnl () ++
-        str "Hypotheses : " ++
-        int s_info.created_hyps ++ str " created / " ++
-        int s_info.pruned_hyps ++ str " pruned" ++ fnl ()
+      str "Proof steps : " ++
+      int s_info.created_steps ++ str " created / " ++
+      int s_info.pruned_steps ++ str " pruned" ++ fnl () ++
+      str "Proof branches : " ++
+      int s_info.created_branches ++ str " created / " ++
+      int s_info.pruned_branches ++ str " pruned" ++ fnl () ++
+      str "Hypotheses : " ++
+      int s_info.created_hyps ++ str " created / " ++
+      int s_info.pruned_hyps ++ str " pruned" ++ fnl ()
     else
-        str "Pruning is off" ++ fnl () ++
-        str "Proof steps : " ++
-        int s_info.created_steps ++ str " created" ++ fnl () ++
-        str "Proof branches : " ++
-        int s_info.created_branches ++ str " created" ++ fnl () ++
-        str "Hypotheses : " ++
-        int s_info.created_hyps ++ str " created" ++ fnl () in
-    Feedback.msg_info
-      ( str "Proof-search statistics :" ++ fnl () ++
-        count_info ++
-        str "Branch ends: " ++
-        int s_info.branch_successes ++ str " successes / " ++
-        int s_info.branch_failures ++ str " failures" ++ fnl () ++
-        str "Non-deterministic choices : " ++
-        int s_info.nd_branching ++ str " branches")
-
-
-
+      str "Pruning is off" ++ fnl () ++
+      str "Proof steps : " ++
+      int s_info.created_steps ++ str " created" ++ fnl () ++
+      str "Proof branches : " ++
+      int s_info.created_branches ++ str " created" ++ fnl () ++
+      str "Hypotheses : " ++
+      int s_info.created_hyps ++ str " created" ++ fnl ()
+  in
+  str "Proof-search statistics :" ++ fnl () ++
+  count_info ++
+  str "Branch ends: " ++
+  int s_info.branch_successes ++ str " successes / " ++
+  int s_info.branch_failures ++ str " failures" ++ fnl () ++
+  str "Non-deterministic choices : " ++
+  int s_info.nd_branching ++ str " branches"

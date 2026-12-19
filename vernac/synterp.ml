@@ -349,7 +349,7 @@ let synterp_chdir = function
           so we make it an error. *)
           user_err Pp.(str ("Cd failed: " ^ err))
       end;
-      Flags.if_verbose Feedback.msg_info (str (Sys.getcwd()))
+      Feedback.msg_info @@ fun () -> str (Sys.getcwd())
 
 (* External dependencies *)
 
@@ -456,7 +456,7 @@ and synterp_load ~intern verbosely fname =
     Envars.expand_path_macros ~warn:(fun x -> Feedback.msg_warning (Pp.str x)) fname in
   let fname = CUnix.make_suffix fname ".v" in
   let input =
-    let longfname = Loadpath.locate_file fname in
+    let longfname = Loadpath.locate_file ~warn:true fname in
     let in_chan = Util.open_utf8_file_in longfname in
     Procq.Parsable.make ~loc:Loc.(initial (InFile { dirpath=None; file=longfname}))
         (Gramlib.Stream.of_channel in_chan) in

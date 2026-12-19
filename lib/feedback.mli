@@ -79,9 +79,9 @@ val set_id_for_feedback : ?route:route_id -> doc_id -> Stateid.t -> unit
 (* Should we advertise these functions more? Should they be the ONLY
    allowed way to output something? *)
 
-val msg_info : ?loc:Loc.t -> Pp.t -> unit
-(** Message that displays information, usually in verbose mode, such as [Foobar
-    is defined] *)
+val msg_info : ?loc:Loc.t -> (unit -> Pp.t) -> unit
+(** Message that displays information in verbose mode, such as [Foobar is defined].
+    The callback is not run when not in verbose mode. *)
 
 val msg_notice : ?loc:Loc.t -> Pp.t -> unit
 (** Message that should be displayed, such as [Print Foo] or [Show Bar]. *)
