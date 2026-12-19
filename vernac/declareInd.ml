@@ -254,10 +254,10 @@ let rec declare_mutual_inductive_with_eliminations
   List.iteri (fun i (indimpls, constrimpls) ->
       let ind = (mind,i) in
       let gr = GlobRef.IndRef ind in
-      Impargs.maybe_declare_manual_implicits false gr indimpls;
+      Impargs.maybe_declare_manual_implicits SuperGlobal gr indimpls;
       List.iteri
         (fun j impls ->
-           Impargs.maybe_declare_manual_implicits false
+           Impargs.maybe_declare_manual_implicits SuperGlobal
              (GlobRef.ConstructRef (ind, succ j)) impls)
         constrimpls)
     impls;

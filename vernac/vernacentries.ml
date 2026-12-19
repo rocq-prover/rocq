@@ -2987,8 +2987,8 @@ let translate_pure_vernac ?loc ~atts v = let open Vernactypes in match v with
 
   | VernacArguments (qid, args, more_implicits, flags) ->
     vtdefault(fun () ->
-        with_section_locality ~atts
-          (ComArguments.vernac_arguments qid args more_implicits flags))
+        let local = Attributes.parse ComArguments.locality atts in
+        ComArguments.vernac_arguments ~local qid args more_implicits flags)
 
   | VernacReserve bl ->
     vtdefault(fun () ->
