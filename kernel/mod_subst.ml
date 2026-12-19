@@ -82,7 +82,6 @@ module Deltamap = struct
   let find_kn_opt kn reso = KerName.Map.find_opt kn reso.kmap
   let find_inl_opt kn reso = KerName.Map.find_opt kn reso.imap
   let fold_kn f reso i = KerName.Map.fold f reso.kmap i
-  let fold_inl f reso i = KerName.Map.fold f reso.imap i
   let fold fmp fkn finl reso accu =
     ModPath.Map.fold fmp reso.mmap
       (KerName.Map.fold fkn reso.kmap (KerName.Map.fold finl reso.imap accu))
@@ -285,12 +284,6 @@ let add_inline_body_delta_resolver kn c resolve =
   let () = assert (Option.is_empty (Deltamap.find_inl_opt kn resolve)) in
   Deltamap.add_inl kn (Payload c) resolve
 
-let fold_inline_body_delta_resolver f resolver accu =
-  let fold kn inl accu = match inl with
-  | Payload c -> f kn c accu
-  in
-  Deltamap.fold_inl fold resolver accu
-
 let search_delta_inline resolve kn1 kn2 =
   let find kn = match Deltamap.find_inl_opt kn resolve with
   | Some (Payload o) -> Some o
@@ -415,16 +408,6 @@ let subst_proj_repr subst p =
 
 let subst_proj subst p =
   Projection.map (subst_mind subst) p
-
-let subst_retro_action subst action =
-  let open Retroknowledge in
-  match action with
-  | Register_ind(prim,ind) ->
-    let ind' = subst_ind subst ind in
-    if ind == ind' then action else Register_ind(prim, ind')
-  | Register_type(prim,c) ->
-    let c' = subst_constant subst c in
-    if c == c' then action else Register_type(prim, c')
 
 let rec map_kn f f' c =
   let func = map_kn f f' in

@@ -78,10 +78,6 @@ val kn_of_delta : 'a delta_resolver -> KerName.t -> KerName.t
     ancestors is. *)
 val mp_is_alias : 'a delta_resolver -> ModPath.t -> bool
 
-val fold_inline_body_delta_resolver :
-  (KerName.t -> constr UVars.univ_abstracted -> 'b -> 'b) ->
-  withinline delta_resolver -> 'b -> 'b
-
 (** {6 Substitution} *)
 
 type substitution
@@ -162,8 +158,6 @@ val subst_constant :
 
 val subst_proj_repr : substitution -> Projection.Repr.t -> Projection.Repr.t
 val subst_proj : substitution -> Projection.t -> Projection.t
-
-val subst_retro_action : substitution -> Retroknowledge.action -> Retroknowledge.action
 
 (** [replace_mp_in_con mp mp' con] replaces [mp] with [mp'] in [con] *)
 val replace_mp_in_kn : ModPath.t -> ModPath.t -> KerName.t -> KerName.t
