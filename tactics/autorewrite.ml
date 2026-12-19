@@ -17,12 +17,89 @@ open Util
 open Mod_subst
 open Locus
 
+type head_key =
+| HRef of GlobRef.t
+| HProj of Projection.Repr.t
+
+let head_key_of_ref = function
+| GlobRef.ConstRef c as gr ->
+  begin match Structures.PrimitiveProjections.find_opt c with
+  | Some p -> HProj p
+  | None -> HRef gr
+  end
+| gr -> HRef gr
+
+let equal_head_key env k1 k2 = match k1, k2 with
+| HRef gr1, HRef gr2 -> Environ.QGlobRef.equal env gr1 gr2
+| HProj p1, HProj p2 -> Environ.QProjection.Repr.equal env p1 p2
+| (HRef _ | HProj _), _ -> false
+
+exception HasEvar
+
+let rec has_evar c = match Constr.kind c with
+| Evar _ -> raise HasEvar
+| _ -> Constr.iter has_evar c
+
+let pattern_head pat = match has_evar pat with
+| () ->
+  (* Rewrite on ground terms uses full conversion *)
+  None
+| exception HasEvar ->
+  let hd, _ = Constr.decompose_app pat in
+  match Constr.kind hd with
+  | Const (c, _) ->
+    if Structures.Structure.is_projection c then None
+    else Some (head_key_of_ref (GlobRef.ConstRef c))
+  | Ind (ind, _) -> Some (HRef (GlobRef.IndRef ind))
+  | _ -> None
+
+(* Mimic the pattern recognition of {!general_rewrite} *)
+let rewrite_heads env sigma ctype pat l2r =
+  match pattern_head pat with
+  | None -> None
+  | Some hd ->
+    let rels, t = EConstr.decompose_prod_decls sigma (Reductionops.whd_betaiotazeta env sigma ctype) in
+    let env' = EConstr.push_rel_context rels env in
+    if Option.has_some (Hipattern.match_with_equality_type env' sigma t) then Some [hd]
+    else
+      let rels', t' = Reductionops.whd_decompose_prod_decls env' sigma t in
+      match Hipattern.match_with_equality_type (EConstr.push_rel_context rels' env') sigma t' with
+      | None -> Some [hd]
+      | Some _ ->
+        let ty = EConstr.it_mkProd_or_LetIn (EConstr.it_mkProd_or_LetIn t' rels') rels in
+        let _, cl = EClause.make_evar_clause env sigma ty in
+        let _, args = EConstr.decompose_app sigma cl.EClause.cl_concl in
+        let len = Array.length args in
+        let side = if l2r then args.(len - 2) else args.(len - 1) in
+        match pattern_head (EConstr.Unsafe.to_constr side) with
+        | None -> None
+        | Some hd' -> Some [hd; hd']
+
+let subst_head_key subst k = match k with
+| HRef gr ->
+  begin match Globnames.subst_global subst gr with
+  | gr', None -> if gr' == gr then k else HRef gr'
+  | _, Some _ -> raise_notrace Exit
+  end
+| HProj p ->
+  let p' = subst_proj_repr subst p in
+  if p' == p then k else HProj p'
+
+let subst_head subst head = match head with
+| None -> None
+| Some keys ->
+  try
+    let keys' = List.Smart.map (subst_head_key subst) keys in
+    if keys' == keys then head else Some keys'
+  with Exit -> None
+
 (* Rewriting rules *)
 type rew_rule = {
   rew_id : KerName.t;
   rew_lemma : constr;
   rew_type: types;
   rew_pat: constr;
+  rew_head: head_key list option;
   rew_ctx: UnivGen.sort_context_set;
   rew_vars: Id.Set.t;
   rew_l2r: bool;
@@ -362,6 +439,21 @@ let print_rewrite_hintdb bas =
                Gentactic.print_glob env sigma tac) (mt ()) h.rew_tac)
            (find_rewrites bas))
 
+let may_occur_head env sigma key c =
+  let open EConstr in
+  let rec occ c = match kind sigma c with
+  | Const (cst, _) ->
+    if equal_head_key env key (head_key_of_ref (GlobRef.ConstRef cst)) then raise_notrace Exit
+  | Ind (ind, _) ->
+    if equal_head_key env key (HRef (GlobRef.IndRef ind)) then raise_notrace Exit
+  | Proj (p, _, c) ->
+    if equal_head_key env key (HProj (Projection.repr p)) then raise_notrace Exit
+    else occ c
+  | Evar _ | Meta _ -> raise_notrace Exit
+  | _ -> iter sigma occ c
+  in
+  try occ c; false with Exit -> true
+
 let tclMAP_rev f args =
   List.fold_left (fun accu arg -> Tacticals.tclTHEN accu (f arg)) (Proofview.tclUNIT ()) args
 
@@ -378,6 +470,21 @@ let one_base where conds tac_main bas forward =
     let sigma = Proofview.Goal.sigma gl in
     if not (Id.Set.subset h.rew_vars (Environ.section_variables env)) then
       Tacticals.tclFAIL (str "Rewrite hint refers to unavailable variables.")
+    else
+    let skip = match (if forward && not (Unification.is_keyed_unification ()) then h.rew_head else None) with
+    | None -> false
+    | Some keys ->
+      let target = match where with
+      | None -> Some (Proofview.Goal.concl gl)
+      | Some id ->
+        try Some (Context.Named.Declaration.get_type (EConstr.lookup_named id env))
+        with Not_found -> None
+      in
+      match target with
+      | None -> false
+      | Some target -> not (List.exists (fun key -> may_occur_head env sigma key target) keys)
+    in
+    if skip then Tacticals.tclFAIL (str "Nothing to rewrite.")
     else
     let sigma, subst = Evd.fresh_sort_context_instance sigma h.rew_ctx in
     let c' = Vars.subst_univs_level_constr subst h.rew_lemma in
@@ -526,12 +633,13 @@ let subst_hintrewrite (subst,(rbase,list as node)) =
     let cst' = subst_mps subst hint.rew_lemma in
     let typ' = subst_mps subst hint.rew_type in
     let pat' = subst_mps subst hint.rew_pat in
+    let head' = subst_head subst hint.rew_head in
     let t' = Option.Smart.map (Gentactic.subst subst) hint.rew_tac in
       if hint.rew_id == id' && hint.rew_lemma == cst' && hint.rew_type == typ' &&
-         hint.rew_tac == t' && hint.rew_pat == pat' then hint else
+         hint.rew_tac == t' && hint.rew_pat == pat' && hint.rew_head == head' then hint else
         { hint with
           rew_lemma = cst'; rew_type = typ';
-          rew_pat = pat';	rew_tac = t' }
+          rew_pat = pat'; rew_head = head'; rew_tac = t' }
   in
   let list' = List.Smart.map (fun h -> subst_hint subst h) list in
     if list' == list then node else
@@ -594,9 +702,11 @@ let add_rew_rules ~locality base (lrul:raw_rew_rule list) =
     let sigma = Evd.merge_sort_context_set Evd.univ_rigid ~src:UState.Internal sigma ctx in
     let info = find_applied_relation ?loc env sigma c b in
     let pat = EConstr.Unsafe.to_constr info.hyp_pat in
+    let ctype = Retyping.get_type_of env sigma (EConstr.of_constr c) in
+    let head = rewrite_heads env sigma ctype pat b in
     let uid = fresh_key () in
     { rew_id = uid; rew_lemma = c; rew_type = EConstr.Unsafe.to_constr info.hyp_ty;
-      rew_pat = pat; rew_ctx = ctx; rew_vars = Environ.global_vars_set env c; rew_l2r = b;
+      rew_pat = pat; rew_head = head; rew_ctx = ctx; rew_vars = Environ.global_vars_set env c; rew_l2r = b;
       rew_tac = Option.map intern t }
   in
   let lrul = List.map map lrul in
