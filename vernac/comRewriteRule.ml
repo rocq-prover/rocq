@@ -580,7 +580,7 @@ let interp_rule ~collapse_sort_variables (udecl, lhs, rhs: Constrexpr.universe_d
     | Some -1 ->
         CErrors.user_err ?loc:rhs_loc
           Pp.(str "Sort variable " ++ Termops.pr_evd_qvar evd q ++ str " appears in the replacement but does not appear in the pattern.")
-    | Some n when n < 0 || n > nvarqs' -> CErrors.anomaly Pp.(str "Unknown sort variable in rewrite rule.")
+    | Some n when n < 0 || n >= nvarqs' -> CErrors.anomaly Pp.(str "Unknown sort variable in rewrite rule.")
     | Some _ -> ()
     | None ->
         if not @@ Sorts.QVar.Set.mem q (evd |> Evd.sort_context_set |> fst |> fst) then
@@ -593,7 +593,7 @@ let interp_rule ~collapse_sort_variables (udecl, lhs, rhs: Constrexpr.universe_d
     | Some -1 ->
         CErrors.user_err ?loc:rhs_loc
           Pp.(str "Universe level variable " ++ Termops.pr_evd_level evd lvl ++ str " appears in the replacement but does not appear in the pattern.")
-    | Some n when n < 0 || n > nvarus' -> CErrors.anomaly Pp.(str "Unknown universe level variable in rewrite rule")
+    | Some n when n < 0 || n >= nvarus' -> CErrors.anomaly Pp.(str "Unknown universe level variable in rewrite rule")
     | Some _ -> ()
     | None ->
       match UGraph.check_declared_universes (Environ.universes env) (Univ.Level.Set.singleton lvl) with
