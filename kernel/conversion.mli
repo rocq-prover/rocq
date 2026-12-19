@@ -14,9 +14,10 @@ open Environ
 (***********************************************************************
   s conversion functions *)
 
+type use_cache = NoCache | FullCache | FailureCache
 type 'a kernel_conversion_function = env -> 'a -> 'a -> (unit, unit) result
 type 'a extended_conversion_function =
-  ?l2r:bool -> ?use_cache:bool -> ?reds:TransparentState.t -> env ->
+  ?l2r:bool -> ?use_cache:use_cache -> ?reds:TransparentState.t -> env ->
   ?evars:CClosure.evar_handler ->
   'a -> 'a -> (unit, unit) result
 
@@ -27,6 +28,9 @@ type ('a, 'err) universe_compare = {
   compare_instances: flex:bool -> UVars.Instance.t -> UVars.Instance.t -> 'a -> ('a, 'err option) result;
   compare_cumul_instances : conv_pb -> UVars.Variance.t array ->
     UVars.Instance.t -> UVars.Instance.t -> 'a -> ('a, 'err option) result;
+  compare_irrelevant : use_cache;
+  (** If true, the above functions must be irrelevant on their 'a argument,
+      i.e. they must return the same constructor regardless of that value. *)
 }
 
 type ('a, 'err) universe_state = 'a * ('a, 'err) universe_compare
@@ -61,7 +65,7 @@ val conv_leq : types extended_conversion_function
 
 (** The failure values depend on the universe state functions
     (for better error messages). *)
-val generic_conv : conv_pb -> l2r:bool -> ?use_cache:bool
+val generic_conv : conv_pb -> l2r:bool
   -> TransparentState.t -> env -> ?evars:CClosure.evar_handler
   -> ('a, 'err) generic_conversion_function
 
