@@ -295,7 +295,7 @@ Definition modulo x y :=
   end.
 
 Infix "/" := div : nat_scope.
-Infix "mod" := modulo (at level 40, no associativity) : nat_scope.
+#[warning="-ignored-no-associativity"] Infix "mod" := modulo (at level 40, no associativity) : nat_scope.
 
 
 (** ** Greatest common divisor *)

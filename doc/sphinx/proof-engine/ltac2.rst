@@ -79,7 +79,7 @@ close to OCaml. Types follow the simply-typed syntax of OCaml.
 .. prodn::
    ltac2_type ::= @ltac2_type2 -> @ltac2_type
    | @ltac2_type2
-   ltac2_type2 ::= @ltac2_type1 * {+* @ltac2_type1 }
+   ltac2_type2 ::= @ltac2_type2 * {+* @ltac2_type1 }
    | @ltac2_type1
    ltac2_type1 ::= @ltac2_type1 @qualid
    | @ltac2_type0
@@ -229,7 +229,7 @@ There is dedicated syntax for list and array literals.
 .. insertprodn ltac2_expr ltac2_atom
 
 .. prodn::
-   ltac2_expr ::= @ltac2_expr5 ; @ltac2_expr
+   ltac2_expr ::= @ltac2_expr ; @ltac2_expr
    | @ltac2_expr5
    ltac2_expr5 ::= fun {+ @tac2pat0 } {? : @ltac2_type } => @ltac2_expr
    | let {? rec } @ltac2_let_clause {* with @ltac2_let_clause } in @ltac2_expr

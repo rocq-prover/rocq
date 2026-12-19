@@ -1678,10 +1678,10 @@ let tclintros_expr ?loc tac ipats =
 GRAMMAR EXTEND Gram
   GLOBAL: ltac_expr;
   ltac_expr: LEVEL "1l" [
-    [ tac = ltac_expr; intros = ssrintros_ne -> { tclintros_expr ~loc tac intros }
+    [ tac = SELF; intros = ssrintros_ne -> { tclintros_expr ~loc tac intros }
     ] ];
   ltac_expr: LEVEL "4" [
-    [ ta0 = ltac_expr; ";"; l = tactic_then_locality; tg = for_each_goal; "]";
+    [ ta0 = SELF; ";"; l = tactic_then_locality; tg = for_each_goal; "]";
       intros = ssrintros_ne -> {
         tclintros_expr ~loc (G_ltac.mk_tacthen ~loc ta0 l tg) intros }
     ] ];
