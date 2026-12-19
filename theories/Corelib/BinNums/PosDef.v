@@ -199,7 +199,7 @@ Definition div2_up p :=
 
 (** ** Comparison on binary positive numbers *)
 
-Fixpoint compare_cont (r:comparison) (x y:positive) {struct y} : comparison :=
+Fixpoint compare_cont (r:comparison) (x y:positive) {struct x} : comparison :=
   match x, y with
     | p~1, q~1 => compare_cont r p q
     | p~1, q~0 => compare_cont Gt p q
