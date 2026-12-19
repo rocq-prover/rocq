@@ -239,8 +239,8 @@ let merge_binding sigma allow_bound_rels ctx n cT subst =
 
 let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
   let open EConstr in
-  let rec sorec ctx env subst p t = match p, EConstr.kind sigma t with
-  | _, Cast (t, _, _) -> sorec ctx env subst p t
+  let rec sorec ctx env subst p t = match p, EConstr.repr_node sigma t with
+  | _, Cast { term = t; _ } -> sorec ctx env subst p t
   | PSoApp (n, args), _ ->
     let fold (ans, seen) = function
     | PRel n ->
@@ -259,31 +259,31 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
 
   | PMeta None, _ -> subst
 
-  | PRef (GlobRef.VarRef v1), Var v2 ->
+  | PRef (GlobRef.VarRef v1), Var { id = v2; _ } ->
     if Id.equal v1 v2 then subst
     else raise PatternMatchingFailure
 
-  | PVar v1, Var v2 ->
+  | PVar v1, Var { id = v2; _ } ->
     if Id.equal v1 v2 then subst
     else raise PatternMatchingFailure
 
-  | PRef (GlobRef.ConstRef cst1), Const (cst2, _) ->
+  | PRef (GlobRef.ConstRef cst1), Const { constant = (cst2, _); _ } ->
     if Environ.QConstant.equal env cst1 cst2 then subst
     else raise PatternMatchingFailure
 
-  | PRef (GlobRef.IndRef ind1), Ind (ind2, _) ->
+  | PRef (GlobRef.IndRef ind1), Ind { inductive = (ind2, _); _ } ->
     if Environ.QInd.equal env ind1 ind2 then subst
     else raise PatternMatchingFailure
 
-  | PRef (GlobRef.ConstructRef cst1), Construct (cst2, _) ->
+  | PRef (GlobRef.ConstructRef cst1), Construct { constructor = (cst2, _); _ } ->
     if Environ.QConstruct.equal env cst1 cst2 then subst
     else raise PatternMatchingFailure
 
-  | PRel n1, Rel n2 ->
+  | PRel n1, Rel { index = n2; _ } ->
     if Int.equal n1 n2 then subst
     else raise PatternMatchingFailure
 
-  | PSort ps, Sort s ->
+  | PSort ps, Sort { sort = s; _ } ->
     if UnivGen.QualityOrSet.equal ps (ESorts.quality_or_set sigma s) then subst
     else raise PatternMatchingFailure
 
@@ -292,7 +292,7 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
   | PApp (PApp (h, a1), a2), _ ->
     sorec ctx env subst (PApp (h, Array.append a1 a2)) t
 
-  | PApp (PMeta meta, args1), App (c2, args2) ->
+  | PApp (PMeta meta, args1), App { head = c2; args = args2; _ } ->
     let diff = Array.length args2 - Array.length args1 in
     if diff >= 0 then
       let args21, args22 = Array.chop diff args2 in
@@ -312,7 +312,7 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
     | _ -> raise PatternMatchingFailure
     end
 
-  | PApp (c1, arg1), App (c2, arg2) ->
+  | PApp (c1, arg1), App { head = c2; args = arg2; _ } ->
     begin match c1, EConstr.kind sigma c2 with
     | PRef (GlobRef.ConstRef r), Proj (pr,_,c) when not (Environ.QConstant.equal env r (Environ.projection_repr_constant env (Projection.repr pr))) ->
       raise PatternMatchingFailure
@@ -329,7 +329,7 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
       Array.fold_left2 (sorec ctx env) (sorec ctx env subst c1 c2) arg1 arg2
     end
 
-  | PApp (c, args), Proj (pr, _, c2) ->
+  | PApp (c, args), Proj { proj = pr; term = c2; _ } ->
     begin match c with
     | PRef (GlobRef.ConstRef c1) when not (Environ.QConstant.equal env c1 (Environ.projection_repr_constant env (Projection.repr pr))) ->
       raise PatternMatchingFailure
@@ -340,27 +340,28 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
       end
     end
 
-  | PProj (p1, c1), Proj (p2, _, c2) ->
+  | PProj (p1, c1), Proj { proj = p2; term = c2; _ } ->
     if Environ.QProjection.equal env p1 p2 then sorec ctx env subst c1 c2
     else raise PatternMatchingFailure
 
-  | PProd (na1, c1, d1), Prod (na2, c2, d2) ->
+  | PProd (na1, c1, d1), Prod { binder = na2; typ = c2; body = d2; _ } ->
     sorec (push_binder na1 na2 c2 ctx) (EConstr.push_rel (LocalAssum (na2,c2)) env)
       (add_binders na1 na2 binding_vars (sorec ctx env subst c1 c2)) d1 d2
 
-  | PLambda (na1, c1, d1), Lambda (na2, c2, d2) ->
+  | PLambda (na1, c1, d1), Lambda { binder = na2; typ = c2; body = d2; _ } ->
     sorec (push_binder na1 na2 c2 ctx) (EConstr.push_rel (LocalAssum (na2,c2)) env)
       (add_binders na1 na2 binding_vars (sorec ctx env subst c1 c2)) d1 d2
 
-  | PLetIn (na1, c1, Some t1, d1), LetIn (na2, c2, t2, d2) ->
+  | PLetIn (na1, c1, Some t1, d1), LetIn { binder = na2; value = c2; typ = t2; body = d2; _ } ->
     sorec (push_binder na1 na2 t2 ctx) (EConstr.push_rel (LocalDef (na2,c2,t2)) env)
       (add_binders na1 na2 binding_vars (sorec ctx env (sorec ctx env subst c1 c2) t1 t2)) d1 d2
 
-  | PLetIn (na1, c1, None, d1), LetIn (na2, c2, t2, d2) ->
+  | PLetIn (na1, c1, None, d1), LetIn { binder = na2; value = c2; typ = t2; body = d2; _ } ->
     sorec (push_binder na1 na2 t2 ctx) (EConstr.push_rel (LocalDef (na2,c2,t2)) env)
       (add_binders na1 na2 binding_vars (sorec ctx env subst c1 c2)) d1 d2
 
-  | PIf (a1, b1, b1'), Case (ci, u2, pms2, p2, iv, a2, ([|_; _|] as br2)) ->
+  | PIf (a1, b1, b1'), Case { info = ci; instance = u2; params = pms2; predicate = p2;
+      invert = iv; scrutinee = a2; branches = ([|_; _|] as br2); _ } ->
     let (_, _, _, p2, _, _, br2) = EConstr.annotate_case env sigma (ci, u2, pms2, p2, iv, a2, br2) in
     let ctx_b2,b2 = br2.(0) in
     let ctx_b2',b2' = br2.(1) in
@@ -377,7 +378,8 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
     else
       raise PatternMatchingFailure
 
-  | PCase (ci1, p1, a1, br1), Case (ci2, u2, pms2, p2, iv, a2, br2) ->
+  | PCase (ci1, p1, a1, br1), Case { info = ci2; instance = u2; params = pms2; predicate = p2;
+      invert = iv; scrutinee = a2; branches = br2; _ } ->
     let (_, _, _, (p2,_), _, _, br2) = EConstr.annotate_case env sigma (ci2, u2, pms2, p2, iv, a2, br2) in
     let n2 = Array.length br2 in
     let () = match ci1.cip_ind with
@@ -423,38 +425,38 @@ let matches_core env sigma allow_bound_rels (binding_vars, pat) c =
     in
     List.fold_left chk_branch subst br1
 
-  | PFix ((ln1, i1),(lna1, tl1, bl1)), Fix ((ln2, i2),(lna2, tl2, bl2)) ->
+  | PFix ((ln1, i1),(lna1, tl1, bl1)), Fix { fix = ((ln2, i2),(lna2, tl2, bl2)); _ } ->
     let () = if not (Array.equal Int.equal ln1 ln2 && Int.equal i1 i2) then raise PatternMatchingFailure in
     let ctx' = Array.fold_left3 (fun ctx na1 na2 t2 -> push_binder na1 na2 t2 ctx) ctx lna1 lna2 tl2 in
     let env' = Array.fold_left2 (fun env na2 c2 -> EConstr.push_rel (LocalAssum (na2,c2)) env) env lna2 tl2 in
     let subst = Array.fold_left4 (match_under_common_fix_binders sorec sigma binding_vars ctx ctx' env env') subst tl1 tl2 bl1 bl2 in
     Array.fold_left2 (fun subst na1 na2 -> add_binders na1 na2 binding_vars subst) subst lna1 lna2
 
-  | PCoFix (i1, (lna1, tl1, bl1)), CoFix (i2, (lna2, tl2, bl2)) ->
+  | PCoFix (i1, (lna1, tl1, bl1)), CoFix { cofix = (i2, (lna2, tl2, bl2)); _ } ->
     let () = if not (Int.equal i1 i2) then raise PatternMatchingFailure in
     let ctx' = Array.fold_left3 (fun ctx na1 na2 t2 -> push_binder na1 na2 t2 ctx) ctx lna1 lna2 tl2 in
     let env' = Array.fold_left2 (fun env na2 c2 -> EConstr.push_rel (LocalAssum (na2,c2)) env) env lna2 tl2 in
     let subst = Array.fold_left4 (match_under_common_fix_binders sorec sigma binding_vars ctx ctx' env env') subst tl1 tl2 bl1 bl2 in
     Array.fold_left2 (fun subst na1 na2 -> add_binders na1 na2 binding_vars subst) subst lna1 lna2
 
-  | PEvar (c1, args1), Evar (c2, args2) ->
+  | PEvar (c1, args1), Evar { evar = (c2, args2); _ } ->
     let () = if not (Evar.equal c1 c2) then raise PatternMatchingFailure in
     let args2 = Evd.expand_existential sigma (c2, args2) in
     List.fold_left2 (sorec ctx env) subst args1 args2
 
-  | PInt i1, Int i2 ->
+  | PInt i1, Int { value = i2; _ } ->
     if Uint63.equal i1 i2 then subst
     else raise PatternMatchingFailure
 
-  | PFloat f1, Float f2 ->
+  | PFloat f1, Float { value = f2; _ } ->
     if Float64.equal f1 f2 then subst
     else raise PatternMatchingFailure
 
-  | PString s1, String s2 ->
+  | PString s1, String { value = s2; _ } ->
     if Pstring.equal s1 s2 then subst
     else raise PatternMatchingFailure
 
-  | PArray (pt, pdef, pty), Array (_u, t, def, ty) ->
+  | PArray (pt, pdef, pty), Array { instance = _u; values = t; default = def; typ = ty; _ } ->
     let () = if not (Int.equal (Array.length pt) (Array.length t)) then raise PatternMatchingFailure in
     sorec ctx env (sorec ctx env (Array.fold_left2 (sorec ctx env) subst pt t) pdef def) pty ty
 
@@ -510,6 +512,51 @@ let matches_head env sigma pat c =
     | _ -> c in
   matches env sigma pat head
 
+(* What every term matching a pattern must contain, as far as the summary
+   stored in terms can tell. Matching is syntactic, so each global constant,
+   variable or projection of the pattern has to face a node of the same kind in
+   the term, up to two expansions done on the term side: a [Proj] node is
+   expanded to the application of its constant to parameters found by retyping
+   (which may contain anything), and the instance of an evar is completed and
+   its body looked through. Hence a term with neither [Proj] nor [Evar] and
+   without any [Const] (resp. [Var]) has no subterm matching a pattern that
+   mentions a constant (resp. a variable). *)
+let cannot_match_subterm_of (_, pat) =
+  let ind = ref false and cstr = ref false in
+  let rec scan ((cst, var, prj) as acc) = function
+  | PRef (GlobRef.ConstRef c) -> (cst lor Constr.const_bucket c, var, prj)
+  | PRef (GlobRef.VarRef _) | PVar _ -> (cst, true, prj)
+  | PRef (GlobRef.IndRef _) -> ind := true; acc
+  | PRef (GlobRef.ConstructRef _) -> cstr := true; acc
+  | PRel _ | PSort _ | PMeta _
+  | PInt _ | PFloat _ | PString _ -> acc
+  | PEvar (_, l) | PSoApp (_, l) -> List.fold_left scan acc l
+  | PApp (h, args) -> Array.fold_left scan (scan acc h) args
+  | PProj (_, c) -> scan (cst, var, true) c
+  | PLambda (_, a, b) | PProd (_, a, b) | PLetIn (_, a, None, b) -> scan (scan acc a) b
+  | PLetIn (_, a, Some t, b) -> scan (scan (scan acc a) t) b
+  | PIf (a, b, c) -> scan (scan (scan acc a) b) c
+  | PCase (_, p, a, brs) ->
+    let acc = match p with None -> acc | Some (_, p) -> scan acc p in
+    List.fold_left (fun acc (_, _, b) -> scan acc b) (scan acc a) brs
+  | PFix (_, (_, tl, bl)) | PCoFix (_, (_, tl, bl)) ->
+    Array.fold_left scan (Array.fold_left scan acc tl) bl
+  | PArray (t, def, ty) -> scan (scan (Array.fold_left scan acc t) def) ty
+  | PExtra e -> Util.Empty.abort e
+  in
+  let (cst, var, prj) = scan (0, false, false) pat in
+  let ind = !ind and cstr = !cstr in
+  if not (cst <> 0 || var || prj || ind || cstr) then (fun _ -> false)
+  else fun c ->
+    let c = EConstr.Unsafe.to_constr c in
+    not (Constr.may_have_evar c)
+    && ((prj && not (Constr.may_have_proj c))
+        || (not (Constr.may_have_proj c)
+            && ((cst land Constr.const_buckets c <> cst)
+                || (ind && not (Constr.may_have_ind c))
+                || (cstr && not (Constr.may_have_construct c))
+                || (var && not (Constr.may_have_var c)))))
+
 (* Tells if it is an authorized occurrence and if the instance is closed *)
 let authorized_occ env sigma closed pat c mk_ctx =
   try
@@ -524,7 +571,9 @@ let subargs env v = Array.map_to_list (fun c -> (env, c)) v
 (* Tries to match a subterm of [c] with [pat] *)
 let sub_match ?(closed=true) env sigma pat c =
   let open EConstr in
+  let hopeless = cannot_match_subterm_of pat in
   let rec aux env c mk_ctx next =
+  if hopeless c then next () else
   let here = authorized_occ env sigma closed pat c mk_ctx in
   let next () = match EConstr.kind sigma c with
   | Cast (c1,k,c2) ->
@@ -700,7 +749,9 @@ let hash_top sigma c = hash_top 3 sigma c
 
 let sub_match_cached cache env sigma pat c =
   let open EConstr in
+  let hopeless = cannot_match_subterm_of pat in
   let rec aux env c =
+  if hopeless c then false else
   let hash = hash_top sigma c land (cache_size - 1) in
   let keys = !cache in
   let (cache_hit, cached_result) = match Array.unsafe_get keys hash with

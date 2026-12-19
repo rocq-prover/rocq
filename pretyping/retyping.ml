@@ -404,6 +404,9 @@ let get_type_of ?metas ?(polyprop=true) ?(lax=false) env sigma c =
     if lax then f env c else anomaly_on_error (f env) c
 
 let rec check_named env sigma c =
+  (* Only variables are checked, and they can only hide in an evar's body. *)
+  let raw = EConstr.Unsafe.to_constr c in
+  if not (Constr.may_have_var raw || Constr.may_have_evar raw) then () else
   match EConstr.kind sigma c with
   | Var id ->
     (try ignore (lookup_named id env)

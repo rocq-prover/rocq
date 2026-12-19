@@ -45,12 +45,16 @@ type 'a freelisted = {
 
 (* Collects all metavars appearing in a constr *)
 let metavars_of c =
-  let rec collrec acc c =
-    match Constr.kind c with
-      | Meta mv -> Int.Set.add mv acc
-      | _         -> Constr.fold collrec acc c
-  in
-  collrec Int.Set.empty (EConstr.Unsafe.to_constr c)
+  let raw = EConstr.Unsafe.to_constr c in
+  if not (Constr.may_have_meta raw) then Int.Set.empty
+  else
+    let rec collrec acc c =
+      if not (Constr.may_have_meta c) then acc else
+      match Constr.repr_node c with
+        | Meta { meta = mv; _ } -> Int.Set.add mv acc
+        | _       -> Constr.fold collrec acc c
+    in
+    collrec Int.Set.empty raw
 
 let mk_freelisted c =
   { rebus = c; freemetas = metavars_of c }
@@ -189,7 +193,12 @@ let meta_instance metas env sigma c =
   (* if s = [] then c else *)
   (* No need to compute contexts under binders as whd_betaiota is local *)
   let metas = meta_handler metas in
-  let rec strongrec t = EConstr.map sigma strongrec (whd_betaiota ~metas env sigma t) in
+  let rec strongrec t =
+    (* Nothing to instantiate and nothing to reduce *)
+    let raw = EConstr.Unsafe.to_constr t in
+    if Constr.no_redex raw && not (Constr.may_have_meta raw) then t
+    else EConstr.map sigma strongrec (whd_betaiota ~metas env sigma t)
+  in
   strongrec c
 
 let meta_type metas env evd mv =
@@ -214,8 +223,8 @@ let evar_source_of_meta mv metas =
 
 let use_meta_source metas evd mv v =
   let v = EConstr.Unsafe.to_constr v in
-  match Constr.kind v with
-  | Evar (evk,_) ->
+  match Constr.repr_node v with
+  | Evar { evar = (evk,_); _ } ->
     begin match Evd.find_undefined evd evk with
     | evi ->
       begin match evar_source evi with
@@ -355,16 +364,20 @@ let occur_meta_or_undefined_evar evd c =
   (* This is performance-critical. Using the evar-insensitive API changes the
      resulting heuristic. *)
   let c = EConstr.Unsafe.to_constr c in
-  let rec occrec c = match Constr.kind c with
-    | Meta _ -> raise Occur
-    | Evar (ev,args) ->
-      let EvarInfo evi = Evd.find evd ev in
-        (match evar_body evi with
-        | Evar_defined c ->
-            occrec (EConstr.Unsafe.to_constr c); SList.Skip.iter occrec args
-        | Evar_empty -> raise Occur)
-    | _ -> Constr.iter occrec c
-  in try occrec c; false with Occur | Not_found -> true
+  if not (Constr.may_have_evar c || Constr.may_have_meta c) then false
+  else
+    let rec occrec c =
+      if not (Constr.may_have_evar c || Constr.may_have_meta c) then () else
+      match Constr.repr_node c with
+      | Meta _ -> raise Occur
+      | Evar { evar = (ev,args); _ } ->
+        let EvarInfo evi = Evd.find evd ev in
+          (match evar_body evi with
+          | Evar_defined c ->
+              occrec (EConstr.Unsafe.to_constr c); SList.Skip.iter occrec args
+          | Evar_empty -> raise Occur)
+      | _ -> Constr.iter occrec c
+    in try occrec c; false with Occur | Not_found -> true
 
 let whd_meta ~metas sigma c = match EConstr.kind sigma c with
   | Meta p ->
@@ -373,14 +386,20 @@ let whd_meta ~metas sigma c = match EConstr.kind sigma c with
   | _ -> c
 
 let occur_meta_evd ~metas sigma mv c =
-  let rec occrec c =
-    (* Note: evars are not instantiated by terms with metas *)
-    let c = whd_meta ~metas sigma c in
-    match EConstr.kind sigma c with
-    | Meta mv' when Int.equal mv mv' -> raise Occur
-    | Evar (_, args) -> SList.Skip.iter occrec args
-    | _ -> EConstr.iter sigma occrec c
-  in try occrec c; false with Occur -> true
+  (* A defined evar can expand to a meta, hence both summaries matter. *)
+  let c' = EConstr.Unsafe.to_constr c in
+  if not (Constr.may_have_evar c' || Constr.may_have_meta c') then false
+  else
+    let rec occrec c =
+      let raw = EConstr.Unsafe.to_constr c in
+      if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then () else
+      (* Note: evars are not instantiated by terms with metas *)
+      let c = whd_meta ~metas sigma c in
+      match EConstr.repr_node sigma c with
+      | Meta { meta = mv'; _ } when Int.equal mv mv' -> raise Occur
+      | Evar { evar = (_, args); _ } -> SList.Skip.iter occrec args
+      | _ -> EConstr.iter sigma occrec c
+    in try occrec c; false with Occur -> true
 
 (* if lname_typ is [xn,An;..;x1,A1] and l is a list of terms,
    gives [x1:A1]..[xn:An]c' such that c converts to ([x1:A1]..[xn:An]c' l) *)
@@ -471,40 +490,51 @@ let extract_instance_status = function
   | CONV -> add_type_status (Conv, Conv)
 
 let rec subst_meta_instances sigma bl c =
-  match EConstr.kind sigma c with
-    | Meta i ->
-      let select (j,_,_) = Int.equal i j in
-      (try pi2 (List.find select bl) with Not_found -> c)
-    | _ -> EConstr.map sigma (subst_meta_instances sigma bl) c
+  let raw = EConstr.Unsafe.to_constr c in
+  (* [EConstr.kind] can unfold a defined evar to a term containing a Meta. *)
+  if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then c
+  else
+    match EConstr.repr_node sigma c with
+      | Meta { meta = i; _ } ->
+        let select (j,_,_) = Int.equal i j in
+        (try pi2 (List.find select bl) with Not_found -> c)
+      | _ -> EConstr.map sigma (subst_meta_instances sigma bl) c
 
 (** [env] should be the context in which the metas live *)
 
 let pose_all_metas_as_evars ~metas env evd t =
-  let evdref = ref evd in
-  let metas = ref metas in
-  let rec aux t = match EConstr.kind !evdref t with
-  | Meta mv ->
-      (match Meta.meta_opt_fvalue !metas mv with
-       | Some {rebus=c;freemetas=mvs} ->
-         let c = if Metaset.is_empty mvs then c else aux c in
-         metas := Meta.meta_reassign mv (c,(Conv,TypeNotProcessed)) !metas;
-         c
-       | None ->
-        let {rebus=ty;freemetas=mvs} = Meta.meta_ftype !metas mv in
-        let ty = if Metaset.is_empty mvs then ty else aux ty in
-        let ty = nf_betaiota env !evdref ty in
-        let src = Meta.evar_source_of_meta mv !metas in
-        let typeclass_candidate = Typeclasses.is_maybe_class_type env !evdref ty in
-        let evd, ev = Evarutil.new_evar ~typeclass_candidate env !evdref ~src ty in
-        let evd, nmetas = Meta.meta_assign mv (ev, TypeNotProcessed) !metas evd in
-        let () = evdref := evd in
-        let () = metas := nmetas in
-        ev)
-  | _ ->
-      EConstr.map !evdref aux t in
-  let c = aux t in
-  (* side-effect *)
-  (!evdref, !metas, c)
+  let raw = EConstr.Unsafe.to_constr t in
+  (* Do not bypass defined evars: they may unfold to metas. *)
+  if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then evd, metas, t
+  else
+    let evdref = ref evd in
+    let metas = ref metas in
+    let rec aux t =
+      let raw = EConstr.Unsafe.to_constr t in
+      if not (Constr.may_have_evar raw || Constr.may_have_meta raw) then t else
+      match EConstr.kind !evdref t with
+    | Meta mv ->
+        (match Meta.meta_opt_fvalue !metas mv with
+         | Some {rebus=c;freemetas=mvs} ->
+           let c = if Metaset.is_empty mvs then c else aux c in
+           metas := Meta.meta_reassign mv (c,(Conv,TypeNotProcessed)) !metas;
+           c
+         | None ->
+          let {rebus=ty;freemetas=mvs} = Meta.meta_ftype !metas mv in
+          let ty = if Metaset.is_empty mvs then ty else aux ty in
+          let ty = nf_betaiota env !evdref ty in
+          let src = Meta.evar_source_of_meta mv !metas in
+          let typeclass_candidate = Typeclasses.is_maybe_class_type env !evdref ty in
+          let evd, ev = Evarutil.new_evar ~typeclass_candidate env !evdref ~src ty in
+          let evd, nmetas = Meta.meta_assign mv (ev, TypeNotProcessed) !metas evd in
+          let () = evdref := evd in
+          let () = metas := nmetas in
+          ev)
+    | _ ->
+        EConstr.map !evdref aux t in
+    let c = aux t in
+    (* side-effect *)
+    (!evdref, !metas, c)
 
 let solve_pattern_eqn_array (env,nb) f l c (subst : subst0) =
   let sigma = subst.subst_sigma in
@@ -785,9 +815,10 @@ let unfold_projection_under_eta env ts n c =
     else None
   in
   let rec go c lams =
-    match Constr.kind c with
-    | Lambda (b, t, c) -> go c ((b,t)::lams)
-    | Proj (p, r, c) when QConstant.equal env n (Environ.projection_repr_constant env (Projection.repr p)) ->
+    match Constr.repr_node c with
+    | Lambda { binder = b; typ = t; body = c; _ } -> go c ((b,t)::lams)
+    | Proj { proj = p; relevance = r; term = c; _ }
+      when QConstant.equal env n (Environ.projection_repr_constant env (Projection.repr p)) ->
       let c = unfold_projection env ts p r c in
       begin
         match c with
@@ -883,7 +914,7 @@ let expand_key ~metas ts env sigma args = function
   | None -> None
 
 let isApp_or_Proj sigma c =
-  match kind sigma c with
+  match EConstr.repr_node sigma c with
   | App _ | Proj _ -> true
   | _ -> false
 
@@ -954,13 +985,14 @@ let oracle_order env sigma cf1 cf2 =
                   (Environ.oracle env) false (translate_key k1) (translate_key k2))
 
 let is_rigid_head sigma flags t =
-  match EConstr.kind sigma t with
-  | Const (cst,u) -> not (Structures.PrimitiveProjections.is_transparent_constant flags.modulo_delta cst)
-  | Ind (i,u) -> true
+  match EConstr.repr_node sigma t with
+  | Const { constant = (cst,u); _ } ->
+    not (Structures.PrimitiveProjections.is_transparent_constant flags.modulo_delta cst)
+  | Ind { inductive = (i,u); _ } -> true
   | Construct _ | Int _ | Float _ | String _ | Array _ -> true
   | Fix _ | CoFix _ -> true
-  | Rel _ | Var _ | Meta _ | Evar _ | Sort _ | Cast (_, _, _) | Prod _
-    | Lambda _ | LetIn _ | App (_, _) | Case _
+  | Rel _ | Var _ | Meta _ | Evar _ | Sort _ | Cast _ | Prod _
+    | Lambda _ | LetIn _ | App _ | Case _
     | Proj _ -> false (* Why aren't Prod, Sort rigid heads ? *)
 
 let constr_cmp pb env sigma flags ?nargs t u =
@@ -989,8 +1021,8 @@ let do_reduce ~metas ts (env, nb) sigma c =
 let is_evar_allowed sigma flags evk =
   AllowedEvars.mem flags.allowed_evars sigma evk
 
-let isAllowedEvar sigma flags c = match EConstr.kind sigma c with
-  | Evar (evk,_) -> is_evar_allowed sigma flags evk
+let isAllowedEvar sigma flags c = match EConstr.repr_node sigma c with
+  | Evar { evar = (evk,_); _ } -> is_evar_allowed sigma flags evk
   | _ -> false
 
 
@@ -1002,11 +1034,14 @@ let subst_defined_metas_evars sigma (metas, bl, el) c =
     Some c
   else
   let c = EConstr.Unsafe.to_constr c in
-  let rec substrec c = match Constr.kind c with
-    | Meta i ->
+  let rec substrec c =
+    (* without metas and evars the traversal below is the identity *)
+    if not (Constr.may_have_meta c || Constr.may_have_evar c) then c
+    else match Constr.repr_node c with
+    | Meta { meta = i; _ } ->
       let select (j,_,_) = Int.equal i j in
       substrec (EConstr.Unsafe.to_constr (pi2 (List.find select bl)))
-    | Evar (evk,args) ->
+    | Evar { evar = (evk,args); _ } ->
       let eq c1 c2 = Constr.equal c1 (EConstr.Unsafe.to_constr c2) in
       let select (_,(evk',args'),_) = Evar.equal evk evk' && SList.equal eq args args' in
       begin match List.find select el with
@@ -1047,21 +1082,21 @@ let check_compatibility_nounivs env flags subst tyM tyN =
 
 let rec is_neutral env sigma ts t =
   let (f, l) = decompose_app sigma t in
-    match EConstr.kind sigma f with
-    | Const (c, u) ->
+    match EConstr.repr_node sigma f with
+    | Const { constant = (c, u); _ } ->
       not (Environ.evaluable_constant c env) ||
       not (is_transparent env (Evaluable.EvalConstRef c)) ||
       not (Structures.PrimitiveProjections.is_transparent_constant ts c)
-    | Var id ->
+    | Var { id; _ } ->
       not (Environ.evaluable_named id env) ||
       not (is_transparent env (Evaluable.EvalVarRef id)) ||
       not (TransparentState.is_transparent_variable ts id)
-    | Rel n -> true
+    | Rel { index = n; _ } -> true
     | Evar _ | Meta _ -> true
-    | Case (_, _, _, _, _, c, _) -> is_neutral env sigma ts c
-    | Proj (p, _, c) -> is_neutral env sigma ts c
+    | Case { scrutinee = c; _ } -> is_neutral env sigma ts c
+    | Proj { proj = p; term = c; _ } -> is_neutral env sigma ts c
     | Lambda _ | LetIn _ | Construct _ | CoFix _ | Int _ | Float _ | String _ | Array _ -> false
-    | Sort _ | Cast (_, _, _) | Prod (_, _, _) | Ind _ -> false (* Really? *)
+    | Sort _ | Cast _ | Prod _ | Ind _ -> false (* Really? *)
     | Fix _ -> false (* This is an approximation *)
     | App _ -> assert false
 
@@ -1075,8 +1110,8 @@ let rec is_rigid_neutral env sigma t =
   | _ -> false
 
 let is_eta_constructor_app env sigma ts f l1 term =
-  match EConstr.kind sigma f with
-  | Construct (((mind, i), j), u) when j == 1 ->
+  match EConstr.repr_node sigma f with
+  | Construct { constructor = (((mind, i), j), u); _ } when j == 1 ->
     let open Declarations in
     let mib = lookup_mind mind env in
       (match mib.mind_packets.(i).mind_record with
@@ -1088,8 +1123,8 @@ let is_eta_constructor_app env sigma ts f l1 term =
   | _ -> false
 
 let eta_constructor_app env sigma f l1 term =
-  match EConstr.kind sigma f with
-  | Construct (((_, i as ind), j), u) ->
+  match EConstr.repr_node sigma f with
+  | Construct { constructor = (((_, i as ind), j), u); _ } ->
     let mib = lookup_mind (fst ind) env in
       (match get_projections env ind with
       | Some projs ->
@@ -1163,8 +1198,8 @@ let no_orig = (NoOrig, NoOrig, None)
 let orig_of env sigma o c = match o with
   | Orig _ | UsedOrig -> o
   | NoOrig ->
-    match EConstr.kind sigma (fst (decompose_app sigma c)) with
-    | Proj (p, _, r) when has_canonical_instances env sigma p r -> Orig c
+    match EConstr.repr_node sigma (fst (decompose_app sigma c)) with
+    | Proj { proj = p; term = r; _ } when has_canonical_instances env sigma p r -> Orig c
     | _ -> NoOrig
 
 let orig_left env sigma (om, on, _) c = (orig_of env sigma om c, on, None)
@@ -1173,14 +1208,14 @@ let orig_right env sigma (om, on, _) c = (om, orig_of env sigma on c, None)
 (* A term headed by an unfolded primitive projection whose record may matter
    for canonical structure inference: it is reduced after the other side. *)
 let is_kept_projection env sigma c =
-  match EConstr.kind sigma (fst (decompose_app sigma c)) with
-  | Proj (p, _, r) -> Projection.unfolded p && has_canonical_instances env sigma p r
+  match EConstr.repr_node sigma (fst (decompose_app sigma c)) with
+  | Proj { proj = p; term = r; _ } -> Projection.unfolded p && has_canonical_instances env sigma p r
   | _ -> false
 
 (* The same for a projection in any form *)
 let is_canonical_projection env sigma c =
-  match EConstr.kind sigma (fst (decompose_app sigma c)) with
-  | Proj (p, _, r) -> has_canonical_instances env sigma p r
+  match EConstr.repr_node sigma (fst (decompose_app sigma c)) with
+  | Proj { proj = p; term = r; _ } -> has_canonical_instances env sigma p r
   | _ -> false
 
 let other_side = function SideM -> SideN | SideN -> SideM
@@ -1315,8 +1350,8 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
           Termops.Internal.print_constr_env curenv sigma cM ++ strbrk" ~= " ++
           Termops.Internal.print_constr_env curenv sigma cN)
     in
-      match (EConstr.kind sigma cM, EConstr.kind sigma cN) with
-        | Meta k1, Meta k2 ->
+      match (EConstr.repr_node sigma cM, EConstr.repr_node sigma cN) with
+        | Meta { meta = k1; _ }, Meta { meta = k2; _ } ->
             if Int.equal k1 k2 then substn else
             let stM,stN = extract_instance_status pb in
             let sigma =
@@ -1329,7 +1364,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
             in
             if k2 < k1 then push_metas sigma (k1, cN, stN) substn
             else push_metas sigma (k2, cM, stM) substn
-        | Meta k, _
+        | Meta { meta = k; _ }, _
             when not (occur_metavariable sigma k cN) (* helps early trying alternatives *) ->
             let sigma =
               if opt.with_types && flags.check_applied_meta_types then
@@ -1348,7 +1383,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
               push_metas sigma
                 (k, lift (-nb) cN, snd (extract_instance_status pb)) substn
             else error_cannot_unify_local curenv sigma (m,n,cN)
-        | _, Meta k
+        | _, Meta { meta = k; _ }
             when not (occur_metavariable sigma k cM) (* helps early trying alternatives *) ->
           let sigma =
             if opt.with_types && flags.check_applied_meta_types then
@@ -1367,7 +1402,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
             then
               push_metas sigma (k, lift (-nb) cM, fst (extract_instance_status pb)) substn
             else error_cannot_unify_local curenv sigma (m,n,cM)
-        | Evar (evk,_ as ev), Evar (evk',_)
+        | Evar { evar = (evk,_ as ev); _ }, Evar { evar = (evk',_); _ }
             when is_evar_allowed sigma flags evk
               && Evar.equal evk evk' ->
             begin match constr_cmp pb env sigma flags cM cN with
@@ -1376,21 +1411,21 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
             | None ->
               push_evars sigma (curenvnb, ev, cN) substn
             end
-        | Evar (evk,_ as ev), _
+        | Evar { evar = (evk,_ as ev); _ }, _
             when is_evar_allowed sigma flags evk
               && not (occur_evar sigma evk cN) ->
             let cmvars = free_rels sigma cM and cnvars = free_rels sigma cN in
               if Int.Set.subset cnvars cmvars then
                 push_evars sigma (curenvnb, ev, cN) substn
               else error_cannot_unify_local curenv sigma (m,n,cN)
-        | _, Evar (evk,_ as ev)
+        | _, Evar { evar = (evk,_ as ev); _ }
             when is_evar_allowed sigma flags evk
               && not (occur_evar sigma evk cM) ->
             let cmvars = free_rels sigma cM and cnvars = free_rels sigma cN in
               if Int.Set.subset cmvars cnvars then
                 push_evars sigma (curenvnb, ev, cM) substn
               else error_cannot_unify_local curenv sigma (m,n,cN)
-        | Sort s1, Sort s2 ->
+        | Sort { sort = s1; _ }, Sort { sort = s2; _ } ->
             (try
                let sigma' =
                  if pb == CUMUL
@@ -1400,17 +1435,21 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
              with e when CErrors.noncritical e ->
                error_cannot_unify curenv sigma (fst m,fst n))
 
-        | Lambda (na,t1,c1), Lambda (__,t2,c2) ->
+        | Lambda { binder = na; typ = t1; body = c1; _ },
+          Lambda { binder = __; typ = t2; body = c2; _ } ->
             unirec_rec (push (na,t1) curenvnb) CONV {opt with at_top = true}
               (unirec_rec curenvnb CONV {opt with at_top = true; with_types = false} substn t1 t2) c1 c2
-        | Prod (na,t1,c1), Prod (_,t2,c2) ->
+        | Prod { binder = na; typ = t1; body = c1; _ }, Prod { typ = t2; body = c2; _ } ->
             unirec_rec (push (na,t1) curenvnb) pb {opt with at_top = true}
               (unirec_rec curenvnb CONV {opt with at_top = true; with_types = false} substn t1 t2) c1 c2
-        | LetIn (_,a,_,c), _ -> unirec_rec curenvnb pb opt substn ~orig (subst1 a c) cN
-        | _, LetIn (_,a,_,c) -> unirec_rec curenvnb pb opt substn ~orig cM (subst1 a c)
+        | LetIn { value = a; body = c; _ }, _ ->
+          unirec_rec curenvnb pb opt substn ~orig (subst1 a c) cN
+        | _, LetIn { value = a; body = c; _ } ->
+          unirec_rec curenvnb pb opt substn ~orig cM (subst1 a c)
 
         (* Fast path for projections. *)
-        | Proj (p1,_,c1), Proj (p2,_,c2) when Environ.QConstant.equal env
+        | Proj { proj = p1; term = c1; _ },
+          Proj { proj = p2; term = c2; _ } when Environ.QConstant.equal env
             (Environ.projection_repr_constant env (Projection.repr p1)) (Environ.projection_repr_constant env (Projection.repr p2)) ->
           (try unify_same_proj curenvnb CONV {opt with at_top = true}
                substn c1 c2
@@ -1418,15 +1457,15 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
              unify_not_same_head curenvnb pb opt substn ~nargs ~orig cM cN)
 
         (* eta-expansion *)
-        | Lambda (na,t1,c1), _ when flags.modulo_eta ->
+        | Lambda { binder = na; typ = t1; body = c1; _ }, _ when flags.modulo_eta ->
             unirec_rec (push (na,t1) curenvnb) CONV {opt with at_top = true} substn
               c1 (mkApp (lift 1 cN,[|mkRel 1|]))
-        | _, Lambda (na,t2,c2) when flags.modulo_eta ->
+        | _, Lambda { binder = na; typ = t2; body = c2; _ } when flags.modulo_eta ->
             unirec_rec (push (na,t2) curenvnb) CONV {opt with at_top = true} substn
               (mkApp (lift 1 cM,[|mkRel 1|])) c2
 
         (* For records *)
-        | App (f1, l1), _ when flags.modulo_eta &&
+        | App { head = f1; args = l1; _ }, _ when flags.modulo_eta &&
             (* This ensures cN is an evar, meta or irreducible constant/variable
                and not a constructor. *)
             is_eta_constructor_app curenv sigma flags.modulo_delta f1 l1 cN ->
@@ -1444,7 +1483,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
                unify_app_pattern false curenvnb pb opt substn ~orig cM f1 l1 cN f2 l2
              | _ -> raise ex)
 
-        | _, App (f2, l2) when flags.modulo_eta &&
+        | _, App { head = f2; args = l2; _ } when flags.modulo_eta &&
             is_eta_constructor_app curenv sigma flags.modulo_delta f2 l2 cM ->
           (try
              let opt' = {opt with at_top = true; with_cs = false} in
@@ -1460,7 +1499,10 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
                unify_app_pattern true curenvnb pb opt substn ~orig cM f1 l1 cN f2 l2
              | _ -> raise ex)
 
-        | Case (ci1, u1, pms1, p1, iv1, c1, cl1), Case (ci2, u2, pms2, (p2,_), iv2, c2, cl2) ->
+        | Case { info = ci1; instance = u1; params = pms1; predicate = p1;
+            invert = iv1; scrutinee = c1; branches = cl1; _ },
+            Case { info = ci2; instance = u2; params = pms2; predicate = (p2,_);
+            invert = iv2; scrutinee = c2; branches = cl2; _ } ->
             (try
              let () = if not (QInd.equal curenv ci1.ci_ind ci2.ci_ind) then error_cannot_unify curenv sigma (cM,cN) in
              let opt' = {opt with at_top = true; with_types = false} in
@@ -1476,7 +1518,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
              with ex when precatchable_exception ex ->
                reduce curenvnb pb opt substn ~orig cM cN)
 
-        | Fix ((ln1,i1),(lna1,tl1,bl1)), Fix ((ln2,i2),(_,tl2,bl2)) when
+        | Fix { fix = ((ln1,i1),(lna1,tl1,bl1)); _ }, Fix { fix = ((ln2,i2),(_,tl2,bl2)); _ } when
                Int.equal i1 i2 && Array.equal Int.equal ln1 ln2 ->
             (try
              let opt' = {opt with at_top = true; with_types = false} in
@@ -1486,7 +1528,7 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
              with ex when precatchable_exception ex ->
                reduce curenvnb pb opt substn ~orig cM cN)
 
-        | CoFix (i1,(lna1,tl1,bl1)), CoFix (i2,(_,tl2,bl2)) when
+        | CoFix { cofix = (i1,(lna1,tl1,bl1)); _ }, CoFix { cofix = (i2,(_,tl2,bl2)); _ } when
                Int.equal i1 i2 ->
             (try
              let opt' = {opt with at_top = true; with_types = false} in
@@ -1496,23 +1538,23 @@ let rec unify_0_with_initial_metas (subst : subst0) conv_at_top env pb flags m n
              with ex when precatchable_exception ex ->
                reduce curenvnb pb opt substn ~orig cM cN)
 
-        | App (f1,l1), _ when
+        | App { head = f1; args = l1; _ }, _ when
             (isMeta sigma f1 && use_metas_pattern_unification sigma flags nb l1
             || use_evars_pattern_unification flags && isAllowedEvar sigma flags f1) ->
           unify_app_pattern true curenvnb pb opt substn ~orig cM f1 l1 cN cN [||]
 
-        | _, App (f2,l2) when
+        | _, App { head = f2; args = l2; _ } when
             (isMeta sigma f2 && use_metas_pattern_unification sigma flags nb l2
             || use_evars_pattern_unification flags && isAllowedEvar sigma flags f2) ->
           unify_app_pattern false curenvnb pb opt substn ~orig cM cM [||] cN f2 l2
 
-        | App (f1,l1), App (f2,l2) ->
+        | App { head = f1; args = l1; _ }, App { head = f2; args = l2; _ } ->
           unify_app curenvnb pb opt substn ~orig cM f1 l1 cN f2 l2
 
-        | App (f1,l1), Proj(p2,_,c2) ->
+        | App { head = f1; args = l1; _ }, Proj { proj = p2; term = c2; _ } ->
           unify_app curenvnb pb opt substn ~orig cM f1 l1 cN cN [||]
 
-        | Proj (p1,_,c1), App(f2,l2) ->
+        | Proj { proj = p1; term = c1; _ }, App { head = f2; args = l2; _ } ->
           unify_app curenvnb pb opt substn ~orig cM cM [||] cN f2 l2
 
         | _ ->
@@ -2807,7 +2849,10 @@ let get_max_rel sigma c =
   | Rel i -> if i <= n then accu else max accu (i - n)
   | _ -> EConstr.fold_with_binders sigma succ aux n accu c
   in
-  aux 0 0 c
+  (* Without evars the bound stored in the term is the answer, when precise *)
+  let raw = EConstr.Unsafe.to_constr c in
+  let r = if Constr.may_have_evar raw then -1 else Constr.max_rel raw in
+  if r >= 0 then r else aux 0 0 c
 
 let get_max_rel_array sigma v = Array.fold_left (fun accu c -> max accu (get_max_rel sigma c)) 0 v
 
