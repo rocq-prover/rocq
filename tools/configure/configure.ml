@@ -348,6 +348,8 @@ let cflags_dflt = "-Wall -Wno-unused -g -O2"
 
 let cflags_sse2 = "-msse2 -mfpmath=sse"
 
+let cflags_no_slp = "-fno-tree-slp-vectorize"
+
 (* cflags, sse2_math = *)
 let compute_cflags prefs =
   let cflags = Buffer.create 17 in
@@ -363,6 +365,17 @@ let compute_cflags prefs =
     begin
       Buffer.add_char cflags ' ';
       Buffer.add_string cflags cflags_sse2
+    end;
+  let no_slp =
+    let _, slurp =
+      tryrun camlexec.find
+        ["ocamlc"; "-ccopt"; cflags_dflt ^ " -dM -E " ^ cflags_no_slp;
+         "-c"; coqsrc/"dev/header.c"] in
+    slurp <> [] in
+  if no_slp then
+    begin
+      Buffer.add_char cflags ' ';
+      Buffer.add_string cflags cflags_no_slp
     end;
   if prefs.nativecompiler = NativeNo then
     Buffer.add_string cflags " -DNO_NATIVE_COMPUTE";
