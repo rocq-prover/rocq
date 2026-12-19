@@ -52,7 +52,14 @@ End SK.
 
 (* A nested occurrence only forbids the universes which are relevant to be
    covariant: [u] only occurs in a parameter and stays irrelevant. *)
-Inductive I@{*u} (A : Type@{u}) : Type@{u} := foo : A -> list (I A) -> I A.
+Inductive I@{u} (A : Type@{u}) : Type@{u} := foo : A -> list (I A) -> I A.
+
+Section SI.
+  Universes u v.
+  Constraint u < v.
+
+  Definition hI (A : Type@{u}) (l : list (I@{u} A)) : list (I@{v} A) := l.
+End SI.
 
 (* With positivity checking disabled, a nested occurrence as the argument of
    an axiom is also in a CONV position (example by SkySkimmer). *)
@@ -66,4 +73,11 @@ Inductive NP@{=u =v} := np : Type@{u} -> F@{v} NP -> NP.
 
 (* [u] only occurs in a parameter and stays irrelevant. *)
 #[bypass_check(positivity)]
-Inductive NP'@{*u =v} (A : Type@{u}) := np' : A -> F@{v} (NP' A) -> NP' A.
+Inductive NP'@{u =v} (A : Type@{u}) := np' : A -> F@{v} (NP' A) -> NP' A.
+
+Section SNP.
+  Universes u v.
+  Constraint u < v.
+
+  Definition hNP (A : Type@{u}) (x : F (NP'@{u v} A)) : F (NP'@{v v} A) := x.
+End SNP.

@@ -15,8 +15,9 @@ End S.
 (* can't declare primitives with nonsense types *)
 Fail Primitive xx : nat := #int63_type.
 
-(* non-cumulative conversion *)
-Fail Primitive xx : Type := #int63_type.
+(* non-cumulative conversion (a rigid local universe could be lowered to Set) *)
+Universe u_prim.
+Fail Primitive xx : Type@{u_prim} := #int63_type.
 
 (* check evars *)
 Fail Primitive xx : let x := _ in Set := #int63_type.
@@ -65,5 +66,5 @@ Fail Primitive array@{u | Set < u} : Type@{u} -> Type@{u} := #array_type.
 
 (* unification works for polymorphic primitives too (although universe
    counts mean it's not enough) *)
-Fail Primitive array : let x := Type in _ -> Type := #array_type.
+Fail Primitive array : let x := Type@{*} in _ -> Type@{*} := #array_type.
 Primitive array : _ -> Type := #array_type.

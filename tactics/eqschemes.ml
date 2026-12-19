@@ -106,15 +106,16 @@ let build_dependent_inductive ind (mib,mip) =
    scheme applying a previously declared scheme also needs constraints
    relating its universes to those of the latter (see
    [enforce_scheme_param_univs]). *)
-let maybe_template_instance uctx (mib, mip) u = match mib.mind_template with
+let maybe_template_instance uctx (mib, mip) u = match Declareops.inductive_template mib with
 | None -> uctx, u
 | Some templ ->
   let () = assert (UVars.Instance.is_empty u) in
-  let qdefaults, _ = UVars.Instance.to_array templ.template_defaults in
+  let qdefaults, _ = UVars.LevelInstance.to_array templ.template_defaults in
   let _, ulen = UVars.AbstractContext.size templ.template_context in
   fresh_in uctx (fun s ->
       let s, uinst = Array.fold_left_map (fun s () -> UnivGen.Supply.fresh_level s) s (Array.make ulen ()) in
-      let inst = UVars.Instance.of_array (qdefaults, uinst) in
+      let inst = UVars.LevelInstance.of_array (qdefaults, uinst) in
+      let inst = UVars.Instance.of_level_instance inst in
       let us = Array.fold_right Univ.Level.Set.add uinst Univ.Level.Set.empty in
       let csts = UVars.AbstractContext.instantiate inst templ.template_context in
       s, (inst, ((Sorts.QVar.Set.empty, us), csts)))

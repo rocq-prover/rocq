@@ -136,12 +136,14 @@ Type@{u}
 Type@{u}
      : Type@{u+1}
 Prop
-     : Type@{Set+1}
+     : Type@{1}
 (* {ℓ1} | 
+Minimized universes:
+ ℓ1 := 0
 Normalized constraints:
- {ℓ1} |  *)
+  *)
 Prop
-     : Type@{Set+1}
+     : Type@{1}
 Type@{ℓ1}
      : Type@{ℓ1+1}
 (* {ℓ1} | 

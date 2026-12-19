@@ -401,7 +401,7 @@ let do_mutual_induction_scheme ~register ?(force_mutual=false) env ?(isrec=true)
   let declare sigma decl ({CAst.v=fi; loc},dep,ind, sort) =
     let decltype = Retyping.get_type_of env sigma decl in
     (* the schemes share the global levels replacing their unification levels *)
-    let cst, univs = define ?loc ~poly fi sigma decl (Some decltype) in
+    let (cst, _), univs = define ?loc ~poly fi sigma decl (Some decltype) in
     let sigma = Evd.set_ustate sigma (UState.demote_global_univ_entry univs (Evd.ustate sigma)) in
     let kind =
       let open Elimschemes in
@@ -568,10 +568,11 @@ let do_scheme_all_theorem kn mib kn_nested focus strpos sAllThm keyAllThm =
   let sigma, (_, u) = Evd.fresh_inductive_instance ~sort_rigid:true ~rigid:UState.univ_rigid env sigma (kn,focus) in
   let (sigma, thm) = AllScheme.generate_all_theorem env sigma kn kn_nested focus u mib strpos in
   (* universe *)
+  let sigma = UnivVariances.register_universe_variances_of env sigma thm in
   let uctx = Evd.ustate sigma in
   let uctx = UState.collapse_sort_variables ~only_above_prop:true uctx in
   let uctx = UState.normalize_variables uctx in
-  let uctx = UState.minimize uctx in
+  let uctx = UState.minimize ~partial:false ~transparent_body:true uctx in
   let sigma = Evd.set_ustate sigma uctx in
   let thm = UState.nf_universes uctx (EConstr.to_constr sigma thm) in
   let uctx = UState.restrict uctx (Vars.universes_of_constr thm) in

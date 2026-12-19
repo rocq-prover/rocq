@@ -46,11 +46,12 @@ let do_symbol ~poly ~unfold_fix udecl (id, typ) =
       env evd typ
   in
   Pretyping.check_evars_are_solved ~program_mode:false env evd;
+  let evd = UnivVariances.register_universe_variances_of_type env evd typ in
   let evd = Evd.minimize_universes ~poly evd in
   let _qvars, uvars = EConstr.universes_of_constr evd typ in
   let evd = Evd.restrict_ustate evd uvars in
   let typ = EConstr.to_constr evd typ in
-  let univs = Evd.check_univ_decl ~poly evd udecl in
+  let univs = Evd.check_univ_decl ~poly ~kind:PolyFlags.Assumption evd udecl in
   let entry = Declare.symbol_entry ~univs ~unfold_fix typ in
   let kn = Declare.declare_constant ?loc ~name:id ~kind:Decls.IsSymbol (Declare.SymbolEntry entry) in
   let () = Impargs.maybe_declare_manual_implicits false (GlobRef.ConstRef kn) impls in
@@ -94,7 +95,7 @@ let update_invtblu1 ~loc evd lvlold lvl (curvaru, tbl) =
     | Some k ->
         CErrors.user_err ?loc
           Pp.(str "Universe variable "
-            ++ Termops.pr_evd_level evd lvlold
+            ++ Termops.pr_evd_universe evd lvlold
             ++ str" is bound multiple times in the pattern (holes number "
             ++ int k ++ str" and " ++ int curvaru ++ str").")
 
@@ -124,16 +125,20 @@ let safe_quality_pattern_of_quality ~loc evd maxq qsubst stateq q =
 
 let safe_level_pattern_of_level ~loc evd maxu usubst stateu lvlold =
   let lvlnew = UVars.subst_univs_level_level usubst lvlold in
-  match Univ.Level.var_index lvlnew with
+  match Option.bind (Univ.Universe.level lvlnew) Univ.Level.var_index with
   | Some li when li < maxu ->
-    update_invtblu1 ~loc evd lvlold li stateu, Some li
+    update_invtblu1 ~loc evd (Univ.Universe.make lvlold) li stateu, Some li
   | _ ->
     stateu, None
 
 let update_invtblu ~loc evd (maxq, maxu, (qsubst, usubst)) (state, stateq, stateu : state) u : state * _ =
   let (q, u) = u |> UVars.Instance.to_array in
   let stateq, maskq = Array.fold_left_map (safe_quality_pattern_of_quality ~loc evd maxq qsubst) stateq q in
-  let stateu, masku = Array.fold_left_map (safe_level_pattern_of_level ~loc evd maxu usubst) stateu u in
+  let stateu, masku = Array.fold_left_map (fun stateu u ->
+      match Univ.Universe.level u with
+      | Some lvlold -> safe_level_pattern_of_level ~loc evd maxu usubst stateu lvlold
+      | None -> CErrors.user_err ?loc Pp.(str"Only level variables may appear in a universe pattern"))
+      stateu u in
   (state, stateq, stateu), (maskq, masku)
 
 let safe_sort_pattern_of_sort ~loc evd (maxq, maxu, (qsubst, usubst)) (st, sq, su as state) s =
@@ -420,6 +425,7 @@ let interp_rule ~collapse_sort_variables (udecl, lhs, rhs: Constrexpr.universe_d
       univdecl_elim_constraints = elim_cstrs;
       univdecl_instance = instance;
       univdecl_extensible_instance = udecl.univdecl_extensible_instance;
+      univdecl_variances = None; (* FIXME: MS *)
       univdecl_univ_constraints = univ_cstrs;
       univdecl_extensible_constraints = udecl.univdecl_extensible_constraints;
     } in
@@ -441,6 +447,7 @@ let interp_rule ~collapse_sort_variables (udecl, lhs, rhs: Constrexpr.universe_d
     undeclared_evars_rr = true; expand_evars = false;
     solve_unification_constraints = false; poly } in
   let evd, lhs, typ = Pretyping.understand_tcc_ty ~flags env evd lhs in
+  let evd = UnivVariances.register_universe_variances_of env evd ~typ lhs in
   let evd = Evd.minimize_universes ~poly evd in
   let _qvars, uvars = EConstr.universes_of_constr evd lhs in
   let evd = Evd.restrict_ustate evd uvars in
@@ -491,6 +498,7 @@ let interp_rule ~collapse_sort_variables (udecl, lhs, rhs: Constrexpr.universe_d
         Pp.(surround (str "the replacement term doesn't have the type of the pattern") ++ str "." ++ fnl () ++ Himsg.explain_pretype_error env' evd' e);
       Pretyping.understand_tcc ~flags env evd rhs
   in
+  let evd' = UnivVariances.register_universe_variances_of env evd' rhs in
   let evd' = Evd.minimize_universes ~poly evd' in
   let _qvars', uvars' = EConstr.universes_of_constr evd' rhs in
   let evd' = Evd.restrict_ustate evd' (Univ.Level.Set.union uvars uvars') in
