@@ -56,12 +56,6 @@ let pr_type_in_type axioms =
   pr_unsafe "Constants/Inductives relying on type-in-type"
     (fun flags -> flags.typeintype) axioms
 
-(* Kept out of the report when empty: this flag has no vernacular setter and
-   should stay obscure (see #22294 discussion). *)
-let pr_unchecked_eliminations axioms =
-  pr_unsafe ~skip_if_empty:true "Constants/Inductives relying on unchecked sort eliminations"
-    (fun flags -> flags.badelims) axioms
-
 let pr_unguarded axioms =
   pr_unsafe "Constants/Inductives relying on unsafe (co)fixpoints"
     (fun flags -> flags.unguarded) axioms
@@ -85,7 +79,6 @@ let print_context env axioms = match axioms with
   let axioms = [
     pr_axioms axioms;
     pr_type_in_type axioms;
-    pr_unchecked_eliminations axioms;
     pr_unguarded axioms;
     pr_nonpositive axioms;
     pr_indices_matter axioms;

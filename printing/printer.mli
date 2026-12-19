@@ -255,7 +255,6 @@ type theory_assumptions = {
   has_impredicative_set : bool;
   has_rewrite_rules : bool;
   has_type_in_type : bool;
-  has_unchecked_eliminations : bool;
 }
 
 val pr_assumptionset : ?flags:PrintingFlags.t ->

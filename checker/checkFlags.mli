@@ -21,7 +21,6 @@ type unsafe_flags = {
   unguarded : bool;
   nonpositive : bool;
   typeintype : bool;
-  badelims : bool;
   indices_nomatter : bool;
   uip : bool;
 }

@@ -2018,8 +2018,16 @@ module FredNative = RedNative(FNativeEntries)
 let rec skip_irrelevant_stack info stk = match stk with
 | [] -> []
 | (Zshift _ | Zapp _) :: s -> skip_irrelevant_stack info s
-| (Zfix _ | Zproj _) :: s ->
-  (* Typing rules ensure that fix / proj over SProp is irrelevant *)
+| Zfix (m, _) :: s ->
+  let () = match[@ocaml.warning "-4"] m.term with
+    | FFix (((_,which),(nas,_,_)), e) ->
+      let r = usubst_relevance e nas.(which).binder_relevance in
+      assert (is_irrelevant info r)
+    | _ -> assert false
+  in
+  skip_irrelevant_stack info s
+| Zproj (_, r) :: s ->
+  assert (is_irrelevant info r);
   skip_irrelevant_stack info s
 | ZcaseT (_, _, _, (_,r), _, e) :: s ->
   let r = usubst_relevance e r in

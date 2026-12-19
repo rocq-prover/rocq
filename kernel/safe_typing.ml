@@ -308,7 +308,6 @@ let stricter_flags f1 f2 =
     check_guarded = check_guarded1;
     check_positive = check_positive1;
     check_universes = check_universes1;
-    check_eliminations = check_eliminations1;
     indices_matter = indices_matter1;
     impredicative_set = impredicative_set1;
     sprop_allowed = sprop_allowed1;
@@ -327,7 +326,6 @@ let stricter_flags f1 f2 =
     check_guarded = check_guarded2;
     check_positive = check_positive2;
     check_universes = check_universes2;
-    check_eliminations = check_eliminations2;
     indices_matter = indices_matter2;
     impredicative_set = impredicative_set2;
     sprop_allowed = sprop_allowed2;
@@ -345,7 +343,6 @@ let stricter_flags f1 f2 =
   impl check_guarded2 check_guarded1 &&
   impl check_positive2 check_positive1 &&
   impl check_universes2 check_universes1 &&
-  impl check_eliminations2 check_eliminations1 &&
   impl indices_matter2 indices_matter1 &&
   (* Beware: the order is reversed below because a "true" flag is laxer *)
   impl impredicative_set1 impredicative_set2 &&
