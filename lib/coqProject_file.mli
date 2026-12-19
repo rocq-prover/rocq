@@ -38,6 +38,11 @@ type 'a project = {
   (* Field [q_includes] includes -Q infered from -package arguments. *)
   q_includes  : (path * logic_path) sourced list;
   packages : string list;
+  (* OCaml/findlib packages needed by the project's plugins.  This always
+     contains a base Rocq package: ["rocq-runtime.plugins.ltac"] when no
+     package was given, otherwise "rocq-runtime.vernac" followed by the
+     explicit packages. *)
+  ocaml_packages : string list;
   extra_args : string sourced list;
   defs : (string * string) sourced list;
 
