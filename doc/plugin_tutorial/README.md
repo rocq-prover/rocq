@@ -17,41 +17,9 @@ version of Rocq).
 
 # Working environment
 
-In addition to installing OCaml and Rocq, you need to make sure that you also have the development
-headers for Rocq, because you will need them to compile extensions. If you installed Rocq from source or
-from [OPAM](http://opam.ocaml.org/doc/Install.html), you already have the required headers. If you
-installed them from your system package manager, there may be a separate package
-which contains the development headers (for example, in Ubuntu they are contained in the package
-`libcoq-ocaml-dev`). It can help to install several tools for development.
-
-## Tuareg and Merlin
-
-These instructions use [OPAM](http://opam.ocaml.org/doc/Install.html)
-
-```shell
-opam install merlin               # prints instructions for vim and emacs
-opam install tuareg               # syntax highlighting for OCaml
-opam user-setup install           # automatically configures editors for merlin
-```
-
-Adding this line to your .emacs helps Tuareg recognize the .mlg extension:
-
-```shell
-(add-to-list 'auto-mode-alist '("\\.mlg$"      . tuareg-mode) t)
-```
-
-If you are using [vscoq](https://github.com/coq-community/vscoq),
-you will need to ensure that vscoq loads the `_CoqProject` file for the extension
-you are working on. You can do this by opening Visual Studio Code with the `_CoqProject`
-file in the project root directory, or by editing the `coqtop.coqProjectRoot` setting for vscoq.
-
-## This tutorial
-
-```shell
-cd plugin_tutorials/tuto0
-make .merlin                # run before opening .ml files in your editor
-make                        # build
-```
+See the [Rocq developer guide](../../dev/doc/README.md#plugin-development) for
+the required development headers, OCaml editor setup, and instructions for
+building the first tutorial example.
 
 # tuto0 : basics of project organization
 package an mlg file in a plugin, organize a `Makefile`, `_CoqProject` (note comments in those files)
