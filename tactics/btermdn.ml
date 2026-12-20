@@ -356,7 +356,7 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
   | SArg (j, k) -> decomp_with (stars k @ extra) args.(j)
   | SProj (p, s', k) ->
     begin match field_of_approx cache syn p args s' with
-    | Some pc -> decomp_with (stars k @ extra) pc
+    | Some f -> f (stars k @ extra)
     | None ->
       begin match s' with
       | SArg (j, 0) ->
@@ -382,10 +382,15 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
     | Constr _ | PartialConstr _ -> Everything
     end
   and field_index p = Projection.Repr.npars p + Projection.Repr.arg p
+  (* A field is a function from the pending arguments to a result *)
   and field_of_approx cache syn p args s = match s with
   | SArg (j, 0) -> field_of_partial cache syn p args.(j)
   | SRigid (GRLabel (ConstructRef _), ch) ->
-    Option.map (fun s -> child cache syn args s) (List.nth_opt ch (field_index p))
+    let apply s stack = match s with
+    | SArg (j, 0) -> decomp_with stack args.(j)
+    | _ -> eval cache syn args stack s
+    in
+    Option.map apply (List.nth_opt ch (field_index p))
   | _ -> None
   and field_of_partial cache syn p pc = match pc with
   | PartialConstr _ -> None
@@ -394,7 +399,7 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
     match EConstr.kind sigma h with
     | Construct _ ->
       let i = field_index p in
-      if i < Array.length a then Some (Constr a.(i)) else None
+      if i < Array.length a then Some (fun stack -> decomp_with stack (Constr a.(i))) else None
     | Const (d, _) when evaluable_constant d env ts ->
       let n, s = const_approx env sigma ts cache d in
       if Array.length a < n then None
@@ -417,7 +422,7 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
   | Some (cache, syn) ->
     if Environ.QProjection.Repr.Map.mem env p syn.syn_projs then Everything
     else match field_of_partial cache syn p (Constr c) with
-    | Some pc -> decomp_with stack pc
+    | Some f -> f stack
     | None -> if neutral c then stuck_proj p c stack else Everything
   and decomp (stack : partial_constr list) (t : EConstr.t) : constr_res =
     debug Pp.(fun () -> str "constr_val_discr.decomp input: " ++ Printer.pr_leconstr_env env sigma t);
