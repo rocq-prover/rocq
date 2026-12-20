@@ -304,6 +304,9 @@ let const_approx env sigma ts cache c =
         strip (EConstr.push_rel (Context.Rel.Declaration.LocalAssum (na, ty)) env) (n + 1) b
       | _ -> (env, n, b)
       in
+      (* The body refers to section variables only. The hypotheses of a goal
+         can hide them, and the result stays in the cache after the goal. *)
+      let env = Environ.reset_with_named_context (Environ.named_context_val (Global.env ())) env in
       let env', n, body = strip env 0 b in
       (n, approximate env' sigma ts n approx_depth body)
     | _ -> (0, SStar)
