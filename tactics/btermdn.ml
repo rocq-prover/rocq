@@ -209,8 +209,28 @@ type approx =
     under n binders to [nargs] arguments *)
 | SProj of Projection.Repr.t * approx * int
 (** SProj (p, c, n) is the projection of [c], applied to [n] arguments *)
-| SCase of int * int
-(** Neutral case on a variable, see {!SArg} *)
+| SCase of int * int * lazy_case
+(** [SCase (k, nargs, lc)] is a case on a variable, see {!SArg}, applied to
+    [nargs] arguments. *)
+
+(** When a constant containing a match is cached we do not know which
+    constructor the argument will be, so no branch is examined at first. When a
+    lookup finds constructor [i + 1] in that argument, branch [i] is examined
+    once and the result is stored in [lc_memo.(i)].
+
+    Example: for [Definition sel b x := match b with true => f x | false => x end],
+    the constant has [lc_n = 2] arguments. A branch can use these two arguments
+    and also the arguments of its constructor. In the result for a branch,
+    [SArg (j, _)] with [j < lc_n] is argument [j] of the constant, and
+    [SArg (lc_n + j, _)] is argument [j] of the constructor (parameters of the
+    inductive type not counted). *)
+and lazy_case = {
+  lc_ctx : EConstr.rel_context; (** binders of the constant body around the case *)
+  lc_case : EConstr.case;
+  lc_n : int; (** number of arguments of the constant *)
+  lc_depth : int; (** depth that remains for the branches *)
+  lc_memo : approx option array; (** results for the branches examined so far *)
+}
 
 let approx_depth = 4
 
@@ -251,9 +271,46 @@ let rec approximate env sigma ts n depth t =
     if evaluable_projection (Projection.repr p) env ts then
       SProj (Projection.repr p, sub c, nargs)
     else SStar
-  | Case (_, _, _, _, _, c, _) when EConstr.isRel sigma c && EConstr.destRel sigma c <= n ->
-    SCase (n - EConstr.destRel sigma c, nargs)
+  | Case (_, _, _, _, _, c, bl) as case when EConstr.isRel sigma c && EConstr.destRel sigma c <= n ->
+    let lc = {
+      lc_ctx = EConstr.rel_context env;
+      lc_case = (match case with Case (ci, u, pms, p, iv, c, bl) -> (ci, u, pms, p, iv, c, bl) | _ -> assert false);
+      lc_n = n;
+      lc_depth = depth - 1;
+      lc_memo = Array.make (Array.length bl) None;
+    } in
+    SCase (n - EConstr.destRel sigma c, nargs, lc)
   | _ -> SStar
+
+(* The approximation of branch [i] of a case, for a constructor with [nargs]
+   arguments *)
+let branch_approx env sigma ts lc i nargs =
+  let (ci, _, _, _, _, _, _) = lc.lc_case in
+  if i >= Array.length lc.lc_memo || lc.lc_depth <= 0 then SStar
+  else
+    let m = ci.ci_cstr_nargs.(i) in
+    if not (Int.equal ci.ci_cstr_ndecls.(i) m && Int.equal nargs m) then SStar
+    else match lc.lc_memo.(i) with
+    | Some s -> s
+    | None ->
+      let s =
+        try
+          (* As in [const_approx]: the section context only *)
+          let env = Environ.reset_with_named_context (Environ.named_context_val (Global.env ())) env in
+          let env = EConstr.push_rel_context lc.lc_ctx env in
+          let (_, _, _, _, brs) = EConstr.expand_case env sigma lc.lc_case in
+          let rec strip env k b =
+            if Int.equal k m then approximate env sigma ts (lc.lc_n + m) lc.lc_depth b
+            else match EConstr.kind sigma b with
+            | Lambda (na, ty, b) ->
+              strip (EConstr.push_rel (Context.Rel.Declaration.LocalAssum (na, ty)) env) (k + 1) b
+            | _ -> SStar
+          in
+          strip env 0 brs.(i)
+        with e when CErrors.noncritical e -> SStar
+      in
+      let () = lc.lc_memo.(i) <- Some s in
+      s
 
 let is_eta_constructor env = function
 | GRLabel (GlobRef.ConstructRef ((mind, _), _)) when not (Environ.mem_mind mind env) -> true
@@ -371,7 +428,7 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
       | SStar | SRigid _ | SArg _ | SProj _ | SCase _ -> Everything
       end
     end
-  | SCase (j, k) ->
+  | SCase (j, k, lc) ->
     begin match args.(j) with
     | Constr c when neutral c ->
       let stack = stars k @ extra in
@@ -379,8 +436,45 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
       | (Label _ | Nothing) as res -> Label (CaseLabel, PartialConstr res :: stack)
       | Everything -> Everything
       end
-    | Constr _ | PartialConstr _ -> Everything
+    | Constr c ->
+      (* The argument is a constructor: take its branch *)
+      begin match constructor_view cache syn c with
+      | Some (i, cargs) ->
+        begin match branch_approx env sigma ts lc (i - 1) (Array.length cargs) with
+        | SStar -> Everything
+        | s -> eval cache syn (Array.append args cargs) (stars k @ extra) s
+        end
+      | None -> Everything
+      end
+    | PartialConstr _ -> Everything
     end
+  (* The constructor at the head of [c] and its arguments without the parameters *)
+  and constructor_view cache syn c =
+    let nparams ind = try Some (Inductiveops.inductive_nparams env ind) with e when CErrors.noncritical e -> None in
+    let h, a = EConstr.decompose_app sigma c in
+    match EConstr.kind sigma h with
+    | Construct ((ind, i), _) ->
+      begin match nparams ind with
+      | Some npar when npar <= Array.length a ->
+        Some (i, Array.init (Array.length a - npar) (fun x -> Constr a.(npar + x)))
+      | Some _ | None -> None
+      end
+    | Const (d, _) when evaluable_constant d env ts && not (is_syntactic_const env syn d) ->
+      let n, s = const_approx env sigma ts cache d in
+      if Array.length a < n then None
+      else begin match s with
+      | SRigid (GRLabel (ConstructRef (ind, i)), ch) ->
+        let dargs = Array.map (fun x -> Constr x) (Array.sub a 0 n) in
+        let rest = Array.map (fun x -> Constr x) (Array.sub a n (Array.length a - n)) in
+        let all = Array.append (Array.of_list (List.map (fun s -> child cache syn dargs s) ch)) rest in
+        begin match nparams ind with
+        | Some npar when npar <= Array.length all ->
+          Some (i, Array.sub all npar (Array.length all - npar))
+        | Some _ | None -> None
+        end
+      | _ -> None
+      end
+    | _ -> None
   and field_index p = Projection.Repr.npars p + Projection.Repr.arg p
   (* A field is a function from the pending arguments to a result *)
   and field_of_approx cache syn p args s = match s with
