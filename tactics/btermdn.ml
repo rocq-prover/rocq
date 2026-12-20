@@ -364,6 +364,10 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
         | Constr c when neutral c -> stuck_proj p c (stars k @ extra)
         | Constr _ | PartialConstr _ -> Everything
         end
+      | SRigid (GRLabel (ConstRef _ | VarRef _), _) ->
+        (* Projection of a neutral head of the body: stuck, as in [stuck_proj] *)
+        Label (ProjLabel (Environ.QProjection.Repr.canonize env p, 0),
+               PartialConstr (eval cache syn args [] s') :: stars k @ extra)
       | SStar | SRigid _ | SArg _ | SProj _ | SCase _ -> Everything
       end
     end
