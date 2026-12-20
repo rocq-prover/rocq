@@ -209,6 +209,8 @@ type approx =
     under n binders to [nargs] arguments *)
 | SProj of Projection.Repr.t * approx * int
 (** SProj (p, c, n) is the projection of [c], applied to [n] arguments *)
+| SLam of lazy_lam
+(** An abstraction that is not applied in the body *)
 | SCase of int * int * lazy_case
 (** [SCase (k, nargs, lc)] is a case on a variable, see {!SArg}, applied to
     [nargs] arguments. *)
@@ -230,6 +232,18 @@ and lazy_case = {
   lc_n : int; (** number of arguments of the constant *)
   lc_depth : int; (** depth that remains for the branches *)
   lc_memo : approx option array; (** results for the branches examined so far *)
+}
+
+(** An abstraction in the body of a constant, kept so that it can be examined
+    when a lookup gives arguments to it. In the result, [ll_memo = Some (m, s)],
+    the [m] bound variables are the arguments after the [ll_n] arguments of the
+    constant, see {!lazy_case}. *)
+and lazy_lam = {
+  ll_ctx : EConstr.rel_context; (** binders of the constant body around the abstraction *)
+  ll_lam : CClosure.fconstr; (** the abstraction, in the machine of CClosure *)
+  ll_n : int; (** number of arguments of the constant *)
+  ll_depth : int; (** depth that remains for the body *)
+  mutable ll_memo : (int * approx) option;
 }
 
 let approx_depth = 4
@@ -300,6 +314,8 @@ and approx_fconstr env sigma ts infos tab n depth m =
         | Context.Named.Declaration.LocalDef _ -> SStar
         | exception Not_found -> SStar
         end
+      | CClosure.FLambda _ when Int.equal nargs 0 ->
+        SLam { ll_ctx = EConstr.rel_context env; ll_lam = lift l h; ll_n = n; ll_depth = d; ll_memo = None }
       | CClosure.FAtom c when Int.equal nargs 0 && Constr.isSort c -> SRigid (SortLabel, [])
       | CClosure.FProd (_, dom, _, _) when Int.equal nargs 0 ->
         SRigid (ProdLabel, [sub d (lift l dom); SStar])
@@ -339,6 +355,29 @@ and approx_fconstr env sigma ts infos tab n depth m =
       | (ICase _ | IOther | IApp _) :: _ -> SStar
     in
     go depth outer
+
+(* The number of binders of an abstraction and the approximation of its body *)
+let lam_approx env sigma ts ll = match ll.ll_memo with
+| Some r -> r
+| None ->
+  let r =
+    try
+      let env = Environ.reset_with_named_context (Environ.named_context_val (Global.env ())) env in
+      let env = EConstr.push_rel_context ll.ll_ctx env in
+      (* The types of the binders are not used by the reduction *)
+      let rec strip env m b = match CClosure.fterm_of b with
+      | CClosure.FLambda _ ->
+        let (na, _, b) = CClosure.destFLambda b in
+        strip (Environ.push_rel (Context.Rel.Declaration.LocalAssum (na, Constr.mkProp)) env) (m + 1) b
+      | _ ->
+        let infos = Evarutil.create_clos_infos env sigma (unfold_flags ts) in
+        (m, approx_fconstr env sigma ts infos (CClosure.create_tab ()) (ll.ll_n + m) ll.ll_depth b)
+      in
+      strip env 0 ll.ll_lam
+    with e when CErrors.noncritical e -> (0, SStar)
+  in
+  let () = ll.ll_memo <- Some r in
+  r
 
 (* The approximation of branch [i] of a case, for a constructor with [nargs]
    arguments *)
@@ -465,6 +504,17 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
   | SArg (j, 0) -> args.(j)
   | _ -> PartialConstr (eval cache syn args [] s)
   and eval cache syn args extra s = match s with
+  | SLam ll ->
+    (* Without arguments the abstraction has no head *)
+    if List.is_empty extra then Everything
+    else begin match lam_approx env sigma ts ll with
+    | (_, (SStar | SLam _)) -> Everything
+    | (m, s) ->
+      if List.length extra < m then Everything
+      else
+        let args = Array.append args (Array.of_list (List.firstn m extra)) in
+        eval cache syn args (List.skipn m extra) s
+    end
   | SStar -> Everything
   | SRigid (l, _) when is_eta_constructor env l -> Everything
   | SRigid (l, ch) -> Label (l, List.map (fun s -> child cache syn args s) ch @ extra)
@@ -483,7 +533,7 @@ let constr_val_discr ~apx env sigma ts t : constr_res =
         (* Projection of a neutral head of the body: stuck, as in [stuck_proj] *)
         Label (ProjLabel (Environ.QProjection.Repr.canonize env p, 0),
                PartialConstr (eval cache syn args [] s') :: stars k @ extra)
-      | SStar | SRigid _ | SArg _ | SProj _ | SCase _ -> Everything
+      | SStar | SRigid _ | SArg _ | SProj _ | SCase _ | SLam _ -> Everything
       end
     end
   | SCase (j, k, lc) ->
