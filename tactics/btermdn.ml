@@ -234,53 +234,111 @@ and lazy_case = {
 
 let approx_depth = 4
 
+(* The reduction stays in the machine of CClosure: a term is examined as a head
+   and a stack, and an argument is reduced only when it is examined. The weak
+   head normal form is never read back as a term, because it can be very large
+   (a record with all its fields) when the approximation needs a few nodes. *)
+type stack_item =
+| IApp of CClosure.fconstr list
+| IProj of Projection.Repr.t
+| ICase of CClosure.stack_member
+| IOther
+
 let rec approximate env sigma ts n depth t =
+  let infos = Evarutil.create_clos_infos env sigma (unfold_flags ts) in
+  let tab = CClosure.create_tab () in
+  approx_fconstr env sigma ts infos tab n depth (CClosure.inject (EConstr.Unsafe.to_constr t))
+
+and approx_fconstr env sigma ts infos tab n depth m =
   if Int.equal depth 0 then SStar else
-  let t =
-    try Reductionops.clos_whd_flags (unfold_flags ts) env sigma t
-    with e when CErrors.noncritical e -> t
-  in
-  let h, args = EConstr.decompose_app sigma t in
-  let nargs = Array.length args in
-  let sub a = approximate env sigma ts n (depth - 1) a in
-  let subs l = List.map sub l in
-  let open GlobRef in
-  match EConstr.kind sigma h with
-  | Rel k when k <= n -> SArg (n - k, nargs)
-  | Construct (c, _) ->
-    SRigid (GRLabel (ConstructRef (Environ.QConstruct.canonize env c)), subs (Array.to_list args))
-  | Ind (i, _) ->
-    SRigid (GRLabel (IndRef (Environ.QInd.canonize env i)), subs (Array.to_list args))
-  | Const (c, _) when not (evaluable_constant c env ts) ->
-    begin match Environ.lookup_constant_opt c env with
-    | Some { Declarations.const_body = (Declarations.Undef _ | Declarations.OpaqueDef _); _ } ->
-      let c = Environ.QConstant.canonize env c in
-      let lbl, rest = label_of_opaque_constant c (Array.to_list args) in
-      SRigid (lbl, subs rest)
-    | Some _ | None -> SStar
-    end
-  | Var id when not (evaluable_named id env ts) ->
-    begin match Environ.lookup_named id env with
-    | Context.Named.Declaration.LocalAssum _ -> SRigid (GRLabel (VarRef id), subs (Array.to_list args))
-    | Context.Named.Declaration.LocalDef _ -> SStar
-    | exception Not_found -> SStar
-    end
-  | Sort _ when Int.equal nargs 0 -> SRigid (SortLabel, [])
-  | Prod (_, d, _) when Int.equal nargs 0 -> SRigid (ProdLabel, [sub d; SStar])
-  | Proj (p, _, c) ->
-    if evaluable_projection (Projection.repr p) env ts then
-      SProj (Projection.repr p, sub c, nargs)
-    else SStar
-  | Case (_, _, _, _, _, c, bl) as case when EConstr.isRel sigma c && EConstr.destRel sigma c <= n ->
-    let lc = {
-      lc_ctx = EConstr.rel_context env;
-      lc_case = (match case with Case (ci, u, pms, p, iv, c, bl) -> (ci, u, pms, p, iv, c, bl) | _ -> assert false);
-      lc_n = n;
-      lc_depth = depth - 1;
-      lc_memo = Array.make (Array.length bl) None;
-    } in
-    SCase (n - EConstr.destRel sigma c, nargs, lc)
-  | _ -> SStar
+  match CClosure.whd_stack infos tab m [] with
+  | exception e when CErrors.noncritical e -> SStar
+  | (h, stk) ->
+    (* From the outside to the inside. A shift applies to all that is inside. *)
+    let lift l a = if Int.equal l 0 then a else CClosure.lift_fconstr l a in
+    let rec items l acc = function
+    | [] -> (l, acc)
+    | CClosure.Zshift k :: stk -> items (l + k) acc stk
+    | CClosure.Zupdate _ :: stk -> items l acc stk
+    | CClosure.Zapp a :: stk -> items l (IApp (Array.map_to_list (lift l) a) :: acc) stk
+    | CClosure.Zproj (p, _) :: stk -> items l (IProj (CClosure.cval p) :: acc) stk
+    | (CClosure.ZcaseT _ as c) :: stk -> items l (ICase c :: acc) stk
+    | (CClosure.Zfix _ | CClosure.Zprimitive _) :: stk -> items l (IOther :: acc) stk
+    in
+    (* [outer] has the outermost item first *)
+    let l, outer = items 0 [] (List.rev stk) in
+    let outer = List.rev outer in
+    let rec args acc = function
+    | IApp a :: rest -> args (a @ acc) rest
+    | rest -> (acc, rest)
+    in
+    let sub d a = approx_fconstr env sigma ts infos tab n (d - 1) a in
+    let rel k nargs = if k <= n then SArg (n - k, nargs) else SStar in
+    let open GlobRef in
+    let head d args =
+      let nargs = List.length args in
+      let subs l = List.map (sub d) l in
+      match CClosure.fterm_of h with
+      | CClosure.FRel k -> rel (k + l) nargs
+      | CClosure.FFlex (RelKey k) -> rel (k + l) nargs
+      | CClosure.FConstruct ((c, _), a) ->
+        SRigid (GRLabel (ConstructRef (Environ.QConstruct.canonize env c)),
+                subs (Array.map_to_list (lift l) a @ args))
+      | CClosure.FInd (i, _) ->
+        SRigid (GRLabel (IndRef (Environ.QInd.canonize env i)), subs args)
+      | CClosure.FFlex (ConstKey (c, _)) when not (evaluable_constant c env ts) ->
+        begin match Environ.lookup_constant_opt c env with
+        | Some { Declarations.const_body = (Declarations.Undef _ | Declarations.OpaqueDef _); _ } ->
+          let c = Environ.QConstant.canonize env c in
+          let lbl, rest = label_of_opaque_constant c args in
+          SRigid (lbl, subs rest)
+        | Some _ | None -> SStar
+        end
+      | CClosure.FFlex (VarKey id) when not (evaluable_named id env ts) ->
+        begin match Environ.lookup_named id env with
+        | Context.Named.Declaration.LocalAssum _ -> SRigid (GRLabel (VarRef id), subs args)
+        | Context.Named.Declaration.LocalDef _ -> SStar
+        | exception Not_found -> SStar
+        end
+      | CClosure.FAtom c when Int.equal nargs 0 && Constr.isSort c -> SRigid (SortLabel, [])
+      | CClosure.FProd (_, dom, _, _) when Int.equal nargs 0 ->
+        SRigid (ProdLabel, [sub d (lift l dom); SStar])
+      | _ -> SStar
+    in
+    (* [d] is the depth for the term that [outer] makes around the head *)
+    let rec go d outer =
+      if Int.equal d 0 then SStar else
+      let a, rest = args [] outer in
+      match rest with
+      | [] -> head d a
+      | IProj p :: rest ->
+        if evaluable_projection p env ts then SProj (p, go (d - 1) rest, List.length a) else SStar
+      | ICase (CClosure.ZcaseT (ci, u, pms, pr, brs, e)) :: [] ->
+        let k = match CClosure.fterm_of h with
+        | CClosure.FRel k | CClosure.FFlex (RelKey k) -> Some (k + l)
+        | _ -> None
+        in
+        begin match k with
+        | Some k when k <= n ->
+          (* Only the case is read back, for its branches *)
+          let c = CClosure.term_of_process (lift l h) [CClosure.ZcaseT (ci, u, pms, pr, brs, e)] in
+          begin match EConstr.kind sigma (EConstr.of_constr c) with
+          | Case (ci, u, pms, p, iv, c, bl) ->
+            let lc = {
+              lc_ctx = EConstr.rel_context env;
+              lc_case = (ci, u, pms, p, iv, c, bl);
+              lc_n = n;
+              lc_depth = d - 1;
+              lc_memo = Array.make (Array.length bl) None;
+            } in
+            SCase (n - k, List.length a, lc)
+          | _ -> SStar
+          end
+        | Some _ | None -> SStar
+        end
+      | (ICase _ | IOther | IApp _) :: _ -> SStar
+    in
+    go depth outer
 
 (* The approximation of branch [i] of a case, for a constructor with [nargs]
    arguments *)
