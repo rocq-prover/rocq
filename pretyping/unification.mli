@@ -101,7 +101,10 @@ val is_keyed_unification : unit -> bool
 (** The "unique" unification function *)
 val w_unify :
   ?metas:Meta.t ->
+  ?ground:bool ->
   env -> evar_map -> conv_pb -> ?flags:unify_flags -> constr -> constr -> Meta.t * evar_map
+
+val occur_meta_or_undefined_evar : evar_map -> constr -> bool
 
 (** [w_unify_to_subterm env m (c,t)] performs unification of [c] with a
    subterm of [t]. Constraints are added to [m] and the matched

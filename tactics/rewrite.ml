@@ -1083,14 +1083,14 @@ let unify_eqn { car; rel; prf; c1; c2; holes; sort } l2r flags env (sigma, cstrs
   with
   | e when noncritical e -> None
 
-let unify_abs (car, rel, c1, c2) l2r sort env (sigma, cstrs) t =
+let unify_abs ~ground (car, rel, c1, c2) l2r sort env (sigma, cstrs) t =
   try
     let left = if l2r then c1 else c2 in
     (* The pattern is already instantiated, so the next w_unify is
        basically an eq_constr, except when preexisting evars occur in
        either the lemma or the goal, in which case the eq_constr also
        solved this evars *)
-    let _, sigma = Unification.w_unify ~flags:rewrite_unif_flags env sigma CONV left t in
+    let _, sigma = Unification.w_unify ~ground ~flags:rewrite_unif_flags env sigma CONV left t in
     let rew_evars = sigma, cstrs in
     let rew_prf = RewPrf (rel, PrfRel1) in
     let rew = { rew_car = car; rew_from = c1; rew_to = c2; rew_prf; rew_evars; } in
@@ -2341,15 +2341,20 @@ let get_hyp gl (c,l) clause l2r =
     | Some id -> Tacmach.pf_get_hyp_typ id gl
     | None -> Reductionops.nf_evar sigma concl
   in
-  unification_rewrite l2r hi.c1 hi.c2 sigma hi.prf hi.car hi.rel clause but env
+  let (_, sigma, (_, _, c1, c2), _ as ans) =
+    unification_rewrite l2r hi.c1 hi.c2 sigma hi.prf hi.car hi.rel clause but env
+  in
+  let is_ground c = not (Unification.occur_meta_or_undefined_evar sigma c) in
+  let ground = is_ground (if l2r then c1 else c2) && is_ground but in
+  ans, ground
 
 let general_rewrite_flags = { under_lambdas = false; on_morphisms = true }
 
 (** Setoid rewriting when called with "rewrite" *)
 let general_s_rewrite cl l2r occs (c,l) ~new_goals =
   Proofview.Goal.enter begin fun gl ->
-  let abs, evd, res, sort = get_hyp gl (c,l) cl l2r in
-  let unify env _ evars t = unify_abs res l2r sort env evars t in
+  let (abs, evd, res, sort), ground = get_hyp gl (c,l) cl l2r in
+  let unify env _ evars t = unify_abs ~ground res l2r sort env evars t in
   let app = apply_rule unify in
   let recstrat aux = Strategies.choice app (subterm true general_rewrite_flags aux) in
   let substrat = Strategies.fix recstrat in

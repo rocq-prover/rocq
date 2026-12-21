@@ -3211,7 +3211,7 @@ let w_unify2 ~metas env evd flags dep cv_pb ty1 ty2 =
    Before, second-order was used if the type of Meta(1) and [x:A]t was
    convertible and first-order otherwise. But if failed if e.g. the type of
    Meta(1) had meta-variables in it. *)
-let w_unify ~metas env evd cv_pb ?(flags=default_unify_flags ()) ty1 ty2 =
+let w_unify ~metas ~ground env evd cv_pb ?(flags=default_unify_flags ()) ty1 ty2 =
   let hd1,l1 = decompose_app evd (whd_nored ~metas:(Meta.meta_handler metas) env evd ty1) in
   let hd2,l2 = decompose_app evd (whd_nored ~metas:(Meta.meta_handler metas) env evd ty2) in
   let is_empty1 = Array.is_empty l1 in
@@ -3244,10 +3244,12 @@ let w_unify ~metas env evd cv_pb ?(flags=default_unify_flags ()) ty1 ty2 =
                       raise ex)
 
       (* General case: try first order *)
-      | _ -> w_typed_unify ~metas env evd cv_pb flags (ty1, Unknown) (ty2, Unknown)
+      | _ ->
+        let gnd = if ground then Ground else Unknown in
+        w_typed_unify ~metas env evd cv_pb flags (ty1, gnd) (ty2, gnd)
 
-let w_unify ?(metas = Metamap.empty) env evd cv_pb ?(flags=default_unify_flags ()) ty1 ty2 =
-  w_unify ~metas env evd cv_pb ~flags ty1 ty2
+let w_unify ?(metas = Metamap.empty) ?(ground = false) env evd cv_pb ?(flags=default_unify_flags ()) ty1 ty2 =
+  w_unify ~metas ~ground env evd cv_pb ~flags ty1 ty2
 
 let w_unify_to_subterm ?(metas = Metamap.empty) env evd ?where ?flags arg =
   w_unify_to_subterm ~metas env evd ?where ?flags arg
