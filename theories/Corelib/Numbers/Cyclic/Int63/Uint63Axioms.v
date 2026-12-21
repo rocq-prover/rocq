@@ -168,6 +168,9 @@ Axiom diveucl_21_spec : forall a1 a2 b,
   let (q',r') := Z.div_eucl (to_Z a1 * wB + to_Z a2) (to_Z b) in
   to_Z a1 < to_Z b -> to_Z q = q' /\ to_Z r = r'.
 
+Axiom diveucl_21_spec_ge : forall a1 a2 b,
+  to_Z b <= to_Z a1 -> diveucl_21 a1 a2 b = (0%uint63, 0%uint63).
+
 Definition addmuldiv_def p x y :=
   lor (lsl x p) (lsr y (sub digits p)).
 
