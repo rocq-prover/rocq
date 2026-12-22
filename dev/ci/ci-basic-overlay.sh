@@ -256,9 +256,9 @@ project coinduction "https://github.com/damien-pous/coinduction" "master"
 # Contact @damien-pous on github
 
 ########################################################################
-# rocq-extraction-scala
+# rocq-extraction-backends
 ########################################################################
-project rocq_extraction_scala "https://github.com/vbergeron/rocq-extraction-scala" "main"
+project rocq_extraction_backends "https://github.com/vbergeron/rocq-extraction-backends" "main"
 # Contact @vbergeron on github
 
 ########################################################################
