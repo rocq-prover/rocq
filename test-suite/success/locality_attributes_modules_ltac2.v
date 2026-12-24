@@ -45,7 +45,7 @@ Fail Print find_secret.
 Print Bar.find_secret.
 (* Availability of the tactic notation *)
 Lemma plop_ni : 2 + 2 = 4.
-Proof. Fail rfl. Admitted.
+Proof. Fail rfl. Abort.
 
 (** **** After importing: *)
 
@@ -74,7 +74,7 @@ Fail Print find_secret.
 Fail Print Bar.find_secret.
 (* Availability of the tactic notation *)
 Lemma plop_ni : 2 + 2 = 4.
-Proof. Fail rfl. Admitted.
+Proof. Fail rfl. Abort.
 
 (** **** After importing: *)
 
@@ -84,7 +84,7 @@ Fail Print find_secret.
 Fail Print Bar.find_secret.
 (* Availability of the tactic notation *)
 Lemma plop_i : 2 + 2 = 4.
-Proof. Fail rfl. Admitted.
+Proof. Fail rfl. Abort.
 
 End InModuleLocal.
 
@@ -94,9 +94,18 @@ Module Bar.
   Fail #[export]
   Ltac2 find_secret := reflexivity.
   (* A tactic notation: *)
-  Fail #[export]
+  #[export]
   Ltac2 Notation "rfl" := reflexivity.
 End Bar.
+
+Lemma plop_ni : 2 + 2 = 4.
+Proof. Fail rfl. Abort.
+
+Import Bar.
+
+
+Lemma plop_ni : 2 + 2 = 4.
+Proof. rfl. Qed.
 
 (** Nothing to check, Ltac2 and Ltac2 Notation do not support the [export]
    attribute. *)
@@ -119,7 +128,7 @@ Fail Print find_secret.
 Print Bar.find_secret.
 (* Availability of the tactic notation *)
 Lemma plop_ni : 2 + 2 = 4.
-Proof. Fail rfl. Admitted.
+Proof. Fail rfl. Abort.
 
 (** **** After importing: *)
 

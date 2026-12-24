@@ -22,12 +22,19 @@ let get_default_proof_mode = Pvernac.get_default_proof_mode
 
 let module_locality = Attributes.Notations.(locality >>= fun l -> return (make_module_locality l))
 
+let module_locality_deprecated_global =
+  Attributes.Notations.(locality_deprecated_global >>= fun l -> return (make_module_locality l))
+
 let with_locality ~atts f =
   let local = Attributes.(parse locality atts) in
   f ~local
 
 let with_module_locality ~atts f =
   let module_local = Attributes.(parse module_locality atts) in
+  f ~module_local
+
+let with_module_locality_deprecated_global ~atts f =
+  let module_local = Attributes.(parse module_locality_deprecated_global atts) in
   f ~module_local
 
 let warn_legacy_export_set =
@@ -382,10 +389,10 @@ let rec synterp ~intern ?loc ~atts v =
   | VernacSynterp v0 ->
     let e = begin match v0 with
     | VernacReservedNotation (infix, sl) ->
-      with_module_locality ~atts synterp_reserved_notation ~infix sl;
+      with_module_locality_deprecated_global ~atts synterp_reserved_notation ~infix sl;
       EVernacNoop
     | VernacNotation (infix,ntn_decl) ->
-      let local, user_warns = Attributes.(parse Notations.(module_locality ++ user_warns) atts) in
+      let local, user_warns = Attributes.(parse Notations.(module_locality_deprecated_global ++ user_warns) atts) in
       let decl = Metasyntax.add_notation_syntax ~local ~infix user_warns ntn_decl in
       EVernacNotation { local; decl }
     | VernacDeclareCustomEntry s ->

@@ -257,7 +257,7 @@ Module Test14.
     Definition to_uint (x : unit) : Number.uint := Nat.to_num_uint O.
     Definition of_uint (x : Number.uint) : unit := tt.
     Local Number Notation unit of_uint to_uint : test14_scope.
-    Global Number Notation unit of_uint to_uint : test14'_scope.
+    Number Notation unit of_uint to_uint : test14'_scope.
     Check let v := 0%test14 in v : unit.
     Check let v := 0%test14' in v : unit.
   End Inner.
@@ -270,7 +270,7 @@ Module Test14.
     Definition to_uint (x : unit) : Number.uint := Nat.to_num_uint O.
     Definition of_uint (x : Number.uint) : unit := tt.
     Local Number Notation unit of_uint to_uint : test14''_scope.
-    Fail Global Number Notation unit of_uint to_uint : test14'''_scope.
+    Fail #[export] Number Notation unit of_uint to_uint : test14'''_scope.
     Check let v := 0%test14'' in v : unit.
     Fail Check let v := 0%test14''' in v : unit.
   End InnerSection.
@@ -308,7 +308,7 @@ Module Test16.
     Inductive Foo := foo (_ : a.T).
     Definition to_uint (x : Foo) : Number.uint := Nat.to_num_uint O.
     Definition of_uint (x : Number.uint) : Foo := foo a.t.
-    Global Number Notation Foo of_uint to_uint : test16_scope.
+    Number Notation Foo of_uint to_uint : test16_scope.
     Check let v := 0%test16 in v : Foo.
   End F.
   Module a <: A.

@@ -72,6 +72,10 @@ val using : string option attribute
 val explicit_hint_locality : Hints.hint_locality option attribute
 val bind_scope_where : Notation.add_scope_where option attribute
 
+(** Like [locality], but [export] is accepted (same as global, i.e. [Some false])
+   and [global] is deprecated (warning [deprecated-global-as-export]). *)
+val locality_deprecated_global : bool option attribute
+
 (** "deprecated" *)
 val deprecation : Deprecation.t option attribute
 val deprecation_with_use_globref_instead : Globnames.extended_global_reference Deprecation.with_qf option attribute
@@ -94,6 +98,13 @@ val hint_locality_no_sections : Hints.hint_locality attribute
 
 (** Like [hint_locality] but the default in and out of sections is [SuperGlobal]. *)
 val hint_locality_default_superglobal : Hints.hint_locality attribute
+
+(** Like [hint_locality] but the default in and out of sections is [Local]. *)
+val hint_locality_default_local : Hints.hint_locality attribute
+
+(** Like [hint_locality_no_sections] but the default is [Local] inside a
+    section and [SuperGlobal] outside. *)
+val locality_no_sections_default_superglobal : Hints.hint_locality attribute
 
 (** Enable/Disable universe checking *)
 val typing_flags : Declarations.typing_flags option attribute

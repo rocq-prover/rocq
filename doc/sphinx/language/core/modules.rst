@@ -725,10 +725,13 @@ while noting a few exceptional commands for which :attr:`local` and
    The ``Global`` prefix is an alternative syntax for the
    :attr:`global` attribute (see :n:`@legacy_attr`).
 
-   .. warning::
+   .. warn:: The "global" locality for this command is equivalent to "export".
+      :name: deprecated-global-as-export
 
       **Exception:** for a few commands (like :cmd:`Notation` and
       :cmd:`Ltac`), this attribute behaves like :attr:`export`.
+      When such commands also support :attr:`export` they emit
+      this warning when given :attr:`global`.
 
    .. warning::
 

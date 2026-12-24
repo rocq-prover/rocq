@@ -307,8 +307,10 @@ VERNAC COMMAND EXTEND HintCut CLASSIFIED AS SIDEFF
 END
 
 VERNAC COMMAND EXTEND HintCreateRewriteDb CLASSIFIED AS SIDEFF
-| #[ locality = Synterp.module_locality ] [ "Create" "Rewrite" "HintDb" ident(id) ] ->
-  { Autorewrite.create_rewrite_hint_db ~local:locality ~name:(Names.Id.to_string id) }
+| #[ locality = Attributes.explicit_hint_locality ] [ "Create" "Rewrite" "HintDb" ident(id) ] -> {
+  let locality = Option.default Libobject.(if Lib.sections_are_opened () then Local else SuperGlobal) locality in
+  Autorewrite.create_rewrite_hint_db locality (Names.Id.to_string id)
+}
 END
 
 VERNAC COMMAND EXTEND PrintRewriteHintDb CLASSIFIED AS QUERY

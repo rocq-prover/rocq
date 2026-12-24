@@ -44,12 +44,14 @@ Setting properties of a function's arguments
      See :ref:`Args_effect_on_unfolding`.
    * Providing bidirectionality hints.  See :ref:`bidirectionality_hints`.
 
-   This command supports the :attr:`local` and :attr:`global` attributes.
+   This command supports the :attr:`local`, :attr:`export` and :attr:`global` attributes.
    Default behavior is to limit the effect to the current section but also to
    extend their effect outside the current module or library file.
    Applying :attr:`local` limits the effect of the command to the current module if
    it's not in a section.  Applying :attr:`global` within a section extends the
    effect outside the current sections and current module in which the command appears.
+   Applying :attr:`export` limits the effect to the current module but makes it
+   available to modules that :cmd:`Import` the module in which the command appears.
 
       `/`
          the function will be unfolded only if it's applied to at least the

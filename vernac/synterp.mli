@@ -17,9 +17,14 @@ open Libnames
 
 val module_locality : bool Attributes.attribute
 
+val module_locality_deprecated_global : bool Attributes.attribute
+
 val with_locality : atts:Attributes.vernac_flags -> (local:bool option -> 'a) -> 'a
 
 val with_module_locality :
+  atts:Attributes.vernac_flags -> (module_local:bool -> 'a) -> 'a
+
+val with_module_locality_deprecated_global :
   atts:Attributes.vernac_flags -> (module_local:bool -> 'a) -> 'a
 
 val with_generic_atts :

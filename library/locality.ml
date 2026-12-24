@@ -49,7 +49,7 @@ let make_module_locality = function
   | Some false ->
       if Lib.sections_are_opened () then
         CErrors.user_err Pp.(str
-          "This command does not support the Global option in sections.");
+          "This command only supports Local in sections.");
       false
   | Some true -> true
   | None -> false
