@@ -398,19 +398,20 @@ let rec main_implicits i renames recargs scopes impls =
     let rest = main_implicits (i+1) (tl renames) recargs (tl scopes) (tl impls) in
     status :: rest
 
-let rec insert_fake_args volatile bidi impls =
+let rec insert_fake_args volatile bidi tc impls =
   let open Vernacexpr in
-  match volatile, bidi with
-  | Some 0, _ -> VolatileArg :: insert_fake_args None bidi impls
-  | _, Some 0 -> BidiArg :: insert_fake_args volatile None impls
-  | None, None -> List.map (fun a -> RealArg a) impls
-  | _, _ ->
+  match volatile, bidi, tc with
+  | Some 0, _, _ -> VolatileArg :: insert_fake_args None bidi tc impls
+  | _, Some 0, _ -> BidiArg :: insert_fake_args volatile None tc impls
+  | _, _, Some 0 -> TCTriggerArg :: insert_fake_args volatile bidi None impls
+  | None, None, None -> List.map (fun a -> RealArg a) impls
+  | _, _, _ ->
     let hd, tl = match impls with
       | impl :: impls -> impl, impls
       | [] -> dummy, []
     in
     let f = Option.map pred in
-    RealArg hd :: insert_fake_args (f volatile) (f bidi) tl
+    RealArg hd :: insert_fake_args (f volatile) (f bidi) (f tc) tl
 
 let print_arguments env ref =
   let qid = Nametab.shortest_qualid_of_global Id.Set.empty ref in
@@ -440,7 +441,8 @@ let print_arguments env ref =
   let impls = main_implicits 0 names recargs scopes impls in
   let moreimpls = List.map (fun (_,i) -> List.map extra_implicit_kind_of_status i) moreimpls in
   let bidi = Pretyping.get_bidirectionality_hint env ref in
-  let impls = insert_fake_args nargs_for_red bidi impls in
+  let tc = Pretyping.get_typeclass_trigger env ref in
+  let impls = insert_fake_args nargs_for_red bidi tc impls in
   if List.for_all is_dummy impls && moreimpls = [] && flags = [] then []
   else
     let open Constrexpr in
@@ -476,6 +478,14 @@ let print_bidi_hints env gr =
   | None -> []
   | Some nargs ->
     [str "Using typing information from context after typing the " ++ int nargs ++ str " first arguments"]
+
+(** Printing typeclass triggers *)
+
+let print_tc_trigger env gr =
+  match Pretyping.get_typeclass_trigger env gr with
+  | None -> []
+  | Some nargs ->
+    [str "Typeclass resolution is triggered after typing the " ++ int nargs ++ str " first arguments"]
 
 (** Printing basic information about references (common to Print and About) *)
 
@@ -1090,6 +1100,7 @@ let print_about_global_reference ?loc env ref udecl =
     print_reduction_behaviour ref @
     print_opacity env ref @
     print_bidi_hints env ref @
+    print_tc_trigger env ref @
     [hov 0 (str "Expands to: " ++ pr_located_qualid env (Term ref)) ++
     loc_info (TrueGlobal ref)])
 

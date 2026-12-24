@@ -15,3 +15,10 @@ val vernac_arguments
   -> (Names.Name.t * Glob_term.binding_kind) list list
   -> Vernacexpr.arguments_modifier list
   -> unit
+
+val set_typeclass_trigger
+  : section_local:bool -> Names.GlobRef.t -> int -> unit
+(** [set_typeclass_trigger ~section_local gr n] declares a typeclass
+    trigger for [gr] after its [n] first arguments, as in
+    [Arguments gr a1 .. an ? ...]. [n = 0] removes the trigger.
+    See {!Pretyping.add_typeclass_trigger}. *)

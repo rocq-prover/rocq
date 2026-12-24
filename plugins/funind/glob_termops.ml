@@ -586,6 +586,7 @@ let resolve_and_replace_implicits exptyp env sigma rt =
       use_coercions = true;
       poly = PolyFlags.default;
       resolve_tc = true;
+      tc_trigger_must_solve = true;
       undeclared_evars_rr = false;
       unconstrained_sorts = false;
     } in

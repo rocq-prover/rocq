@@ -11,6 +11,7 @@ Setting properties of a function's arguments
       arg_specs ::= @argument_spec
       | /
       | &
+      | ?
       | ( {+ @argument_spec } ) {* @scope_delimiter }
       | [ {+ @argument_spec } ] {* @scope_delimiter }
       | %{ {+ @argument_spec } %} {* @scope_delimiter }
@@ -25,6 +26,7 @@ Setting properties of a function's arguments
       | clear implicits
       | clear scopes
       | clear bidirectionality hint
+      | clear typeclass trigger
       | rename
       | assert
       | extra scopes
@@ -43,6 +45,7 @@ Setting properties of a function's arguments
    * Affecting when the :tacn:`simpl` and :tacn:`cbn` tactics unfold the function.
      See :ref:`Args_effect_on_unfolding`.
    * Providing bidirectionality hints.  See :ref:`bidirectionality_hints`.
+   * Declaring typeclass triggers.  See :ref:`typeclass_triggers`.
 
    This command supports the :attr:`local` and :attr:`global` attributes.
    Default behavior is to limit the effect to the current section but also to
@@ -65,6 +68,19 @@ Setting properties of a function's arguments
 
          .. exn:: The & modifier may only occur once.
             :undocumented:
+
+      `?`
+         is a typeclass trigger: when the type checking algorithm reaches it,
+         it solves the typeclass constraints occurring in the arguments on its
+         left before type checking the arguments on its right.
+         See :ref:`typeclass_triggers`.
+
+         .. exn:: The ? modifier may only occur once.
+            :undocumented:
+
+         .. exn:: The ? modifier cannot be put before the first argument.
+
+            There is nothing on the left of the trigger to solve.
 
       :n:`( {+ @argument_spec } ) {* @scope_delimiter }`
          :n:`(@name__1 @name__2 ...){* @scope_delimiter }` is shorthand for
@@ -144,6 +160,9 @@ Setting properties of a function's arguments
 
       `clear bidirectionality hint`
          removes the bidirectionality hint, the `&`
+
+      `clear typeclass trigger`
+         removes the typeclass trigger
 
       :n:`@implicits_alt`
          use to specify alternative implicit argument declarations
@@ -517,3 +536,87 @@ Rocq will attempt to produce a term which uses the arguments you
 provided, but in some cases involving Program mode the arguments after
 the bidirectionality starts may be replaced by convertible but
 syntactically different terms.
+
+.. _typeclass_triggers:
+
+Typeclass triggers
+~~~~~~~~~~~~~~~~~~
+
+When type checking an application, Rocq normally postpones the resolution of
+typeclass constraints (see :ref:`typeclasses`) until the whole term has been
+type checked, or until the lack of an instance blocks type checking.
+
+An :cmd:`Arguments` command containing :n:`@arg_specs__1 ? @arg_specs__2`
+places a *typeclass trigger* between :n:`@arg_specs__1` and
+:n:`@arg_specs__2`. When the type checking algorithm reaches the trigger,
+that is, after type checking the arguments in :n:`@arg_specs__1`, it solves
+the typeclass constraints occurring on the left of the trigger (in the
+function and in the arguments in :n:`@arg_specs__1`). Only then does it
+type check the arguments in :n:`@arg_specs__2`, which can therefore rely on
+the instances that were found.
+
+The trigger fires only if the application has at least as many arguments
+as there are on the left of the `?`, including the implicit ones.
+It cannot be put before the first argument.
+
+If no instance can be found for a typeclass constraint on the left of the
+trigger, the behavior depends on whether unresolved existential variables
+are allowed in the term being type checked. If they are not, as with
+:tacn:`exact`, an error is raised immediately. Otherwise, as with
+:tacn:`refine` or :attr:`refine`, the constraint is left unsolved, and it
+becomes a goal if it is still unsolved at the end.
+
+.. example:: Typeclass triggers
+
+   The type of the last argument of ``k`` is computed by the instance
+   of ``Carrier``:
+
+   .. rocqtop:: in reset
+
+      Class Carrier (A : Type) := { carrier : Type; witness : carrier }.
+      Instance carrier_bool : Carrier bool := { carrier := nat; witness := 0 }.
+      Definition k (A : Type) {C : Carrier A} (x : carrier) : unit := tt.
+
+   Without a trigger, the instance is not known yet when the last argument
+   is type checked, so the tactic in that argument sees the goal
+   ``carrier`` (an application of a projection to an existential variable)
+   and does not know it is ``nat``:
+
+   .. rocqtop:: all
+
+      Fail Check k bool ltac:(constructor).
+
+   A typeclass trigger after the instance makes it available to the
+   tactic:
+
+   .. rocqtop:: all
+
+      Arguments k _ _ ? _.
+      Check k bool ltac:(constructor).
+
+.. example:: Typeclass triggers and unresolved constraints
+
+   .. rocqtop:: in reset
+
+      Class Carrier (A : Type) := { carrier : Type; witness : carrier }.
+      Definition g (A : Type) {C : Carrier A} (x : A) (y : nat) : unit := tt.
+      Arguments g _ _ ? _ _.
+
+   There is no instance of ``Carrier nat``, and the trigger reports it
+   before type checking the ill-typed argument ``true``:
+
+   .. rocqtop:: all
+
+      Goal unit.
+      Proof.
+      Fail exact (g nat 1 true).
+      Abort.
+
+   With :attr:`refine`, the missing instance becomes a goal:
+
+   .. rocqtop:: all
+
+      #[refine] Definition x := g nat 1 0.
+      Proof.
+        exact {| carrier := nat; witness := 0 |}.
+      Defined.
