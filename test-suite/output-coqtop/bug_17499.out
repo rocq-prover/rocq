@@ -1,0 +1,37 @@
+
+Rocq < bool_rect is defined
+
+Rocq < Rocq < bool_ind_nodep is defined
+
+Rocq < Rocq < nat_case is defined
+
+Rocq < Rocq < nat_ind' is defined
+nat_ind' is recursively defined
+
+Rocq < Rocq < Rocq < even, odd are defined
+even_ind is defined
+even_sind is defined
+odd_ind is defined
+odd_sind is defined
+
+Rocq < Rocq < Rocq < even_ind' is defined
+odd_ind' is defined
+even_ind', odd_ind' are recursively defined
+
+Rocq < Rocq < A, B are defined
+A_rect is defined
+A_ind is defined
+A_rec is defined
+A_sind is defined
+B_rect is defined
+B_ind is defined
+B_rec is defined
+B_sind is defined
+
+Rocq < Rocq < Rocq < A_ind' is defined
+B_ind' is defined
+A_ind', B_ind' are recursively defined
+
+Rocq < Rocq < even_odd_ind is defined
+
+Rocq < 
