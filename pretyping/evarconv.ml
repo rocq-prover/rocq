@@ -1028,7 +1028,7 @@ and evar_eqappr_x ?(rhs_is_already_stuck = false) ?tried_proj flags env evd pbty
       (* The projection constant will not change, so there is no point in keeping the keys anymore. *)
       let () = Cs_keys_cache.clear (not l2r) keys in
       match x with | Success _ -> Inl x | _ -> Inr false
-    with _ -> Inr false in
+    with e when CErrors.noncritical e -> Inr false in
   (* Canonical structure inference for [apprF = E[?n[inst]]] when [E] starts
      with an unfolded primitive projection, which cannot be unfolded further:
      it is tried as for a projection constant before its unfolding, i.e. after
