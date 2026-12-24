@@ -220,6 +220,13 @@ let mk_rwarg (d, (n, _ as m)) ((clr, occ as docc), rx) (rt, _ as r) : ssrrwarg =
 let norwmult = L2R, nomult
 let norwocc = noclr, None
 
+(* The term on which to act for an occurrence [c] of the goal matching the
+   instance [p] of a pattern: [c] if it is [p] up to universes, as it does
+   not mention the universes of the pattern, [p] otherwise, as the match is
+   up to conversion. *)
+let matched_term sigma p c =
+  if EConstr.eq_constr_nounivs sigma p c then c else p
+
 let simplintac occ rdx sim =
   let simptac m =
     Proofview.Goal.enter begin fun gl ->
@@ -231,8 +238,12 @@ let simplintac occ rdx sim =
       simpltac (Simpl m)
     end else
       let sigma0, concl0, env0 = Proofview.Goal.(sigma gl, concl gl, env gl) in
-      let simp env us c _ _ = red_safe Tacred.simpl env sigma0 c, us in
-      convert_concl_no_check (fst (eval_pattern env0 sigma0 (Reductionops.nf_evar sigma0 concl0) rdx occ simp))
+      let simp env us p c _ = red_safe Tacred.simpl env sigma0 (matched_term sigma0 p c), us in
+      let concl, us = eval_pattern env0 sigma0 (Reductionops.nf_evar sigma0 concl0) rdx occ simp in
+      (* [us] extends the universe state of [sigma0] with the universes of
+         the matching, which remain in the [T] part of [X in T] patterns *)
+      Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
+      convert_concl_no_check concl
     end
   in
   let open Tacticals in
@@ -305,7 +316,7 @@ let unfoldintac occ rdx t (kt,_) =
     let u = mk_tpattern env0 ~rigid t L2R t (empty_tpatterns (Evd.create_evar_defs sigma)) in
     let find_T, end_T = mk_tpattern_matcher ~raise_NoMatch:true sigma0 occ u in
     (fun env us c _ h ->
-      try find_T env us c h ~k:(fun env us c _ _ -> body env t c, us)
+      try find_T env us c h ~k:(fun env us p c _ -> body env t (matched_term sigma0 p c), us)
       with NoMatch when easy -> c, us
       | NoMatch | NoProgress -> errorstrm Pp.(str"No occurrence of "
         ++ pr_econstr_pat env sigma t ++ spc() ++ str "in " ++ Printer.pr_econstr_env env sigma0 c)),
@@ -313,18 +324,20 @@ let unfoldintac occ rdx t (kt,_) =
       | NoMatch when easy -> ()
       | NoMatch -> anomaly "unfoldintac")
   | Some _, _ ->
-    (fun env us (c as orig_c) _ h ->
+    (fun env us p c h ->
+      let c = matched_term sigma0 p c in
+      let orig_c = c in
       if const then
         let rec aux c =
           match EConstr.kind sigma0 c with
           | Const _ when EConstr.eq_constr_nounivs sigma0 c t -> body env c c, us
-          | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env t t,a), us
+          | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env f f,a), us
           | Proj _ when same_proj env sigma0 c t -> body env t c, us
           | _ ->
             let c = Reductionops.whd_betaiotazeta env sigma0 c in
             match EConstr.kind sigma0 c with
             | Const _ when EConstr.eq_constr_nounivs sigma0 c t -> body env c c, us
-            | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env t t,a), us
+            | App (f,a) when EConstr.eq_constr_nounivs sigma0 f t -> EConstr.mkApp (body env f f,a), us
             | Proj _ when same_proj env sigma0 c t -> body env t c, us
             | Const f -> aux (body env c c)
             | App (f, a) -> aux (EConstr.mkApp (body env f f, a))
@@ -341,7 +354,8 @@ let unfoldintac occ rdx t (kt,_) =
         in
         let sigma' = resolve_typeclasses env sigma' ~where:t ~fail:false in
         let t' = fs sigma' t in
-        let c' = Tacred.unfoldn [AllOccurrences, get_evalref env sigma' t'] env sigma' t' in
+        let c' = Tacred.unfoldn [AllOccurrences, get_evalref env sigma' t'] env sigma'
+            (matched_term sigma' t' c) in
         let c' = Reductionops.clos_norm_flags red_flags env sigma' c' in
         let evs = Evarutil.undefined_evars_of_term sigma' c' in
         if Evar.Set.exists (fun k -> not (Evd.mem sigma0 k)) evs then
@@ -349,8 +363,12 @@ let unfoldintac occ rdx t (kt,_) =
                         ++ str "has uninstantiated existential variables");
         c', Evd.ustate sigma'),
     ignore in
-  let concl = beta env0 (fst (eval_pattern env0 sigma0 concl0 rdx occ unfold)) in
+  let concl, us = eval_pattern env0 sigma0 concl0 rdx occ unfold in
+  let concl = beta env0 concl in
   let () = conclude () in
+  (* [us] extends the universe state of [sigma0] with the universes of
+     the matching, which remain in the [T] part of [X in T] patterns *)
+  Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
   convert_concl_check concl
   end
 
@@ -388,8 +406,10 @@ let foldtac occ rdx ft =
                        ++ str "has uninstantiated existential variables");
        t', Evd.ustate sigma'),
     ignore in
-  let concl, _ = eval_pattern env0 sigma0 concl0 rdx occ fold in
+  let concl, us = eval_pattern env0 sigma0 concl0 rdx occ fold in
   let () = conclude () in
+  (* [us] extends the universe state of [sigma0] with the universes of the matching *)
+  Proofview.Unsafe.tclEVARS (Evd.set_ustate sigma0 us) <*>
   convert_concl_check concl
   end
 
@@ -590,10 +610,18 @@ let dir_org = function L2R -> 1 | R2L -> 2
 
 let rwprocess_rule env dir rule =
   let is_setoid = ssr_is_setoid env in
-  let prod_type = Rocqlib.lib_ref "core.prod.type" in
-  let prod_intro = Rocqlib.lib_ref "core.prod.intro" in
-  let prod_proj1 = Rocqlib.lib_ref "core.prod.proj1" in
-  let prod_proj2 = Rocqlib.lib_ref "core.prod.proj2" in
+  (* The pairs whose components are rewritten: [prod], and the product in [Type] of
+     [iffT] when the generalized rewriting library is loaded *)
+  let pairs = List.filter_map (fun p ->
+      if Rocqlib.has_ref (p ^ ".type") then
+        let r s = Rocqlib.lib_ref (p ^ "." ^ s) in
+        Some (r "type", r "intro", r "proj1", r "proj2")
+      else None)
+      ["core.prod"; "rewrite.type.prodT"]
+  in
+  let find_pair env sigma pr =
+    List.find_opt (fun (ty, _, _, _) -> is_ind_ref env sigma pr ty) pairs
+  in
   let r_sigma, rules =
     let rec loop d sigma r t0 rs red =
       let t =
@@ -606,7 +634,8 @@ let rwprocess_rule env dir rule =
         let typeclass_candidate = Typeclasses.is_maybe_class_type env sigma xt in
         let (sigma, x) = Evarutil.new_evar ~typeclass_candidate env sigma xt in
         loop d sigma EConstr.(mkApp (r, [|x|])) (EConstr.Vars.subst1 x at) rs 0
-      | App (pr, a) when is_ind_ref env sigma pr prod_type ->
+      | App (pr, a) when Option.has_some (find_pair env sigma pr) ->
+        let (_, prod_intro, prod_proj1, prod_proj2) = Option.get (find_pair env sigma pr) in
         let r0 = Reductionops.clos_whd_flags RedFlags.all env sigma r in
         let sigma, pL, pR = match EConstr.kind sigma r0 with
         | App (c, ra) when is_construct_ref env sigma c prod_intro ->
@@ -745,6 +774,7 @@ let rwrxtac ?under ?map_redex occ rdx_pat dir rule =
       (fun e us c _ i -> find_R ~k:(fun _ us _ _ h -> EConstr.mkRel h, us) e us c i),
       fun cl -> let rdx,d,r = end_R () in closed0_check env0 sigma0 cl rdx; (d,r),rdx
   | Some (_, e) ->
+      debug_ssr Pp.(fun () -> str"rwxtac: rdx_pat = Some _");
       let r = ref None in
       (fun env us c _ h ->
         let us = match !r with

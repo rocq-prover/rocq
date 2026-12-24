@@ -205,7 +205,8 @@ let globalize_mie subst mie =
     | Monomorphic_ind_entry | Polymorphic_ind_entry _ as e -> e
     | Template_ind_entry { uctx; default_univs } ->
       let uctx = UVars.subst_univs_level_abstract_universe_context subst uctx in
-      let default_univs = UVars.subst_sort_level_instance subst default_univs in
+      let qs, us = UVars.LevelInstance.to_array default_univs in
+      let default_univs = UVars.LevelInstance.of_array (qs, Array.map (UnivGen.globalized_level (snd subst)) us) in
       Template_ind_entry { uctx; default_univs }
   in
   { mie with
@@ -289,7 +290,8 @@ let rec declare_mutual_inductive_with_eliminations
         let declare_mind ?all_depth ~poly entry univs =
           declare_mutual_inductive_with_eliminations ?typing_flags ?all_depth ~poly entry univs []
         in
-        Indschemes.declare_default_schemes ?all_depth ~poly ~declare_mind mind ~locmap
+        let scheme_poly = UnivOptions.poly_for_ind (Global.lookup_mind mind) in
+        Indschemes.declare_default_schemes ?all_depth ~poly:scheme_poly ~declare_mind mind ~locmap
   in
   mind
 

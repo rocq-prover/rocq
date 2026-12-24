@@ -9,7 +9,7 @@ foo Univ@{s ; _} S
 File "./output/UnivNotations.v", line 22, characters 13-14:
 The command has indeed failed with message:
 The term "S" has type "Univ@{s ; _}" while it is expected to have type 
-"Type" (universe inconsistency: Cannot enforce Type@{s; Set} <= ℓ1).
+"Type" (universe inconsistency: Cannot enforce Type@{s; 0} ≤ ℓ1).
 1 goal
   
   ============================
@@ -17,14 +17,10 @@ The term "S" has type "Univ@{s ; _}" while it is expected to have type
 foo Type@{ℓ1} nat
      : Type@{foo.u1}
 (* {ℓ1} | ℓ1 < foo.u0
-          Set <= ℓ1
 Normalized constraints:
  {ℓ1} | ℓ1 < foo.u0 *)
-foo Univ@{s ; Set} S
+foo Univ@{s ; 0} S
      : Type@{foo.u1}
-(* {} | Set < foo.u0
-Normalized constraints:
- {} | Set < foo.u0 *)
 1 goal
   
   ============================
