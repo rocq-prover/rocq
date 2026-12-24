@@ -482,6 +482,10 @@ let () =
   Proofview.tclEVARMAP >>= fun sigma -> return (EConstr.eq_constr sigma c1 c2)
 
 let () =
+  define "constr_equal_nounivs" (constr @-> constr @-> tac bool) @@ fun c1 c2 ->
+  Proofview.tclEVARMAP >>= fun sigma -> return (EConstr.eq_constr_nounivs sigma c1 c2)
+
+let () =
   define "constr_kind" (constr @-> eret valexpr) @@ fun c env sigma ->
   let open Constr in
   match EConstr.kind sigma c with
