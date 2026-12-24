@@ -714,7 +714,7 @@ module MakeTable (E : Elt) : S = struct
           Pp.(pr_constr env evd (constr_of_term_kind k) ++ str " " ++ acc))
       !E.table (Pp.str "")
 
-  let print () = Feedback.msg_info (pp_keys ())
+  let print () = Feedback.msg_notice (pp_keys ())
 end
 
 module InjTable = MakeTable (EInj)

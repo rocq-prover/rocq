@@ -3,7 +3,7 @@ open Names
 let print_hook =
   let attr : Declare.Hook.t list Attributes.attribute =
     let hook = Declare.Hook.make @@ fun data ->
-      Feedback.msg_info Pp.(str "generated " ++ GlobRef.print data.dref ++ str "\n")
+      Feedback.msg_notice Pp.(str "generated " ++ GlobRef.print data.dref ++ str "\n")
     in
     let open Attributes in
     let open Attributes.Notations in
@@ -15,7 +15,7 @@ let print_hook =
 let error_hook =
   let attr : Declare.Hook.t list Attributes.attribute =
     let hook loc = Declare.Hook.make @@ fun data ->
-      Feedback.msg_info Pp.(str "failing attribute") ;
+      Feedback.msg_notice Pp.(str "failing attribute") ;
       CErrors.user_err ?loc Pp.(str "attribute error!")
     in
     let open Attributes in

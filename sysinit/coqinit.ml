@@ -184,7 +184,7 @@ let init_profile_lazy () =
       if CList.is_empty steps then ()
       else
         let pp = Reductionops.format_steps steps in
-        Feedback.msg_info pp)
+        Feedback.msg_notice pp)
 
 let init_runtime ~usage opts =
   let open Coqargs in

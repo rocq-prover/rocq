@@ -1414,7 +1414,7 @@ let print_conversion_steps left right =
   NewProfile.profile "print_conversion_steps" (fun () ->
       let get_steps = CClosure.RecordedSteps.get_recorded_steps in
       let pp = format_conversion_steps (get_steps left) (get_steps right) in
-      Feedback.msg_info Pp.(hv 2 (str "[ccnv]" ++ spc() ++ v 0 pp)))
+      Feedback.msg_notice Pp.(hv 2 (str "[ccnv]" ++ spc() ++ v 0 pp)))
     ()
 
 let () = Conversion.ccnv_profiling_printer := print_conversion_steps
@@ -1437,7 +1437,7 @@ let print_recorded_steps tab =
     NewProfile.profile "print_recorded_steps" (fun () ->
         let steps = get_recorded_steps tab in
         let pp = format_steps steps in
-        Feedback.msg_info Pp.(hv 2 (str "[lazy]" ++ spc() ++ v 0 pp)))
+        Feedback.msg_notice Pp.(hv 2 (str "[lazy]" ++ spc() ++ v 0 pp)))
       ()
 
 (* lazy reduction functions. The infos must be created for each term *)

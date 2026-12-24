@@ -1864,7 +1864,7 @@ let micromega_tauto ?(abstract=true) pre_process cnf spec prover
     let ff', res', ids = (ff', res', Mc.ids_of_formula Mc.IsProp ff') in
     let res' = dump_list spec.proof_typ spec.dump_proof res' in
     if show_used_hyps ()
-    then Feedback.msg_info Pp.(str "Micromega used hypotheses: "++pr_enum Names.Id.print ids);
+    then Feedback.msg_notice Pp.(str "Micromega used hypotheses: "++pr_enum Names.Id.print ids);
     Prf (ids, ff', res')
 
 let micromega_tauto ?abstract pre_process cnf spec prover

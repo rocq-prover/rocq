@@ -252,11 +252,7 @@ let build_env gamma=
                      mkApp(force node_count l_push (),[|mkProp;p;e|]))
     gamma.env (mkApp (force node_count l_empty (),[|mkProp|]))
 
-let { Goptions.get = verbose } =
-  Goptions.declare_bool_option_and_ref
-    ~key:["Rtauto";"Verbose"]
-    ~value:false
-    ()
+let debug_rtauto = CDebug.create ~name:"rtauto" ()
 
 let { Goptions.get = check } =
   Goptions.declare_bool_option_and_ref
@@ -289,8 +285,7 @@ let rtauto_tac =
     let () =
       begin
         reset_info ();
-        if verbose () then
-          Feedback.msg_info (str "Starting proof-search ...");
+        debug_rtauto @@ fun () -> str "Starting proof-search ..."
       end in
     let search_start_time = System.get_time () in
     let prf =
@@ -298,13 +293,13 @@ let rtauto_tac =
       with Not_found ->
         user_err (Pp.str "rtauto couldn't find a proof.") in
     let search_end_time = System.get_time () in
-    let () = if verbose () then
-        begin
-          Feedback.msg_info (str "Proof tree found in " ++
-                             System.fmt_time_difference search_start_time search_end_time);
-          pp_info ();
-          Feedback.msg_info (str "Building proof term ... ")
-        end in
+    let () =
+      debug_rtauto @@ fun () ->
+      str "Proof tree found in " ++
+      System.fmt_time_difference search_start_time search_end_time ++ fnl() ++
+      pp_info () ++ fnl() ++
+      str "Building proof term ... "
+    in
     let build_start_time=System.get_time () in
     let () = step_count := 0; node_count := 0 in
     let main = mkApp (force node_count l_Reflect (),
@@ -314,17 +309,16 @@ let rtauto_tac =
     let term=
       applistc main (List.rev_map (fun (id,_) -> mkVar id.binder_name) hyps) in
     let build_end_time=System.get_time () in
-    let () = if verbose () then
-        begin
-          Feedback.msg_info (str "Proof term built in " ++
-                             System.fmt_time_difference build_start_time build_end_time ++
-                             fnl () ++
-                             str "Proof size : " ++ int !step_count ++
-                             str " steps" ++ fnl () ++
-                             str "Proof term size : " ++ int (!step_count+ !node_count) ++
-                             str " nodes (constants)" ++ fnl () ++
-                             str "Giving proof term to Rocq ... ")
-        end in
+    let () = debug_rtauto @@ fun () ->
+      str "Proof term built in " ++
+      System.fmt_time_difference build_start_time build_end_time ++
+      fnl () ++
+      str "Proof size : " ++ int !step_count ++
+      str " steps" ++ fnl () ++
+      str "Proof term size : " ++ int (!step_count+ !node_count) ++
+      str " nodes (constants)" ++ fnl () ++
+      str "Giving proof term to Rocq ... "
+    in
     let tac_start_time = System.get_time () in
     let term = EConstr.of_constr term in
     let result=
@@ -334,9 +328,12 @@ let rtauto_tac =
         Tactics.exact_no_check term in
     let tac_end_time = System.get_time () in
     let () =
-      if check () then Feedback.msg_info (str "Proof term type-checking is on");
-      if verbose () then
-        Feedback.msg_info (str "Internal tactic executed in " ++
-                           System.fmt_time_difference tac_start_time tac_end_time) in
+      if check () then debug_rtauto (fun () -> str "Proof term type-checking is on")
+    in
+    let () =
+      debug_rtauto @@ fun () ->
+      str "Internal tactic executed in " ++
+      System.fmt_time_difference tac_start_time tac_end_time
+    in
     result
   end

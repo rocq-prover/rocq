@@ -364,8 +364,8 @@ let coercion_hook ~reversible = Declare.Hook.make @@ fun { scope; dref; _ } ->
   | Global ImportDefaultBehavior -> false
   in
   let () = try_add_new_coercion dref ~local ~reversible in
-  let msg = Nametab.pr_global_env Id.Set.empty dref ++ str " is now a coercion" in
-  Flags.if_verbose Feedback.msg_info msg
+  let msg () = Nametab.pr_global_env Id.Set.empty dref ++ str " is now a coercion" in
+  Feedback.msg_info msg
 
 let subclass_hook ~poly ~reversible = Declare.Hook.make @@ fun { scope; dref; _ } ->
   let open Locality in

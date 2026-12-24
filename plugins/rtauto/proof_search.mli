@@ -46,4 +46,4 @@ val pr_form : form -> Pp.t
 
 val reset_info : unit -> unit
 
-val pp_info : unit -> unit
+val pp_info : unit -> Pp.t

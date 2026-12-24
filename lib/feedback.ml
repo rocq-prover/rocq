@@ -93,7 +93,7 @@ let feedback ?did ?id ?route what =
 let feedback_logger ?loc ?(quickfix=[]) lvl msg =
   feedback ~route:!feedback_route ~id:!span_id (Message (lvl, loc, quickfix, msg))
 
-let msg_info    ?loc x = feedback_logger ?loc Info x
+let msg_info    ?loc x = Flags.if_verbose (fun () -> feedback_logger ?loc Info (x())) ()
 let msg_notice  ?loc x = feedback_logger ?loc Notice x
 let msg_warning ?loc ?quickfix x = feedback_logger ?loc ?quickfix Warning x
 (* let msg_error   ?loc x = feedback_logger ?loc Error x *)

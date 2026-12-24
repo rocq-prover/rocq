@@ -72,9 +72,7 @@ let get_available_profile_filename () =
     (* unlikely race: fn deleted, another process uses fn *)
     Filename.temp_file ~temp_dir:dir (name ^ "_") ext
   with Sys_error s ->
-    let msg = "When trying to find native_compute profile output file: " ^ s in
-    let _ = Feedback.msg_info (Pp.str msg) in
-    assert false
+    CErrors.anomaly Pp.(str "When trying to find native_compute profile output file: " ++ str s)
 
 let invert_tag cst tag reloc_tbl =
   try
@@ -442,7 +440,7 @@ let start_profiler_linux profile_fn =
   let rocq_pid = Unix.getpid () in (* pass pid of running coqtop *)
   (* we don't want to see perf's console output *)
   let dev_null = Unix.descr_of_out_channel (open_out_bin "/dev/null") in
-  let _ = Feedback.msg_info (Pp.str ("Profiling to file " ^ profile_fn)) in
+  let () = Feedback.msg_notice (Pp.str ("Profiling to file " ^ profile_fn)) in
   let perf = "perf" in
   let profiler_pid =
     Unix.create_process
@@ -459,7 +457,7 @@ let start_profiler_linux profile_fn =
 let start_profiler_linux fn =
   try start_profiler_linux fn
   with Unix.Unix_error _ as e ->
-    Feedback.msg_info
+    Feedback.msg_notice
       Pp.(str "Could not start native code profiler: " ++ str (Printexc.to_string e));
     None
 
@@ -472,7 +470,8 @@ let stop_profiler_linux m_pid =
       Unix.kill pid Sys.sigint;
       let _ = Unix.waitpid [] pid in ()
     with Unix.Unix_error (Unix.ESRCH,"kill","") ->
-      Feedback.msg_info (Pp.str "Could not stop native code profiler, no such process")
+      (* maybe should be a warning or even error? *)
+      Feedback.msg_notice (Pp.str "Could not stop native code profiler, no such process")
   )
   | None -> ()
 
@@ -481,9 +480,10 @@ let start_profiler () =
   match profiler_platform () with
     "Unix (Linux)" -> start_profiler_linux profile_fn
   | _ ->
-     let _ = Feedback.msg_info
-       (Pp.str (Format.sprintf "Native_compute profiling not supported on the platform: %s"
-                  (profiler_platform ()))) in
+     let () = Feedback.msg_notice
+       Pp.(fmt "Native_compute profiling not supported on the platform: %s"
+             (profiler_platform ()))
+     in
      None
 
 let stop_profiler m_pid =
@@ -502,12 +502,12 @@ let native_norm env sigma c ty =
     let code, symbols, upd = mk_norm_code env (evars_of_evar_map sigma) prefix c in
     let tnc1 = Unix.gettimeofday () in
     let time_info = Format.sprintf "native_compute: Conversion to native code done in %.5f" (tnc1 -. tnc0) in
-    if print_timing then Feedback.msg_info (Pp.str time_info);
+    if print_timing then Feedback.msg_notice (Pp.str time_info);
     let tc0 = Unix.gettimeofday () in
     let fn = Nativelib.compile ml_filename code ~profile:profile in
     let tc1 = Unix.gettimeofday () in
     let time_info = Format.sprintf "native_compute: Compilation done in %.5f" (tc1 -. tc0) in
-    if print_timing then Feedback.msg_info (Pp.str time_info);
+    if print_timing then Feedback.msg_notice (Pp.str time_info);
     let profiler_pid = if profile then start_profiler () else None in
     let t0 = Unix.gettimeofday () in
     let (rt1, _) = Nativelib.execute_library ~prefix fn symbols upd in
@@ -515,11 +515,11 @@ let native_norm env sigma c ty =
     let t1 = Unix.gettimeofday () in
     if profile then stop_profiler profiler_pid;
     let time_info = Format.sprintf "native_compute: Evaluation done in %.5f" (t1 -. t0) in
-    if print_timing then Feedback.msg_info (Pp.str time_info);
+    if print_timing then Feedback.msg_notice (Pp.str time_info);
     let res = nf_val env sigma rt1 ty in
     let t2 = Unix.gettimeofday () in
     let time_info = Format.sprintf "native_compute: Reification done in %.5f" (t2 -. t1) in
-    if print_timing then Feedback.msg_info (Pp.str time_info);
+    if print_timing then Feedback.msg_notice (Pp.str time_info);
     EConstr.of_constr res
 
 let native_norm env sigma c ty =
