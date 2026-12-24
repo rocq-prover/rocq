@@ -13,6 +13,10 @@
 /* Spiwack: expanded the virtual machine with operators used
    for fast computation of bounded (31bits) integers */
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("-fno-tree-slp-vectorize")
+#endif
+
 #include <stdio.h>
 #include <signal.h>
 #include <stdint.h>
