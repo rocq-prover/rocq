@@ -1,0 +1,39 @@
+(** val pmap : 'a1 list -> ('a1 -> 'a1 pdom -> 'a2) -> 'a2 list **)
+
+let rec pmap l x =
+  match l with
+  | Nil -> Nil
+  | Cons (x0, xs) ->
+    Cons ((x x0 (Here xs)), (pmap xs (fun y d -> x y (There (x0, xs, d)))))
+
+type __ = Obj.t
+let __ = let rec f _ = Obj.repr f in Obj.repr f
+
+type 'a list =
+| Nil
+| Cons of 'a * 'a list
+
+type 'a pdom =
+| Here of 'a list
+| There of 'a * 'a list * 'a pdom
+
+(** val pmap : 'a1 list -> ('a1 -> 'a1 pdom -> 'a2) -> 'a2 list **)
+
+let rec pmap l x =
+  match l with
+  | Nil -> Nil
+  | Cons (x0, xs) ->
+    Cons ((x x0 (Here xs)), (pmap xs (fun y d -> x y (There (x0, xs, d)))))
+
+(** val pmap0__O : 'a1 list -> ('a1 -> __ -> 'a2) -> 'a2 list **)
+
+let rec pmap0__O l x =
+  match l with
+  | Nil -> Nil
+  | Cons (x0, xs) -> Cons ((x x0 __), (pmap0__O xs (fun y _ -> x y __)))
+
+(** val pmap_prop : 'a1 list -> ('a1 -> __ -> 'a2) -> 'a2 list **)
+
+let pmap_prop =
+  pmap0__O
+
