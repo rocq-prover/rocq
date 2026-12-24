@@ -113,6 +113,8 @@ end = struct (* {{{ *)
       Vernacstate.LemmaStack.with_top (Option.get (Option.get !state).Vernacstate.interp.lemmas) ~f:(fun pstate ->
           let pstate =
             Declare.Proof.map pstate ~f:(Proof.focus focus_cond () r_goalno) in
+          let env = Global.env () in
+          let old_len = Safe_typing.length_private (Declare.Proof.private_constants pstate) in
           let pstate =
             ComTactic.solve ~pstate
               Goal_select.SelectAll ~info:None tactic ~with_end_tac:(CAst.make false) in
@@ -125,7 +127,11 @@ end = struct (* {{{ *)
               let evars = Evarutil.undefined_evars_of_term sigma t in
               if Evar.Set.is_empty evars then
                 let t = EConstr.Unsafe.to_constr t in
-                RespBuiltSubProof (t, Evd.ustate sigma)
+                let eff = Declare.Proof.private_constants pstate in
+                let neff, _ = Safe_typing.pop_private eff (Safe_typing.length_private eff - old_len) in
+                let t, ctx = Safe_typing.inline_private_constants env ((t, Univ.ContextSet.empty), neff) in
+                let uctx = UState.merge_universe_context_set ~sideff:true Evd.univ_rigid (Evd.ustate sigma) ctx in
+                RespBuiltSubProof (t, uctx)
               else
                 CErrors.user_err
                   Pp.(str"The par: selector requires a tactic that makes no progress or fully" ++
