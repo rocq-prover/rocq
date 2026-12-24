@@ -1228,15 +1228,6 @@ printable: [
 | INSERTALL "Print"
 ]
 
-add_zify: [
-| [ "InjTyp" | "BinOp" | "UnOp" | "CstOp" | "BinRel" | "UnOpSpec" | "BinOpSpec" ]  TAG Micromega
-| [ "PropOp" | "PropBinOp" | "PropUOp" | "Saturate" ]TAG Micromega
-]
-
-show_zify: [
-| [ "InjTyp" | "BinOp" | "UnOp" | "CstOp" | "BinRel" | "UnOpSpec" | "BinOpSpec" | "Spec" ]  TAG Micromega
-]
-
 command: [
 | REPLACE "Print" printable
 | WITH printable
@@ -1376,28 +1367,7 @@ command: [
 | WITH "String" "Notation" reference reference reference OPT string_option ":" scope_name
 
 | DELETE "Ltac2" ltac2_entry      (* was split up *)
-| DELETE "Add" "Zify" "InjTyp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "BinOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "UnOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "CstOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "BinRel" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "PropOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "PropBinOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "PropUOp" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "BinOpSpec" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "UnOpSpec" reference      (* micromega plugin *)
-| DELETE "Add" "Zify" "Saturate" reference      (* micromega plugin *)
-| "Add" "Zify" add_zify reference  TAG Micromega
 
-| DELETE "Show" "Zify" "InjTyp"      (* micromega plugin *)
-| DELETE "Show" "Zify" "BinOp"      (* micromega plugin *)
-| DELETE "Show" "Zify" "UnOp"      (* micromega plugin *)
-| DELETE "Show" "Zify" "CstOp"      (* micromega plugin *)
-| DELETE "Show" "Zify" "BinRel"      (* micromega plugin *)
-| DELETE "Show" "Zify" "UnOpSpec"      (* micromega plugin *)
-| DELETE "Show" "Zify" "BinOpSpec"      (* micromega plugin *)
-(* keep this one | "Show" "Zify" "Spec"      (* micromega plugin *)*)
-| "Show" "Zify" show_zify  TAG Micromega
 | REPLACE "Goal" lconstr
 | WITH "Goal" type
 ]
@@ -1849,15 +1819,10 @@ ltac_defined_tactics: [
 | "contradict" ident
 | "easy"
 | "inversion_sigma" OPT ( ident OPT ( "as" simple_intropattern ) )
-| "lia"
-| "lra"
-| "nia"
 | "now_show" one_type
-| "nra"
 | "rapply" constr
 | "tauto"
 | "time_constr" ltac_expr5
-| "zify"
 ]
 
 (* todo: need careful review; assume that "[" ... "]" are literals *)
@@ -1876,7 +1841,6 @@ tactic_notation_tactics: [
 | "now" ltac_expr5
 | "nsatz" OPT ( "with" "radicalmax" ":=" constr "strategy" ":=" constr "parameters" ":=" constr "variables" ":=" constr )
 | "ensatz" OPT ( "with" "strategy" ":=" constr )
-| "psatz" constr OPT nat_or_var
 | "revert" "dependent" hyp
 | "ring" OPT ( "[" LIST1 constr "]" )
 | "ring_simplify" OPT ( "[" LIST1 constr "]" ) LIST1 constr OPT ( "in" ident )  (* todo: ident was "hyp", worth keeping? *)

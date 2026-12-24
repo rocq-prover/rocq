@@ -2266,8 +2266,8 @@ Tactics
   (`#19817 <https://github.com/rocq-prover/rocq/pull/19817>`_,
   by Jim Fehrle).
 - **Added:**
-  The :flag:`Info Micromega` flag (unset by default) makes :tacn:`lia`,
-  :tacn:`lra`, :tacn:`nia` and :tacn:`nra` print the names of
+  The ``Info Micromega`` flag (unset by default) makes ``lia``,
+  ``lra``, ``nia`` and ``nra`` print the names of
   hypotheses used by the proof
   (`#19703 <https://github.com/rocq-prover/rocq/pull/19703>`_,
   by Frédéric Besson).
@@ -2425,7 +2425,7 @@ Commands and options
   (`#19300 <https://github.com/rocq-prover/rocq/pull/19300>`_,
   by Enrico Tassi).
 - **Added:**
-  :cmd:`Register`, :cmd:`Register Scheme` and :cmd:`Add Zify`
+  :cmd:`Register`, :cmd:`Register Scheme` and ``Add Zify``
   now support attributes :attr:`local`, :attr:`export` and :attr:`global`
   (`#19362 <https://github.com/rocq-prover/rocq/pull/19362>`_,
   by Gaëtan Gilbert).
@@ -2958,7 +2958,7 @@ Tactics
 ^^^^^^^
 
 - **Changed:**
-  When using :g:`Z.to_euclidean_division_equations`, :tacn:`nia` can now relate
+  When using :g:`Z.to_euclidean_division_equations`, ``nia`` can now relate
   :g:`Z.div`/:g:`Z.modulo` to :g:`Z.quot`/:g:`Z.rem` a bit better, by virtue of being
   noticing when there are two equations of the form ``x = y * q₁ + _`` and
   ``x = y * q₂ + _`` (or minor variations thereof), suggesting that ``q₁ = q₂``.
@@ -3576,7 +3576,7 @@ Standard library
   by Pierre Rousselin).
 - **Fixed:**
   :g:`Z.euclidean_division_equations_cleanup` has been reordered so that
-  :tacn:`zify` (and :tacn:`lia`, :tacn:`nia`, etc) are no longer as slow when the
+  ``zify`` (and ``lia``, ``nia``, etc) are no longer as slow when the
   context contains many assumptions of the form :g:`0 <= ... < ...`
   (`#18818 <https://github.com/rocq-prover/rocq/pull/18818>`_,
   fixes `#18770 <https://github.com/rocq-prover/rocq/issues/18770>`_,
@@ -6255,7 +6255,7 @@ Tactics
   and `#15279 <https://github.com/rocq-prover/rocq/issues/15279>`_,
   by Matthieu Sozeau helped by Ali Caglayan).
 - **Added:**
-  Tactics to obtain a micromega :term:`cone expression` (aka witness)
+  Tactics to obtain a micromega cone expression (aka witness)
   from an already reified goal.
   Using those tactics, the user can develop their own micromega tactics
   for their own types, using their own parsers
@@ -6345,7 +6345,7 @@ Commands and options
   by Gaëtan Gilbert).
 - **Removed:**
   `Simplex` flag, that was deprecated in 8.14.
-  :tacn:`lia` and :tacn:`lra` will always use the simplex solver (that was already the default behaviour)
+  ``lia`` and ``lra`` will always use the simplex solver (that was already the default behaviour)
   (`#15690 <https://github.com/rocq-prover/rocq/pull/15690>`_,
   by Frédéric Besson).
 - **Deprecated:**
@@ -6955,7 +6955,7 @@ Tactics
   fixes `#15300 <https://github.com/rocq-prover/rocq/issues/15300>`_,
   by Pierre-Marie Pédrot).
 - **Added:**
-  The :tacn:`zify` tactic can now recognize `Pos.Nsucc_double`, `Pos.Ndouble`,
+  The ``zify`` tactic can now recognize `Pos.Nsucc_double`, `Pos.Ndouble`,
   `N.succ_double`, `N.double`, `N.succ_pos`, `N.div2`, `N.pow`, `N.square`, and
   `Z.to_pos`. Moreover, importing module `ZifyBool` lets it recognize `Pos.eqb`,
   `Pos.leb`, `Pos.ltb`, `N.eqb`, `N.leb`, and `N.ltb`
@@ -7817,7 +7817,7 @@ Tactics
   Use `lia` instead
   (`#13741 <https://github.com/rocq-prover/rocq/pull/13741>`_,
   by Jim Fehrle, who addressed the final details, building on much work by
-  Frédéric Besson, who greatly improved :tacn:`lia`, Maxime Dénès,
+  Frédéric Besson, who greatly improved ``lia``, Maxime Dénès,
   Vincent Laporte and with the help of many package maintainers, among others).
 - **Removed:**
   convert_concl_no_check.  Use :tacn:`change_no_check` instead
@@ -7847,7 +7847,7 @@ Tactics
   (`#14528 <https://github.com/rocq-prover/rocq/pull/14528>`_,
   by Pierre-Marie Pédrot).
 - **Added:**
-  :tacn:`lia` supports the boolean operator `Bool.implb` (`#13715 <https://github.com/rocq-prover/rocq/pull/13715>`_, by Frédéric Besson).
+  ``lia`` supports the boolean operator `Bool.implb` (`#13715 <https://github.com/rocq-prover/rocq/pull/13715>`_, by Frédéric Besson).
 - **Added:**
   ``zify`` (``lia``/``nia``) support for :g:`div`, :g:`mod`, :g:`pow`
   for :g:`Nat` (via ``ZifyNat`` module) and :g:`N` (via ``ZifyN`` module).
@@ -8466,7 +8466,7 @@ The main changes include:
     including number notations, recursive notations and notations with bindings.
     A new algorithm chooses the most precise notation available to print an expression,
     which might introduce changes in printing behavior.
-  - Tactic :ref:`improvements <813Tactics>` in :tacn:`lia` and its :tacn:`zify` preprocessing step,
+  - Tactic :ref:`improvements <813Tactics>` in ``lia`` and its ``zify`` preprocessing step,
     now supporting reasoning on boolean operators such as :g:`Z.leb` and supporting
     primitive integers :g:`Int63`.
   - Typing flags can now be specified :ref:`per-constant / inductive <813TypingFlags>`.
@@ -8877,7 +8877,7 @@ Tactics
   (`#13381 <https://github.com/rocq-prover/rocq/pull/13381>`_,
   by Jim Fehrle).
 - **Added:**
-  :tacn:`lia` is extended to deal with boolean operators e.g. `andb` or `Z.leb`
+  ``lia`` is extended to deal with boolean operators e.g. `andb` or `Z.leb`
   (as `lia` gets more powerful, this may break proof scripts relying on `lia` failure,
   `#11906 <https://github.com/rocq-prover/rocq/pull/11906>`_,  by Frédéric Besson).
 - **Added:**
@@ -8886,11 +8886,11 @@ Tactics
   by Hugo Herbelin; grants
   `#9816 <https://github.com/rocq-prover/rocq/pull/9816>`_).
 - **Added:**
-  The :tacn:`zify` tactic can now be extended by redefining the `zify_pre_hook`
+  The ``zify`` tactic can now be extended by redefining the `zify_pre_hook`
   tactic. (`#12552 <https://github.com/rocq-prover/rocq/pull/12552>`_,
   by Kazuhiko Sakaguchi).
 - **Added:**
-  The :tacn:`zify` tactic provides support for primitive integers (module :g:`ZifyInt63`)
+  The ``zify`` tactic provides support for primitive integers (module :g:`ZifyInt63`)
   (`#12648 <https://github.com/rocq-prover/rocq/pull/12648>`_,  by Frédéric Besson).
 - **Fixed:**
   Avoid exposing an internal name of the form :n:`_tmp` when applying the
@@ -9204,7 +9204,7 @@ The main changes include:
   in most but not all chapters.
 
 Additionally, the `omega` tactic is deprecated in this version of Coq,
-and we recommend users to switch to :tacn:`lia` in new proof scripts.
+and we recommend users to switch to ``lia`` in new proof scripts.
 
 See the `Changes in 8.12+beta1`_ section and following sections for the
 detailed list of changes, including potentially breaking changes marked
@@ -9469,7 +9469,7 @@ Tactics
   <https://github.com/rocq-prover/rocq/pull/10760>`_, by Jason Gross).
 - **Changed:**
   The :g:`auto with zarith` tactic and variations (including
-  :tacn:`intuition`) may now call :tacn:`lia` instead of `omega`
+  :tacn:`intuition`) may now call ``lia`` instead of `omega`
   (when the `Omega` module is loaded); more goals may be automatically
   solved, fewer section variables will be captured spuriously
   (`#11018 <https://github.com/rocq-prover/rocq/pull/11018>`_,
@@ -9491,7 +9491,7 @@ Tactics
   Improve the efficiency of `PreOmega.elim_let` using an iterator implemented in OCaml
   (`#11370 <https://github.com/rocq-prover/rocq/pull/11370>`_, by Frédéric Besson).
 - **Changed:**
-  Improve the efficiency of :tacn:`zify` by rewriting the remaining Ltac code in OCaml
+  Improve the efficiency of ``zify`` by rewriting the remaining Ltac code in OCaml
   (`#11429 <https://github.com/rocq-prover/rocq/pull/11429>`_, by Frédéric Besson).
 - **Changed:**
   Backtrace information for tactics has been improved
@@ -9549,7 +9549,7 @@ Tactics
   fixes `#12365 <https://github.com/rocq-prover/rocq/issues/12365>`_,
   by Attila Gáspár).
 - **Removed:**
-  Undocumented ``omega with``.  Using :tacn:`lia` is the recommended
+  Undocumented ``omega with``.  Using ``lia`` is the recommended
   replacement, although the old semantics of ``omega with *`` can also
   be recovered with ``zify; omega``
   (`#11288 <https://github.com/rocq-prover/rocq/pull/11288>`_,
@@ -9566,19 +9566,19 @@ Tactics
   by Attila Gáspár).
 - **Deprecated:**
   The `omega` tactic is deprecated;
-  use :tacn:`lia` from the :ref:`Micromega <micromega>` plugin instead
+  use ``lia`` from the micromega plugin instead
   (`#11976 <https://github.com/rocq-prover/rocq/pull/11976>`_,
   by Vincent Laporte).
 - **Added:**
-  The :tacn:`zify` tactic is now aware of `Pos.pred_double`, `Pos.pred_N`,
+  The ``zify`` tactic is now aware of `Pos.pred_double`, `Pos.pred_N`,
   `Pos.of_nat`, `Pos.add_carry`, `Pos.pow`, `Pos.square`, `Z.pow`, `Z.double`,
   `Z.pred_double`, `Z.succ_double`, `Z.square`, `Z.div2`, and `Z.quot2`.
   Injections for internal definitions in module `ZifyBool` (`isZero` and `isLeZero`)
-  are also added to help users to declare new :tacn:`zify` class instances using
+  are also added to help users to declare new ``zify`` class instances using
   Micromega tactics
   (`#10998 <https://github.com/rocq-prover/rocq/pull/10998>`_, by Kazuhiko Sakaguchi).
 - **Added:**
-  :cmd:`Show Lia Profile` prints some statistics about :tacn:`lia` calls
+  ``Show Lia Profile`` prints some statistics about ``lia`` calls
   (`#11474 <https://github.com/rocq-prover/rocq/pull/11474>`_,  by Frédéric Besson).
 - **Added:**
   Syntax :tacn:`pose proof` :n:`(@ident:=@term)` as an alternative to
@@ -9591,19 +9591,19 @@ Tactics
   :cmd:`Strategy`, with effects local to the given tactic
   (`#12129 <https://github.com/rocq-prover/rocq/pull/12129>`_, by Jason Gross).
 - **Added:**
-  The :tacn:`zify` tactic is now aware of `Nat.le`, `Nat.lt` and `Nat.eq`
+  The ``zify`` tactic is now aware of `Nat.le`, `Nat.lt` and `Nat.eq`
   (`#12213 <https://github.com/rocq-prover/rocq/pull/12213>`_, by Frédéric Besson;
   fixes `#12210 <https://github.com/rocq-prover/rocq/issues/12210>`_).
 - **Fixed:**
-  :tacn:`zify` now handles :g:`Z.pow_pos` by default.
+  ``zify`` now handles :g:`Z.pow_pos` by default.
   In Coq 8.11, this was the case only when loading module
-  :g:`ZifyPow` because this triggered a regression of :tacn:`lia`.
+  :g:`ZifyPow` because this triggered a regression of ``lia``.
   The regression is now fixed, and the module kept only for compatibility
   (`#11362 <https://github.com/rocq-prover/rocq/pull/11362>`_,
   fixes `#11191 <https://github.com/rocq-prover/rocq/issues/11191>`_,
   by Frédéric Besson).
 - **Fixed:**
-  Efficiency regression of :tacn:`lia`
+  Efficiency regression of ``lia``
   (`#11474 <https://github.com/rocq-prover/rocq/pull/11474>`_,
   fixes `#11436 <https://github.com/rocq-prover/rocq/issues/11436>`_,
   by Frédéric Besson).
@@ -10555,7 +10555,7 @@ The main changes brought by Coq version 8.11 are:
 
 Additionally, while the `omega` tactic is not yet deprecated in
 this version of Coq, it should soon be the case and we already
-recommend users to switch to :tacn:`lia` in new proof scripts.
+recommend users to switch to ``lia`` in new proof scripts.
 
 The ``dev/doc/critical-bugs`` file documents the known critical bugs
 of Coq and affected releases. See the `Changes in 8.11+beta1`_
@@ -10777,7 +10777,7 @@ Changes in 8.11+beta1
   the standard injection intropattern syntax (`#9288
   <https://github.com/rocq-prover/rocq/pull/9288>`_, by Hugo Herbelin).
 - **Changed:**
-  Reimplementation of the :tacn:`zify` tactic. The tactic is more efficient and copes with dependent hypotheses.
+  Reimplementation of the ``zify`` tactic. The tactic is more efficient and copes with dependent hypotheses.
   It can also be extended by redefining the tactic ``zify_post_hook``
   (`#9856 <https://github.com/rocq-prover/rocq/pull/9856>`_, fixes
   `#8898 <https://github.com/rocq-prover/rocq/issues/8898>`_,
@@ -10790,11 +10790,11 @@ Changes in 8.11+beta1
   range (`#10318 <https://github.com/rocq-prover/rocq/pull/10318>`_, by Gaëtan
   Gilbert).
 - **Added:**
-  Flags :flag:`Lia Cache`, :flag:`Nia Cache` and :flag:`Nra Cache`
+  Flags ``Lia Cache``, ``Nia Cache`` and ``Nra Cache``
   (`#10765 <https://github.com/rocq-prover/rocq/pull/10765>`_, by Frédéric Besson,
   see `#10772 <https://github.com/rocq-prover/rocq/issues/10772>`_ for use case).
 - **Added:**
-  The :tacn:`zify` tactic is now aware of `Z.to_N`
+  The ``zify`` tactic is now aware of `Z.to_N`
   (`#10774 <https://github.com/rocq-prover/rocq/pull/10774>`_, grants
   `#9162 <https://github.com/rocq-prover/rocq/issues/9162>`_, by Kazuhiko Sakaguchi).
 - **Changed:**
@@ -11074,7 +11074,7 @@ Changes in 8.11.0
   <https://github.com/rocq-prover/rocq/pull/11203>`_, fixes `#10971
   <https://github.com/rocq-prover/rocq/issues/10971>`_, by Jason Gross)
 - **Fixed:**
-  Efficiency regression of :tacn:`lia` introduced in 8.10
+  Efficiency regression of ``lia`` introduced in 8.10
   by PR `#9725 <https://github.com/rocq-prover/rocq/pull/9725>`_
   (`#11263 <https://github.com/rocq-prover/rocq/pull/11263>`_,
   fixes `#11063 <https://github.com/rocq-prover/rocq/issues/11063>`_,
@@ -11082,12 +11082,12 @@ Changes in 8.11.0
   and `#11270 <https://github.com/rocq-prover/rocq/issues/11270>`_, by Frédéric Besson).
 - **Deprecated:**
   The undocumented ``omega with`` tactic variant has been deprecated.
-  Using :tacn:`lia` is the recommended replacement, though the old semantics
+  Using ``lia`` is the recommended replacement, though the old semantics
   of ``omega with *`` can be recovered with ``zify; omega``
   (`#11337 <https://github.com/rocq-prover/rocq/pull/11337>`_,
   by Emilio Jesus Gallego Arias).
 - **Fixed**
-  For compatibility reasons, in 8.11, :tacn:`zify` does not support :g:`Z.pow_pos` by default.
+  For compatibility reasons, in 8.11, ``zify`` does not support :g:`Z.pow_pos` by default.
   It can be enabled by explicitly loading the module :g:`ZifyPow`
   (`#11430 <https://github.com/rocq-prover/rocq/pull/11430>`_ by Frédéric Besson
   fixes `#11191 <https://github.com/rocq-prover/rocq/issues/11191>`_).
@@ -11325,7 +11325,7 @@ reference manual. Here are the most important user-visible changes:
   and `#7385 <https://github.com/rocq-prover/rocq/issues/7385>`_,
   by Pierre-Marie Pédrot).
 
-- The tactics :tacn:`lia`, :tacn:`nia`, :tacn:`lra`, :tacn:`nra` are now using a novel
+- The tactics ``lia``, ``nia``, ``lra``, ``nra`` are now using a novel
   Simplex-based proof engine. In case of regression, unset `Simplex`
   to get the venerable Fourier-based engine
   (`#8457 <https://github.com/rocq-prover/rocq/pull/8457>`_, by Fréderic Besson).
@@ -11642,7 +11642,7 @@ Other changes in 8.10+beta1
   - There are now tactics in `PreOmega.v` called
     `Z.div_mod_to_equations`, `Z.quot_rem_to_equations`, and
     `Z.to_euclidean_division_equations` (which combines the `div_mod`
-    and `quot_rem` variants) which allow :tacn:`lia`, :tacn:`nia`, etc to
+    and `quot_rem` variants) which allow ``lia``, ``nia``, etc to
     support `Z.div` and `Z.modulo` (`Z.quot` and `Z.rem`, respectively),
     by posing the specifying equation for `Z.div` and `Z.modulo` before
     replacing them with atoms
@@ -11968,7 +11968,7 @@ Changes in 8.10+beta3
 Changes in 8.10.0
 ~~~~~~~~~~~~~~~~~
 
-- Micromega tactics (:tacn:`lia`, :tacn:`nia`, etc) are no longer confused by
+- Micromega tactics (``lia``, ``nia``, etc) are no longer confused by
   primitive projections (`#10806 <https://github.com/rocq-prover/rocq/pull/10806>`_,
   fixes `#9512 <https://github.com/rocq-prover/rocq/issues/9512>`_
   by Vincent Laporte).
@@ -12093,7 +12093,7 @@ changes:
   dependent product rather than failing, by Hugo Herbelin.
 
 - Decision procedures: deprecation of tactic ``romega`` in favor of
-  :tacn:`lia` and removal of ``fourier``, replaced by :tacn:`lra` which
+  ``lia`` and removal of ``fourier``, replaced by ``lra`` which
   subsumes it, by Frédéric Besson, Maxime Dénès, Vincent Laporte and
   Laurent Théry.
 

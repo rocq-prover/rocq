@@ -192,15 +192,6 @@ where: [
 | "after" ident
 ]
 
-add_zify: [
-| [ "InjTyp" | "BinOp" | "UnOp" | "CstOp" | "BinRel" | "UnOpSpec" | "BinOpSpec" ]      (* Micromega plugin *)
-| [ "PropOp" | "PropBinOp" | "PropUOp" | "Saturate" ]      (* Micromega plugin *)
-]
-
-show_zify: [
-| [ "InjTyp" | "BinOp" | "UnOp" | "CstOp" | "BinRel" | "UnOpSpec" | "BinOpSpec" | "Spec" ]      (* Micromega plugin *)
-]
-
 REACHABLE: [
 | command
 | simple_tactic
@@ -775,8 +766,6 @@ command: [
 | "Locate" "Term" reference
 | "Locate" "Module" qualid
 | "Info" natural ltac_expr
-| "Add" "Zify" add_zify qualid      (* Micromega plugin *)
-| "Show" "Zify" show_zify      (* Micromega plugin *)
 | "Locate" "Ltac" qualid
 | "Locate" "Library" qualid
 | "Locate" "File" string
@@ -919,7 +908,6 @@ command: [
 | "infoH" ltac_expr
 | "Reset" "Ltac" "Profile"
 | "Show" "Ltac" "Profile" OPT [ "CutOff" integer | string ]
-| "Show" "Lia" "Profile"      (* micromega plugin *)
 | "Add" "Ring" ident ":" one_term OPT ( "(" LIST1 ring_mod SEP "," ")" )      (* ring plugin *)
 | "Print" "Rings"      (* ring plugin *)
 | "Add" "Field" ident ":" one_term OPT ( "(" LIST1 field_mod SEP "," ")" )      (* ring plugin *)
@@ -1651,31 +1639,6 @@ simple_tactic: [
 | "functional" "inversion" [ ident | natural ] OPT qualid      (* funind plugin *)
 | "functional" "induction" term OPT ( "using" one_term_with_bindings ) OPT ( "as" simple_intropattern )      (* funind plugin *)
 | "soft" "functional" "induction" LIST1 one_term OPT ( "using" one_term_with_bindings ) OPT ( "as" simple_intropattern )      (* funind plugin *)
-| "xlra_Q" ltac_expr      (* micromega plugin *)
-| "wlra_Q" ident one_term      (* micromega plugin *)
-| "xlra_R" ltac_expr      (* micromega plugin *)
-| "xlia" ltac_expr      (* micromega plugin *)
-| "wlia" ident one_term      (* micromega plugin *)
-| "xnra_Q" ltac_expr      (* micromega plugin *)
-| "wnra_Q" ident one_term      (* micromega plugin *)
-| "xnra_R" ltac_expr      (* micromega plugin *)
-| "xnia" ltac_expr      (* micromega plugin *)
-| "wnia" ident one_term      (* micromega plugin *)
-| "xsos_Z" ltac_expr      (* micromega plugin *)
-| "wsos_Z" ident one_term      (* micromega plugin *)
-| "xsos_Q" ltac_expr      (* micromega plugin *)
-| "wsos_Q" ident one_term      (* micromega plugin *)
-| "xsos_R" ltac_expr      (* micromega plugin *)
-| "xpsatz_Z" nat_or_var ltac_expr      (* micromega plugin *)
-| "wpsatz_Z" nat_or_var ident one_term      (* micromega plugin *)
-| "xpsatz_Q" nat_or_var ltac_expr      (* micromega plugin *)
-| "wpsatz_Q" nat_or_var ident one_term      (* micromega plugin *)
-| "xpsatz_R" nat_or_var ltac_expr      (* micromega plugin *)
-| "zify_iter_specs"      (* micromega plugin *)
-| "zify_op"      (* micromega plugin *)
-| "zify_saturate"      (* micromega plugin *)
-| "zify_iter_let" ltac_expr      (* micromega plugin *)
-| "zify_elim_let"      (* micromega plugin *)
 | "nsatz_compute" one_term      (* nsatz plugin *)
 | "protect_fv" string OPT ( "in" ident )
 | "ring_lookup" ltac_expr0 "[" LIST0 one_term "]" LIST1 one_term      (* ring plugin *)
@@ -1695,15 +1658,10 @@ simple_tactic: [
 | "easy"
 | "exfalso"
 | "inversion_sigma" OPT ( ident OPT ( "as" simple_intropattern ) )
-| "lia"
-| "lra"
-| "nia"
 | "now_show" one_type
-| "nra"
 | "rapply" one_term
 | "tauto"
 | "time_constr" ltac_expr
-| "zify"
 | "assert_fails" ltac_expr3
 | "assert_succeeds" ltac_expr3
 | "clear" "dependent" ident
@@ -1717,7 +1675,6 @@ simple_tactic: [
 | "now" ltac_expr
 | "nsatz" OPT ( "with" "radicalmax" ":=" one_term "strategy" ":=" one_term "parameters" ":=" one_term "variables" ":=" one_term )
 | "ensatz" OPT ( "with" "strategy" ":=" one_term )
-| "psatz" one_term OPT nat_or_var
 | "revert" "dependent" ident
 | "ring" OPT ( "[" LIST1 one_term "]" )
 | "ring_simplify" OPT ( "[" LIST1 one_term "]" ) LIST1 one_term OPT ( "in" ident )

@@ -456,7 +456,6 @@ let write_coq_config_ml install_prefix camlenv coqenv caml_flags caml_version_nu
   pr_li "caml_version_nums" caml_version_nums;
   pr_s "arch" arch;
   pr_b "arch_is_win32" arch_is_win32;
-  pr_s "exec_extension" !exe;
   pr_b "has_natdynlink" hasnatdynlink;
   pr_i32 "vo_version" vo_magic;
   pr_s "browser" browser;

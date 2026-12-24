@@ -21,9 +21,6 @@
    rocq-runtime.plugins.ring
    rocq-runtime.plugins.nsatz
 
-   rocq-runtime.plugins.zify
-   rocq-runtime.plugins.micromega
-
    rocq-runtime.plugins.funind
 
    rocq-runtime.plugins.ssreflect

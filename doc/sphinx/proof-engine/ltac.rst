@@ -2562,7 +2562,7 @@ performance issue.
 
       Backtracking across a :cmd:`Reset Ltac Profile` will not restore the information.
 
-The following example requires the Stdlib library to use the :tacn:`lia` tactic.
+The following example requires the Stdlib library to use the ``lia`` tactic.
 
 .. rocqtop:: reset in extra-stdlib
 

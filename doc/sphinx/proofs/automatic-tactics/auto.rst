@@ -477,7 +477,7 @@ At Rocq startup, only the core database is nonempty and ready to be used immedia
 
 :zarith: lemmas about binary signed integers from the
          directories theories/ZArith. The database also contains
-         high-cost hints that call :tacn:`lia` on equations and
+         high-cost hints that call ``lia`` on equations and
          inequalities in ``nat`` or ``Z``.
 
 :bool: lemmas about booleans, mostly from directory theories/Bool.
