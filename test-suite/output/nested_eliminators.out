@@ -1406,13 +1406,13 @@ Arguments list_all_all_forall A%_type_scope (PA PPA HPPA)%_function_scope
 list_all_all_forall is transparent
 Expands to: Constant nested_eliminators.UnivPoly.list_all_all_forall
 Declared in library nested_eliminators, line 331, characters 2-88
-MRT_ind@{} :
+MRT_ind :
 forall P : MRT -> Prop,
 (forall l : list@{Set} MRT,
  list_all@{Prop ; Set Set} MRT P l -> P (MRTnode l)) ->
 forall m : MRT, P m
 
-MRT_ind is universe polymorphic
+MRT_ind is not universe polymorphic
 Arguments MRT_ind (P MRTnode)%_function_scope m
 MRT_ind is transparent
 Expands to: Constant nested_eliminators.UnivPoly.MRT_ind
@@ -1776,13 +1776,13 @@ Arguments list_all_all_forall A%_type_scope (PA PPA HPPA)%_function_scope
 list_all_all_forall is transparent
 Expands to: Constant nested_eliminators.SortPoly.list_all_all_forall
 Declared in library nested_eliminators, line 420, characters 2-26
-MRT_ind@{} :
+MRT_ind :
 forall P : MRT -> Prop,
 (forall l : list@{Type ; Set Set} MRT,
  list_all@{Type Prop ; Set Set Set} MRT P l -> P (MRTnode l)) ->
 forall m : MRT, P m
 
-MRT_ind is universe polymorphic
+MRT_ind is not universe polymorphic
 Arguments MRT_ind (P MRTnode)%_function_scope m
 MRT_ind is transparent
 Expands to: Constant nested_eliminators.SortPoly.MRT_ind

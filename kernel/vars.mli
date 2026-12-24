@@ -204,12 +204,16 @@ val sort_and_universes_of_constr : ?init:Sorts.Quality.Set.t * Univ.Level.Set.t 
 (** Constant qualities not included in the output. *)
 
 val universes_of_constr : ?init:Univ.Level.Set.t -> constr -> Univ.Level.Set.t
+val universes_of_named_context : ?init:Univ.Level.Set.t -> named_context -> Univ.Level.Set.t
 
 type ('a,'s,'u,'r) univ_visitor = {
   visit_sort : 'a -> 's -> 'a;
   visit_instance : 'a -> 'u -> 'a;
   visit_relevance : 'a -> 'r -> 'a;
+  visit_ref : 'a -> GlobRef.t -> 'a;
 }
+
+val univs_and_qvars_visitor : (Sorts.Quality.Set.t * Univ.Level.Set.t, Sorts.t, Instance.t, Sorts.relevance) univ_visitor
 
 val visit_kind_univs : ('acc, 'sort, 'instance, 'relevance) univ_visitor ->
   'acc ->

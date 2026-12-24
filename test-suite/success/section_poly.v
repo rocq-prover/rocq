@@ -58,7 +58,7 @@ End Foo.
 Check bli@{_}.
 Check bloo@{}.
 
-Check thing@{_ _ _}.
+Check thing@{_ _}.
 
 Section Foo.
 

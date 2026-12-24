@@ -18,20 +18,22 @@ open Cooking
 
 module NamedDecl = Context.Named.Declaration
 
-let lift_univs info univ_hyps = function
-  | Monomorphic ->
-    assert (UVars.Instance.is_empty univ_hyps);
-    info, univ_hyps, Monomorphic
-  | Polymorphic auctx ->
-    let info, (qn, un), auctx = lift_poly_univs info auctx in
-    let univ_hyps =
-      let open UVars.Instance in
-      let qs, us = to_array univ_hyps in
-      let qs = Array.sub qs 0 (Array.length qs - qn) in
-      let us = Array.sub us 0 (Array.length us - un) in
-      of_array (qs,us)
-    in
-    info, univ_hyps, Polymorphic auctx
+(* The section universe contexts of a declaration once the innermost
+   section is closed: its context is the one being discharged *)
+let pop_section_univ_ctx = function
+  | [] -> []
+  | _ :: outer -> outer
+
+let lift_univs info univ_hyps auctx =
+  let info, (qn, un), auctx = lift_poly_univs info auctx in
+  let univ_hyps =
+    let open UVars.Instance in
+    let qs, us = to_array univ_hyps in
+    let qs = Array.sub qs 0 (Array.length qs - qn) in
+    let us = Array.sub us 0 (Array.length us - un) in
+    of_array (qs,us)
+  in
+  info, univ_hyps, auctx
 
 (********************************)
 (* Discharging opaque proof terms *)
@@ -73,13 +75,14 @@ let cook_constant env info cb =
   let hyps = List.filter (fun d -> not (Id.Set.mem (NamedDecl.get_id d) names)) cb.const_hyps in
   {
     const_hyps = hyps;
+    const_univ_ctx = pop_section_univ_ctx cb.const_univ_ctx;
     const_univ_hyps = univ_hyps;
     const_body = body;
     const_type = typ;
     const_aliasing = (assert (Option.is_empty cb.const_aliasing); None);
     const_body_code = ();
     const_universes = univs;
-    const_relevance =  lift_relevance info cb.const_relevance;
+    const_relevance = lift_relevance info cb.const_relevance;
     const_inline_code = cb.const_inline_code;
     const_typing_flags = cb.const_typing_flags;
     const_def_height = Some (Environ.constant_definitional_height env body);
@@ -159,8 +162,20 @@ let cook_one_ind info cache ~params mip =
   }
 
 let cook_inductive info mib =
-  let info, univ_hyps, mind_universes = lift_univs info mib.mind_univ_hyps mib.mind_universes in
-  let cache = create_cache info in
+  let info, cache, univ_hyps, mind_universes =
+    match mib.mind_universes with
+    | Template {template_param_arguments=levels; template_context; template_concl; template_defaults;} ->
+      let cache = create_cache info in
+      let sec_levels = List.make (Context.Rel.nhyps (rel_context_of_cooking_cache cache)) None in
+      let levels = List.rev_append sec_levels levels in
+      assert (UVars.Instance.is_empty mib.mind_univ_hyps);
+      info, cache, mib.mind_univ_hyps,
+      Template {template_param_arguments=levels; template_context; template_concl; template_defaults}
+    | Polymorphic univs ->
+      let info, univ_hyps, univs = lift_univs info mib.mind_univ_hyps univs in
+      let cache = create_cache info in
+      info, cache, univ_hyps, Polymorphic univs
+  in
   let nnewparams = Context.Rel.nhyps (rel_context_of_cooking_cache cache) in
   let mind_params_ctxt = cook_rel_context cache mib.mind_params_ctxt in
   let mind_packets = Array.map (cook_one_ind info cache ~params:mib.mind_params_ctxt) mib.mind_packets in
@@ -181,24 +196,17 @@ let cook_inductive info mib =
       in
       Some (Array.append newvariance variance), Some sec_variance
   in
-  let mind_template = match mib.mind_template with
-  | None -> None
-  | Some {template_param_arguments=levels; template_context; template_concl; template_defaults;} ->
-      let sec_levels = List.make (Context.Rel.nhyps (rel_context_of_cooking_cache cache)) None in
-      let levels = List.rev_append sec_levels levels in
-      Some {template_param_arguments=levels; template_context; template_concl; template_defaults}
-  in
   {
     mind_packets;
     mind_aliasing = (assert (Option.is_empty mib.mind_aliasing); None);
     mind_finite = mib.mind_finite;
     mind_hyps;
+    mind_univ_ctx = pop_section_univ_ctx mib.mind_univ_ctx;
     mind_univ_hyps = univ_hyps;
     mind_nparams = mib.mind_nparams + nnewparams;
     mind_nparams_rec = mib.mind_nparams_rec + nnewparams;
     mind_params_ctxt;
     mind_universes;
-    mind_template;
     mind_variance;
     mind_sec_variance;
     mind_private = mib.mind_private;

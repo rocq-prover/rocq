@@ -107,20 +107,22 @@ let check_polymorphic_universes env ctxT ctx =
     UGraph.check_constraints ucst (Environ.universes env) &&
     QGraph.check_constraints qcst (Environ.qualities env)
 
-let check_universes error env u1 u2 =
-  match u1, u2 with
-  | Monomorphic, Monomorphic -> env
-  | Polymorphic auctx1, Polymorphic auctx2 ->
-    if not (check_polymorphic_universes env auctx2 auctx1) then
-      error (IncompatibleUnivConstraints { env; got = auctx1; expect = auctx2; } )
-    else
-      let () = Environ.check_ucontext (UVars.AbstractContext.repr auctx2) env in
-      let env = Environ.push_context ~strict:false (UVars.AbstractContext.repr auctx2) env in
-      env
-  | Monomorphic, Polymorphic _ -> error (PolymorphicStatusExpected true)
-  | Polymorphic _, Monomorphic -> error (PolymorphicStatusExpected false)
+let check_universes error env auctx1 auctx2 =
+  if not (check_polymorphic_universes env auctx2 auctx1) then
+    error (IncompatibleUnivConstraints { env; got = auctx1; expect = auctx2; } )
+  else
+    let () = Environ.check_ucontext (UVars.AbstractContext.repr auctx2) env in
+    let env = Environ.push_context ~strict:false (UVars.AbstractContext.repr auctx2) env in
+    env
 
-let check_template error _env t1 t2 = match t1, t2 with
+let check_ind_universes error env u1 u2 =
+  match u1, u2 with
+  | Template _u1, Template _u2 -> env
+  | Polymorphic u1, Polymorphic u2 -> check_universes error env u1 u2
+  | Template _, Polymorphic _ -> error (PolymorphicStatusExpected true)
+  | Polymorphic _, Template _ -> error (PolymorphicStatusExpected false)
+
+let _check_template error _env t1 t2 = match t1, t2 with
 | None, None | Some _, Some _ -> ()
 | None, Some _ -> error (TemplateStatusExpected true)
 | Some _, None -> error (TemplateStatusExpected false)
@@ -184,8 +186,7 @@ let check_inductive (cst, ustate) trace env mp1 l info1 mp2 mib2 subst1 subst2 =
   in
 
   let () = check_private error mib1.mind_private mib2.mind_private in
-  let env = check_universes error env mib1.mind_universes mib2.mind_universes in
-  let () = check_template error env mib1.mind_template mib2.mind_template in
+  let env = check_ind_universes error env mib1.mind_universes mib2.mind_universes in
   let () = check_variance error mib1.mind_variance mib2.mind_variance in
   let inst = make_abstract_instance (Declareops.inductive_polymorphic_context mib1) in
   let mib2 =  Declareops.subst_mind_body subst2 mib2 in
