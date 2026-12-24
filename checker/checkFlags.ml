@@ -16,7 +16,6 @@ type unsafe_flags = {
   unguarded : bool;
   nonpositive : bool;
   typeintype : bool;
-  badelims : bool;
   indices_nomatter : bool;
   uip : bool;
 }
@@ -32,12 +31,11 @@ let flags_are_safe ~isind flags =
     unguarded = not flags.check_guarded;
     nonpositive = not flags.check_positive && Option.has_some isind;
     typeintype = not flags.check_universes;
-    badelims = not flags.check_eliminations;
     indices_nomatter;
     uip = flags.allow_uip && Option.has_some isind;
   }
   in
-  if unsafe.unguarded || unsafe.nonpositive || unsafe.typeintype || unsafe.badelims ||
+  if unsafe.unguarded || unsafe.nonpositive || unsafe.typeintype ||
      indices_nomatter || unsafe.uip
   then Some unsafe
   else None
@@ -50,7 +48,6 @@ let set_local_flags flags env =
     check_guarded = flags.check_guarded;
     check_positive = flags.check_positive;
     check_universes = flags.check_universes;
-    check_eliminations = flags.check_eliminations;
     conv_oracle = flags.conv_oracle;
     share_reduction = flags.share_reduction;
     cache_conversion = flags.cache_conversion;

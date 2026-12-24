@@ -112,7 +112,6 @@ let compute_elim_squash ?(is_real_arg=false) env u info =
           then { info with record_arg_info = HasRelevantArg }
           else { info with record_arg_info = MaybeRelevantArg }
   in
-  if Environ.ignore_elim_constraints env then info else
   let indu = info.ind_univ in
 
   if not @@ UGraph.check_leq (universes env) (Sorts.univ_of_sort u) (Sorts.univ_of_sort indu) then
@@ -236,7 +235,7 @@ module NotPrimRecordReason = struct
 end
 
 (* Checks whether the record can have primitive projections, and if so, whether it has eta *)
-let check_record env ~ignore_elim data =
+let check_record env data =
   let open NotPrimRecordReason in
   List.fold_left (fun res (_, (indices, splayed_lc), info, _) ->
       if not (List.is_empty indices) then
@@ -266,7 +265,6 @@ let check_record env ~ignore_elim data =
         match res with
         | Some reason -> Result.Error reason
         | None -> (* Otherwise, we allow primitive projections but check if it has eta *)
-            if ignore_elim then Result.Ok AlwaysEta else
             match info.record_arg_info with
             | HasRelevantArg -> Result.Ok AlwaysEta
             | MaybeRelevantArg ->
@@ -543,7 +541,7 @@ let typecheck_inductive env ~sec_univs (mie:mutual_inductive_entry) =
           raise (InductiveError (env_ar_par, BadEntry))
       in
       (* We check if it can actually have primitive projections & eta *)
-      match check_record env_ar_par ~ignore_elim:(Environ.ignore_elim_constraints env_ar_par) data with
+      match check_record env_ar_par data with
       | Result.Ok has_eta ->
         let has_eta = match mie.mind_entry_finite with
           | BiFinite -> has_eta

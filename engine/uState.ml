@@ -548,7 +548,6 @@ let merge ~into:uctx uctx' =
       Level.Set.fold (fun u g -> UGraph.add_universe u ~strict:false g) newus g
     in
     let fail_union s q1 q2 =
-      if QGraph.ignore_constraints (QState.elims uctx.sort_variables) then s else
       CErrors.user_err
         Pp.(str "Could not merge universe contexts: could not unify" ++ spc() ++
            Quality.raw_pr q1 ++ strbrk " and " ++ Quality.raw_pr q2 ++ str ".")
@@ -782,10 +781,7 @@ let warn_template uctx csts =
     do_warn_template (uctx,csts)
 
 let unify_quality c s1 s2 l =
-  let fail () =
-    if QGraph.ignore_constraints (QState.elims l.local_sorts) then l.local_sorts else
-    sort_inconsistency (get_constraint c) s1 s2
-  in
+  let fail () = sort_inconsistency (get_constraint c) s1 s2 in
   { l with
     local_sorts = QState.unify_quality ~fail
         c (Sorts.quality s1) (Sorts.quality s2) l.local_sorts;
@@ -954,8 +950,6 @@ let process_constraints uctx cstrs =
   let unify_universes cst local =
     try unify_universes cst local
     with
-      | SortInconsistency e
-        when QGraph.ignore_constraints (QState.elims local.local_sorts) -> local
       | SortInconsistency e as exn ->
         let info = Exninfo.info exn in
         Exninfo.iraise (UGraph.UniverseInconsistency e, info)
