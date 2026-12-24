@@ -196,6 +196,16 @@ module DupMap = CMap.Make(DupOrd)
   seen at this level.
 *)
 
+module RefTable = Hashtbl.Make(
+struct
+  type t = kind * KerName.t * global
+  let equal (k1, kn1, r1) (k2, kn2, r2) =
+    k1 == k2 && KerName.equal kn1 kn2 &&
+    GlobRef.UserOrd.equal r1.glob r2.glob && InfvInst.equal r1.inst r2.inst
+  let hash (k, kn, r) =
+    Hashset.Combine.combine3 (Hashtbl.hash k) (KerName.hash kn) (GlobRef.UserOrd.hash r.glob)
+end)
+
 type visible_layer = { mp : ModPath.t;
                        params : MBId.t list;
                        content : Id.t KMap.t; }
@@ -226,6 +236,7 @@ type t = {
   table : Table.t;
   state : state ref;
   visibility : visible_layer ref list;
+  printed : string RefTable.t;
   modular : modular option;
   (* fields below are read-only *)
   library : bool;
@@ -257,6 +268,7 @@ let make ~modular ~library ~keywords () = {
   keywords;
   phase = Impl;
   visibility = [];
+  printed = RefTable.create 97;
 }
 
 let get_table s = s.table
@@ -279,7 +291,9 @@ let set_phase s phase = { s with phase }
 
 let with_visibility s mp mps k =
   let v = ref { mp = mp; params = mps; content = KMap.empty } in
+  let () = RefTable.clear s.printed in
   let ans = k { s with visibility = v :: s.visibility } in
+  let () = RefTable.clear s.printed in
   (* we save the 1st-level-content of MPfile for later use *)
   let () =
     if s.phase == Impl then match mp, s.modular with
@@ -291,7 +305,16 @@ let with_visibility s mp mps k =
 
 let add_visible s ks l = match s.visibility with
 | [] -> assert false
-| v :: r -> v := { !v with content = KMap.add ks l !v.content }
+| v :: _ ->
+  match KMap.find_opt ks !v.content with
+  | Some l' when Id.equal l l' -> ()
+  | Some _ | None ->
+    let () = RefTable.clear s.printed in
+    v := { !v with content = KMap.add ks l !v.content }
+
+let get_printed s key = RefTable.find_opt s.printed key
+
+let add_printed s key ans = RefTable.replace s.printed key ans
 
 let get_visible s =
   List.map (!) s.visibility
@@ -698,7 +721,7 @@ let pp_haskell_gen table k mp rls = match rls with
 
 (* Main name printing function for a reference *)
 
-let pp_global_with_key table k key r =
+let pp_global_with_key_uncached table k key r =
   let ls = ref_renaming table (k,r) in
   assert (List.length ls > 1);
   let s = List.hd ls in
@@ -718,6 +741,18 @@ let pp_global_with_key table k key r =
       (* Modular extraction to external languages is qualified as in Haskell *)
       | External _ ->
         if State.get_modular table then pp_haskell_gen table k mp rls else unquote s
+
+let pp_global_with_key table k key r =
+  match State.get_printed table (k, key, r) with
+  | Some ans -> ans
+  | None ->
+    let ans = pp_global_with_key_uncached table k key r in
+    let is_bound mp = is_mp_bound (base_mp mp) in
+    let () =
+      if not (is_bound (modpath_of_r r) || is_bound (KerName.modpath key)) then
+        State.add_printed table (k, key, r) ans
+    in
+    ans
 
 let pp_global table k r =
   pp_global_with_key table k (repr_of_r r) r
