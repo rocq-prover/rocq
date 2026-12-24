@@ -91,7 +91,7 @@ GRAMMAR EXTEND Gram
     ] ]
   ;
   for_each_goal:
-    [ RIGHTA [ ta = ltac_expr; "|"; tg = for_each_goal -> { let (first,last) = tg in (ta::first, last) }
+    [ [ ta = ltac_expr; "|"; tg = for_each_goal -> { let (first,last) = tg in (ta::first, last) }
       | ta = ltac_expr; ".."; l = tactic_then_last -> { ([], Some (ta, l)) }
       | ".."; l = tactic_then_last -> { ([], Some (CAst.make ~loc (TacId []), l)) }
       | ta = ltac_expr -> { ([ta], None) }
@@ -104,13 +104,13 @@ GRAMMAR EXTEND Gram
   [ [ "[" ; l = OPT">" -> { if Option.is_empty l then true else false } ] ]
   ;
   ltac_expr:
-    [ "5" RIGHTA
+    [ "5"
       [ ]
-    | "4" LEFTA
-      [ ta0 = ltac_expr; ";"; ta1 = ltac_expr -> { CAst.make ~loc (TacThen (ta0,ta1)) }
+    | "4"
+      [ ta0 = ltac_expr; ";"; ta1 = NEXT -> { CAst.make ~loc (TacThen (ta0,ta1)) }
       | ta0 = ltac_expr; ";"; l = tactic_then_locality; tg = for_each_goal; "]" -> {
           mk_tacthen ~loc ta0 l tg } ]
-    | "3" RIGHTA
+    | "3"
       [ IDENT "try"; ta = ltac_expr -> { CAst.make ~loc (TacTry ta) }
       | IDENT "do"; n = nat_or_var; ta = ltac_expr -> { CAst.make ~loc (TacDo (n,ta)) }
       | IDENT "timeout"; n = nat_or_var; ta = ltac_expr -> { CAst.make ~loc (TacTimeout (n,ta)) }
@@ -125,15 +125,15 @@ GRAMMAR EXTEND Gram
         { CAst.make ~loc (TacAbstract (tc,Some s)) }
       | IDENT "only"; sel = goal_selector; ":"; ta = ltac_expr -> { CAst.make ~loc (TacSelect (sel, ta)) } ]
 (*End of To do*)
-    | "2" RIGHTA
+    | "2"
       [ ta0 = ltac_expr; "+"; ta1 = ltac_expr -> { CAst.make ~loc (TacOr (ta0,ta1)) }
       | IDENT "tryif" ; ta = ltac_expr ;
               "then" ; tat = ltac_expr ;
               "else" ; tae = ltac_expr -> { CAst.make ~loc (TacIfThenCatch (ta,tat,tae)) }
       | ta0 = ltac_expr; "||"; ta1 = ltac_expr -> { CAst.make ~loc (TacOrelse (ta0,ta1)) } ]
-    | "1l" LEFTA
+    | "1l"
       [ ]
-    | "1" RIGHTA
+    | "1"
       [ "fun"; it = LIST1 input_fun ; "=>"; body = ltac_expr LEVEL "5" ->
           { CAst.make ~loc (TacFun (it,body)) }
       | "let"; isrec = [IDENT "rec" -> { true } | -> { false } ];

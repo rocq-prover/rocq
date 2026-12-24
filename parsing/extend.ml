@@ -11,7 +11,7 @@
 (** Entry keys for constr notations *)
 
 type production_position =
-  | BorderProd of Constrexpr.side * Gramlib.Gramext.g_assoc option
+  | BorderProd of Constrexpr.side * Notationextern.g_assoc option
   | InternalProd
 
 let side_eq s1 s2 =
@@ -23,7 +23,7 @@ let side_eq s1 s2 =
 let production_position_eq pos1 pos2 =
   match pos1, pos2 with
   | BorderProd (s1,a1), BorderProd (s2,a2) ->
-    side_eq s1 s2 && Option.equal Gramlib.Gramext.g_assoc_eq a1 a2
+    side_eq s1 s2 && Option.equal Notationextern.g_assoc_eq a1 a2
   | InternalProd, InternalProd -> true
   | (BorderProd _ | InternalProd), _ -> false
 

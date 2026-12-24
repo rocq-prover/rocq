@@ -89,7 +89,7 @@ module Vernac_ =
       ] in
       (* NB ignore_kw doesn't matter, no potential keywords here *)
       Procq.(grammar_extend ~ignore_kw:true main_entry
-               (Fresh (Gramlib.Gramext.First, [None, None, rule])))
+               (Fresh (Gramlib.Grammar.First, [None, rule])))
 
     let select_command_entry spec =
       match spec with
