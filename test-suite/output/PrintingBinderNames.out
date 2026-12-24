@@ -1,0 +1,33 @@
+demo : forall n : nat, n = n -> True
+
+demo is not universe polymorphic
+Arguments demo n%_nat_scope H
+Expands to: Constant PrintingBinderNames.demo
+Declared in library PrintingBinderNames, line 2, characters 6-10
+named = fun (n : nat) (_ : n = n) => I
+     : forall n : nat, n = n -> True
+
+Arguments named n%_nat_scope H
+demo : forall (n : nat) (H : n = n), True
+
+demo is not universe polymorphic
+Arguments demo n%_nat_scope H
+Expands to: Constant PrintingBinderNames.demo
+Declared in library PrintingBinderNames, line 2, characters 6-10
+named =
+fun (n : nat) (H : n = n) => I
+     : forall (n : nat) (H : n = n), True
+
+Arguments named n%_nat_scope H
+forall n : nat, n = n -> True
+     : Prop
+fun _ : nat => 0
+     : nat -> nat
+forall (n : nat) (H : n = n) (n0 : nat), n0 = n0
+     : Prop
+demo : forall n : nat, n = n -> True
+
+demo is not universe polymorphic
+Arguments demo n%_nat_scope H
+Expands to: Constant PrintingBinderNames.demo
+Declared in library PrintingBinderNames, line 2, characters 6-10

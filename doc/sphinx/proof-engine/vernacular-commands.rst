@@ -596,6 +596,18 @@ Requests to the environment
 Printing flags
 -------------------------------
 
+.. flag:: Printing Unused Binder Names
+
+   Preserve existing names of :g:`forall` and :g:`fun` binders, even when the bound variable does not occur in the body. This flag is off by default.
+
+   .. rocqtop:: all
+
+      Axiom demo : forall (n : nat) (H : n = n), True.
+      About demo.
+      Set Printing Unused Binder Names.
+      About demo.
+      Unset Printing Unused Binder Names.
+
 .. flag:: Fast Name Printing
 
    When this :term:`flag` is turned on, Rocq uses an asymptotically faster algorithm for the
