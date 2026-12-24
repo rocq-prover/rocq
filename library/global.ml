@@ -194,10 +194,7 @@ let body_of_constant_body access cb =
   | Undef _ | Primitive _ | Symbol _ ->
      None
   | Def c ->
-    let u = match cb.const_universes with
-    | Monomorphic -> Opaqueproof.PrivateMonomorphic ()
-    | Polymorphic auctx -> Opaqueproof.PrivatePolymorphic Univ.ContextSet.empty
-    in
+    let u = Opaqueproof.PrivatePolymorphic Univ.ContextSet.empty in
     Some (c, u, Declareops.constant_polymorphic_context cb)
   | OpaqueDef o ->
     let c, u = force_proof access o in

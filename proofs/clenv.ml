@@ -107,7 +107,7 @@ let get_template env sigma c =
   match EConstr.destRef sigma hd with
   | ConstructRef (ind, i), u when Environ.template_polymorphic_ind ind env ->
     let (mib, mip) = Inductive.lookup_mind_specif env ind in
-    let templ = match mib.Declarations.mind_template with
+    let templ = match Declareops.inductive_template mib with
     | None -> assert false
     | Some t -> t.template_param_arguments
     in
@@ -124,7 +124,7 @@ let get_type_of_with_metas ~metas env sigma c =
 
 let refresh_template_constraints ~metas env sigma ind c =
   let mib = Environ.lookup_mind (fst ind) env in
-  let ctx = (Option.get mib.mind_template).template_context in
+  let ctx = (Option.get (Declareops.inductive_template mib)).template_context in
   let cstrs0 = UVars.UContext.constraints @@ UVars.AbstractContext.repr ctx in
   if PConstraints.is_empty cstrs0 then sigma
   else
