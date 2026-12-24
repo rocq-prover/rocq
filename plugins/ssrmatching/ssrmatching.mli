@@ -102,7 +102,10 @@ val interp_cpattern :
 type occ = (bool * int list) option
 
 (** [subst e us p t i]. [i] is the number of binders
-    traversed so far, [p] the term from the pattern, [t] the matched one.
+    traversed so far, [p] the term from the pattern, [t] the matched one
+    (a subterm of the traversed term, or the value of [X] for [X in T]
+    patterns). [p] mentions the universes of the pattern, which are related
+    to the ones of [t] only by the constraints of the match.
     [us] is the current universe state, which includes the universe
     constraints of the match. The callback returns the substituted term
     together with an extension of [us], which is threaded through the
