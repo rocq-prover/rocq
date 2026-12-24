@@ -236,6 +236,9 @@ let get_close_seq tags =
 
 let diff_tag_stack = ref []  (* global, just like std_ft *)
 
+(* the subterm path tags (see Ppconstr) carry no style *)
+let is_path_tag tag = CString.is_prefix "path:" tag
+
 (** Not thread-safe. We should put a lock somewhere if we print from
     different threads. Do we? *)
 let make_style_stack () =
@@ -246,6 +249,7 @@ let make_style_stack () =
   | st :: _ -> st
   in
   let open_tag = function
+    | Format.String_tag tag when is_path_tag tag -> ""
     | Format.String_tag tag ->
       let (tpfx, ttag) = split_tag tag in
       if tpfx = end_pfx then "" else
@@ -263,6 +267,7 @@ let make_style_stack () =
     | _ -> Terminal.eval default_style
   in
   let close_tag = function
+    | Format.String_tag tag when is_path_tag tag -> ""
     | Format.String_tag tag ->
       let (tpfx, _) = split_tag tag in
       if tpfx = start_pfx then "" else begin
@@ -280,8 +285,19 @@ let make_style_stack () =
   let clear () = style_stack := [] in
   open_tag, close_tag, clear
 
+(* Subterm paths: with Set Debug "subterm-paths" the terminal shows the
+   path tags (see Ppconstr) as text, <o> and </o> around a box tagged with
+   the offset o, with zero width (the layout is the one without them);
+   otherwise it ignores them. *)
+let debug_subterm_paths, _ = CDebug.create_full ~name:"subterm-paths" ()
+
+let path_offset tag = String.sub tag 5 (String.length tag - 5)
+
 let make_printing_functions () =
   let print_prefix ft = function
+    | Format.String_tag tag when is_path_tag tag ->
+      if CDebug.get_flag debug_subterm_paths then
+        Format.pp_print_as ft 0 ("<" ^ path_offset tag ^ ">")
     | Format.String_tag tag ->
       let (tpfx, ttag) = split_tag tag in
       if tpfx <> end_pfx then
@@ -290,6 +306,9 @@ let make_printing_functions () =
     | _ -> ()
   in
   let print_suffix ft = function
+    | Format.String_tag tag when is_path_tag tag ->
+      if CDebug.get_flag debug_subterm_paths then
+        Format.pp_print_as ft 0 ("</" ^ path_offset tag ^ ">")
     | Format.String_tag tag ->
       let (tpfx, ttag) = split_tag tag in
       if tpfx <> start_pfx then
