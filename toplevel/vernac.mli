@@ -31,6 +31,9 @@ end
 val process_expr : state:State.t -> Vernacexpr.vernac_control -> State.t
 
 (** [load_vernac sid file] Loads [file] on top of [sid].
-    Callers are expected to handle and print errors in form of exceptions. *)
-val load_vernac : ?beautify:bool -> check:bool ->
+    Callers are expected to handle and print errors in form of exceptions.
+    With [~command_relative_locations:true], the locations of each command
+    are counted from the start of that command ({!Loc.set_command_origin});
+    the location of an exception that escapes is given in the file. *)
+val load_vernac : ?beautify:bool -> ?command_relative_locations:bool -> check:bool ->
   state:State.t -> ?source:Loc.source -> string -> State.t

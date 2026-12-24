@@ -119,6 +119,53 @@ let get_current_command_loc () = !current_command_loc
 
 let set_current_command_loc v = current_command_loc := v
 
+(** Command-relative locations *)
+
+type origin = { origin_line_nb : int; origin_bol_pos : int; origin_bp : int }
+
+let origin_of loc =
+  { origin_line_nb = loc.line_nb; origin_bol_pos = loc.bol_pos; origin_bp = loc.bp }
+
+(* The first line of the command starts at the command: on it the
+   beginning of the line is position 0. *)
+let relative_to o loc =
+  let line n = n - o.origin_line_nb + 1 in
+  let bol n b = if Int.equal n o.origin_line_nb then 0 else b - o.origin_bp in
+  { loc with
+    line_nb = line loc.line_nb;
+    bol_pos = bol loc.line_nb loc.bol_pos;
+    line_nb_last = line loc.line_nb_last;
+    bol_pos_last = bol loc.line_nb_last loc.bol_pos_last;
+    bp = loc.bp - o.origin_bp;
+    ep = loc.ep - o.origin_bp;
+  }
+
+let absolute_from o loc =
+  let line n = n + o.origin_line_nb - 1 in
+  let bol n b = if Int.equal n 1 then o.origin_bol_pos else b + o.origin_bp in
+  { loc with
+    line_nb = line loc.line_nb;
+    bol_pos = bol loc.line_nb loc.bol_pos;
+    line_nb_last = line loc.line_nb_last;
+    bol_pos_last = bol loc.line_nb_last loc.bol_pos_last;
+    bp = loc.bp + o.origin_bp;
+    ep = loc.ep + o.origin_bp;
+  }
+
+let command_origin = ref None
+
+let set_command_origin v = command_origin := v
+
+let get_command_origin () = !command_origin
+
+let to_source loc = match !command_origin with
+  | Some (fname, o) when loc.fname = fname -> absolute_from o loc
+  | Some _ | None -> loc
+
+let offset_to_source n = match !command_origin with
+  | Some (_, o) -> n + o.origin_bp
+  | None -> n
+
 let pr_use_dp loc = let open Pp in
   match loc.fname with
   | ToplevelInput ->

@@ -19,6 +19,7 @@ and ('e, 'a) node =
 
 val make : ('e -> 'a option) -> ('e, 'a) t
 val force : 'e -> ('e, 'a) t -> unit
+val map_forced : ('a -> 'a) -> ('e, 'a) t -> unit
 
 end =
 struct
@@ -42,6 +43,12 @@ let force e s = match s.data with
     let next = { data = gen } in
     s.data <- Cons (x, next)
 
+let rec map_forced f s = match s.data with
+| Nil | Gen _ -> ()
+| Cons (x, next) ->
+  s.data <- Cons (f x, next);
+  map_forced f next
+
 end
 
 (** Streams equipped with a (non-canonical) location function *)
@@ -50,13 +57,46 @@ type ('e, 'a) t = {
   mutable strm : ('e, 'a * Loc.t) Stream.t;
   mutable loc : Loc.t;
   mutable count : int;
+  origin : Loc.origin option ref;
+  (* When set, the locations of the elements are counted from it,
+     see [reset_loc]. *)
 }
 
 type position = Position : int * Loc.t * ('e, 'a * Loc.t) Stream.t -> position
 
 let from ?(loc=Loc.(initial ToplevelInput)) f =
+  let origin = ref None in
+  let f e = match !origin with
+  | None -> f e
+  | Some o ->
+    match f e with
+    | None -> None
+    | Some (x, loc) -> Some (x, Loc.relative_to o loc)
+    | exception exn ->
+      let exn, info = Exninfo.capture exn in
+      let info = match Loc.get_loc info with
+      | None -> info
+      | Some loc -> Loc.add_loc info (Loc.relative_to o loc)
+      in
+      Exninfo.iraise (exn, info)
+  in
   let strm = Stream.make f in
-  { strm; loc; count = 0; }
+  { strm; loc; count = 0; origin }
+
+let reset_loc e s =
+  let () = Stream.force e s.strm in
+  match s.strm.Stream.data with
+  | Stream.Nil | Stream.Gen _ -> None
+  | Stream.Cons ((_, loc), _) ->
+    let absolute = match !(s.origin) with
+    | None -> fun loc -> loc
+    | Some o -> Loc.absolute_from o
+    in
+    let o = Loc.origin_of (absolute loc) in
+    let () = Stream.map_forced (fun (x, loc) -> (x, Loc.relative_to o (absolute loc))) s.strm in
+    let () = s.origin := Some o in
+    let () = s.loc <- Loc.initial loc.Loc.fname in
+    Some o
 
 let count s = s.count
 

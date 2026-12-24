@@ -25,6 +25,8 @@ type t =
   ; glob_out    : glob_output option
 
   ; output_context : bool
+
+  ; command_relative_locations : bool
   }
 
 let default =
@@ -38,6 +40,8 @@ let default =
   ; glob_out = None
 
   ; output_context = false
+
+  ; command_relative_locations = false
   }
 
 let depr opt =
@@ -105,6 +109,8 @@ let parse arglist : t =
         | "-output-context" ->
           { oval with output_context = true }
         |"-beautify" -> { oval with beautify = true }
+        |"-command-relative-locations" ->
+          { oval with command_relative_locations = true }
         (* Output filename *)
         | "-o" ->
           { oval with compilation_output_name = Some (next ()) }

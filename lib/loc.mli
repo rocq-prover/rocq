@@ -98,3 +98,40 @@ val pr_use_dp : t -> Pp.t
 val get_current_command_loc : unit -> t option
 
 val set_current_command_loc : t option -> unit
+
+(** {5 Command-relative locations}
+
+    Under the option [-command-relative-locations] of [rocq compile],
+    the parser counts the locations of a command from the start of that
+    command: its first token is at position 0, on line 1, at column 0.
+    The locations stored in the library then depend only on the text of
+    their own command. *)
+
+(** Where a command starts in its file: the line, the position of the
+    beginning of that line, and the position of its first token. *)
+type origin = { origin_line_nb : int; origin_bol_pos : int; origin_bp : int }
+
+(** [origin_of loc] is the origin of a command whose first token is at [loc]. *)
+val origin_of : t -> origin
+
+(** [relative_to o loc] counts [loc] from the origin [o]. *)
+val relative_to : origin -> t -> t
+
+(** [absolute_from o loc] is the inverse of [relative_to o]. *)
+val absolute_from : origin -> t -> t
+
+(** Set by the compile loop, under [-command-relative-locations]: the
+    file being compiled and the origin of its current command. *)
+val set_command_origin : (source * origin) option -> unit
+
+val get_command_origin : unit -> (source * origin) option
+
+(** [to_source loc] is the place of [loc] in its file, for printing and
+    for the files written for other tools. A location of the file being
+    compiled under [-command-relative-locations] is taken relative to the
+    current command; any other location is returned as is. *)
+val to_source : t -> t
+
+(** [offset_to_source n] is [to_source] for a character position [n] of
+    the file being compiled. *)
+val offset_to_source : int -> int

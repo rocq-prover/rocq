@@ -37,6 +37,8 @@ type t =
   ; glob_out    : glob_output option
 
   ; output_context : bool
+
+  ; command_relative_locations : bool
   }
 
 val default : t

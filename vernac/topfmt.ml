@@ -377,7 +377,7 @@ let in_phase ~phase f x =
     Exninfo.iraise iexn
 
 let pr_loc loc =
-  Loc.pr loc ++ str ":"
+  Loc.pr (Loc.to_source loc) ++ str ":"
 
 let pr_phase ?loc () =
   match !default_phase, loc with
@@ -445,7 +445,7 @@ let pr_cmd_header com =
         | x -> x
       ) s
   in
-  let (start,stop) = Option.cata Loc.unloc (0,0) com.CAst.loc in
+  let (start,stop) = Option.cata (fun loc -> Loc.unloc (Loc.to_source loc)) (0,0) com.CAst.loc in
   let safe_pr_vernac x =
     try Ppvernac.pr_vernac x
     with e -> str (Printexc.to_string e) in
