@@ -1146,23 +1146,22 @@ let intern_reference qid =
   in
   Smartlocate.global_of_extended_global r
 
-let intern_sort_name ~local_univs = function
-  | CSProp -> GSProp
-  | CProp -> GProp
-  | CSet -> GSet
-  | CRawType u -> GRawUniv u
-  | CType qid ->
+let intern_ground_level ~local_univs = function
+  | CLevelZero -> GLevelZero
+  | CRawLevel u -> GRawLevel u
+  | CLevelAnon loc -> GLocalLevel (CAst.make ?loc Anonymous)
+  | CLevel qid ->
     let is_id = qualid_is_ident qid in
     let local = if not is_id then None
       else Id.Map.find_opt (qualid_basename qid) (snd local_univs.bound)
     in
     match local with
-    | Some u -> GUniv u
+    | Some u -> GLevel u
     | None ->
-      try GUniv (Univ.Level.make (Nametab.locate_universe qid))
+      try GLevel (Univ.Level.make (Nametab.locate_universe qid))
       with Not_found ->
         if is_id && local_univs.unb_univs
-        then GLocalUniv (CAst.make ?loc:qid.loc (qualid_basename qid))
+        then GLocalLevel (CAst.make ?loc:qid.loc (Name (qualid_basename qid)))
         else
           CErrors.user_err ?loc:qid.loc Pp.(str "Undeclared universe " ++ pr_qualid qid ++ str".")
 
@@ -1186,15 +1185,23 @@ let intern_quality ~local_univs = function
         else
           CErrors.user_err ?loc:qid.loc Pp.(str "Undeclared quality " ++ pr_qualid qid ++ str".")
 
-let intern_sort ~local_univs (q,l) =
-  Option.map (intern_quality ~local_univs) q,
-  map_glob_sort_gen (List.map (on_fst (intern_sort_name ~local_univs))) l
+let intern_level ~local_univs l = List.map (on_fst (intern_ground_level ~local_univs)) l
+
+let intern_sort ~local_univs = function
+  | CSProp -> GSProp
+  | CProp -> GProp
+  | CSet -> GSet
+  | CType None -> GType (UAnonymous { rigid = UnivRigid })
+  | CType Some l -> GType (UNamed (intern_level ~local_univs l))
+  | CUniv None -> GUniv (None, UAnonymous { rigid = UnivRigid })
+  | CUniv Some (q, l) ->
+    GUniv (Some (intern_quality ~local_univs q), UNamed (intern_level ~local_univs l))
 
 let intern_instance ~local_univs = function
   | None -> None
   | Some i ->
     let qs = List.map (intern_quality ~local_univs) i.univannot_qualities in
-    let us = List.map (map_glob_sort_gen (intern_sort_name ~local_univs)) i.univannot_levels in
+    let us = List.map (intern_level ~local_univs) i.univannot_levels in
     Some {
       qualities = qs;
       extensible_qualities = i.univannot_extensible_qualities;
@@ -1283,11 +1290,19 @@ let find_projection_data c =
   | GRef (GlobRef.ConstRef cst,us) -> Some (cst, us, [], Structure.projection_nparams (Global.env ()) cst)
   | _ -> None
 
-let glob_sort_of_level level gu =
-  match level with
-  | None -> gu
-  | Some (UAnonymous _ as l) -> l
-  | Some UNamed id -> UNamed [id, 0]
+let glob_replace_level lo l =
+  match lo with
+  | None -> l
+  | Some l -> UNamed l
+
+let glob_subst_sort q u = function
+  | GSProp | GProp | GSet as s ->
+    assert (Option.is_empty q && Option.is_empty u); s
+  | GType l ->
+    assert (Option.is_empty q);
+    GType (glob_replace_level u l)
+  | GUniv (q', l) ->
+    GUniv (Option.append q q', glob_replace_level u l)
 
 (* Is it a global reference or a syntactic definition? *)
 let intern_qualid ?(no_secvar=false) qid intern env ntnvars us args =
@@ -1323,13 +1338,22 @@ let intern_qualid ?(no_secvar=false) qid intern env ntnvars us args =
         end
       | Some {extensible_univlevels = true}, GSort _ ->
         user_err ?loc (str "Extensible flag '+' in universe instances is not supported for sort abbreviations")
-      | Some {qualities = qs; univlevels = us}, GSort (gq, gu) ->
+      | Some {qualities = qs; univlevels = us}, GSort s ->
         let q_err () = user_err ?loc (str "Wrong sort instance length, should be <= 1") in
         let q = match qs with [] -> None | [q] -> Some q | _ -> q_err () in
         let u_err () = user_err ?loc (str "Wrong universe instance length, should be <= 1") in
         let u = match us with [] -> None | [u] -> Some u | _ -> u_err () in
-        let gs_has_fixed_level = match gu with UAnonymous _ -> false | UNamed _ -> true in
-        let gs_has_fixed_sort = match gq with Some (GLocalQVar na) -> not (Name.is_anonymous na.v) | _ -> true in
+        let gs_has_fixed_level = match s with
+          | GType UAnonymous _ | GUniv (_, UAnonymous _) -> false
+          | GType UNamed [GLocalLevel na, 0] | GUniv (_, UNamed [GLocalLevel na, 0]) ->
+            not (Name.is_anonymous na.v)
+          | _ -> true in
+        let gs_has_fixed_sort =
+          match s with
+          | GUniv (None, _) -> false
+          | GUniv (Some (GLocalQVar na), _) -> not (Name.is_anonymous na.v)
+          | _ -> true
+        in
         let () = if gs_has_fixed_sort && Option.has_some q then
           (* TODO: add old_level and new_sort to the error message *)
           user_err ?loc (str "Cannot change sort quality of abbreviation " ++ pr_qualid qid)
@@ -1338,7 +1362,7 @@ let intern_qualid ?(no_secvar=false) qid intern env ntnvars us args =
           (* TODO: add old_level and new_sort to the error message *)
           user_err ?loc (str "Cannot change universe level of abbreviation " ++ pr_qualid qid)
         in
-        DAst.make ?loc @@ GSort (q, glob_sort_of_level u gu)
+        DAst.make ?loc @@ GSort (glob_subst_sort q u s)
       | Some _, _ -> err ()
       in
       c, None, args2
@@ -3119,25 +3143,27 @@ let interp_context_evars ?program_mode ?unconstrained_sorts ?poly ?impl_env env 
 (** Local universe and constraint declarations. *)
 
 let known_universe_level_name evd lid =
-  try Evd.universe_of_name evd lid.CAst.v
-  with Not_found ->
-    let u = Nametab.locate_universe (Libnames.qualid_of_lident lid) in
-    Univ.Level.make u
+  match lid.CAst.v with
+  | Anonymous -> raise_notrace Not_found
+  | Name id ->
+    try
+      Evd.universe_of_name evd id
+    with Not_found ->
+      let u = Nametab.locate_universe (Libnames.qualid_of_ident ?loc:lid.CAst.loc id) in
+      Univ.Level.make u
 
 let known_glob_level evd = function
-  | GSProp | GProp ->
-    CErrors.user_err (Pp.str "Universe constraints cannot mention Prop or SProp.")
-  | GSet -> Univ.Level.set
-  | GUniv u -> u
-  | GRawUniv u -> anomaly Pp.(str "Raw universe in known_glob_level.")
-  | GLocalUniv lid ->
+  | GLevelZero -> Univ.Level.set
+  | GLevel l -> l
+  | GRawLevel u -> anomaly Pp.(str "Raw universe in known_glob_level.")
+  | GLocalLevel lid ->
     try known_universe_level_name evd lid
     with Not_found ->
       user_err ?loc:lid.CAst.loc
-        (str "Undeclared universe " ++ Id.print lid.CAst.v)
+        (str "Undeclared universe " ++ Name.print lid.CAst.v)
 
 let interp_known_level evd u =
-  let u = intern_sort_name ~local_univs:{bound = bound_univs evd; unb_univs=false} u in
+  let u = intern_ground_level ~local_univs:{bound = bound_univs evd; unb_univs=false} u in
   known_glob_level evd u
 
 let interp_univ_constraint evd (u,c,v) =

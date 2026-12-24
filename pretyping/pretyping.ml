@@ -169,36 +169,61 @@ let { Goptions.get = is_strict_universe_declarations } =
 
 (** Miscellaneous interpretation functions *)
 
-let universe_level_name evd ({CAst.v=id} as lid) =
-  try evd, Evd.universe_of_name evd id
+let universe_level_name evd CAst.{ v=na; loc } =
+  let name = match na with Name id -> Some id | Anonymous -> None in
+  try
+    match na with
+    | Name id -> evd, Evd.universe_of_name evd id
+    | Anonymous -> raise_notrace Not_found
   with Not_found ->
-    if not (is_strict_universe_declarations ()) then
-      new_univ_level_variable ?loc:lid.CAst.loc ~name:id univ_rigid evd
-    else user_err ?loc:lid.CAst.loc
-        (Pp.(str "Undeclared universe: " ++ Id.print id ++ str "."))
+    if Option.is_empty name || not (is_strict_universe_declarations ()) then
+      new_univ_level_variable ?loc ?name univ_rigid evd
+    else
+      user_err ?loc Pp.(str "Undeclared universe: " ++ Name.print na ++ str ".")
 
-let level_name sigma = function
-  | GSProp | GProp -> None
-  | GSet -> Some (sigma, Univ.Level.set)
-  | GUniv u -> Some (sigma, u)
-  | GRawUniv u ->
-    let sigma = try Evd.add_forgotten_univ sigma u with UGraph.AlreadyDeclared -> sigma in
-    Some (sigma, u)
-  | GLocalUniv l ->
-    let sigma, u = universe_level_name sigma l in
-    Some (sigma, u)
+let ground_level sigma = function
+  | GLevelZero -> sigma, Univ.Level.set
+  | GLevel l -> sigma, l
+  | GRawLevel l ->
+    let sigma = try Evd.add_forgotten_univ sigma l with UGraph.AlreadyDeclared -> sigma in
+    sigma, l
+  | GLocalLevel na ->
+    let sigma, l = universe_level_name sigma na in
+    sigma, l
 
-let glob_level ?loc evd : glob_level -> _ = function
-  | UAnonymous {rigid} ->
-    assert (rigid <> UnivFlexible true);
-    new_univ_level_variable ?loc rigid evd
-  | UNamed s ->
-    match level_name evd s with
-    | None ->
-      user_err ?loc
-        (str "Universe instances cannot contain non-Set small levels," ++ spc() ++
-         str "polymorphic universe instances must be greater or equal to Set.");
-    | Some r -> r
+let get_level_incr ?loc sigma l n =
+  let sigma, l = ground_level sigma l in
+  let u = Univ.Universe.make l in
+  let u = match n with
+  | 0 -> u
+  | 1 -> Univ.Universe.super u
+  | n ->
+    user_err ?loc
+      (str "Cannot interpret universe increment +" ++ int n ++ str ".")
+  in
+  sigma, u
+
+let glob_level ?loc evd l =
+  match l with
+  | [] -> anomaly Pp.(str "Empty level max.")
+  | (l0, n) :: l ->
+    let evd, u0 = get_level_incr evd l0 n in
+    let fold (sigma, u) (l, n) =
+      let sigma, u' = get_level_incr sigma l n in
+      (sigma, Univ.Universe.sup u u')
+    in
+    List.fold_left fold (evd, u0) l
+
+let glob_level_noalg ?loc evd l =
+  match l with
+  | [] -> anomaly Pp.(str "Empty level max.")
+  | _ :: _ :: _ ->
+    user_err ?loc Pp.(str "Universe instances only allow ground levels.")
+  | [l, n] ->
+    if Int.equal n 0 then
+      ground_level evd l
+    else
+      user_err ?loc Pp.(str "Universe instances only allow ground levels.")
 
 let glob_quality ?loc evd : glob_quality -> _ = function
   | GQuality q -> evd, q
@@ -253,41 +278,27 @@ let glob_opt_quality ?loc ~flags sigma = function
       sigma, (QVar q)
     else sigma, Sorts.Quality.qtype
 
-let sort ?loc ~flags sigma (q, l) = match l with
-| UNamed [] -> assert false
-| UNamed [GSProp, 0] -> assert (Option.is_empty q); sigma, ESorts.sprop
-| UNamed [GProp, 0] -> assert (Option.is_empty q); sigma, ESorts.prop
-| UNamed [GSet, 0] when Option.is_empty q -> sigma, ESorts.set
-| UNamed ((u, n) :: us) ->
-  let open Pp in
-  let sigma, q = glob_opt_quality ?loc ~flags sigma q in
-  let get_level sigma u n = match level_name sigma u with
-  | None ->
-    user_err ?loc
-      (str "Non-Set small universes cannot be used in algebraic expressions.")
-  | Some (sigma, u) ->
-    let u = Univ.Universe.make u in
-    let u = match n with
-    | 0 -> u
-    | 1 -> Univ.Universe.super u
-    | n ->
-      user_err ?loc
-        (str "Cannot interpret universe increment +" ++ int n ++ str ".")
-    in
-    (sigma, u)
+let sort ?loc ~flags sigma = function
+| GSProp -> sigma, ESorts.sprop
+| GProp -> sigma, ESorts.prop
+| GSet -> sigma, ESorts.set
+| GType l ->
+  let sigma, u = match l with
+  | UNamed l -> glob_level ?loc sigma l
+  | UAnonymous { rigid } ->
+    let sigma, l = new_univ_level_variable ?loc rigid sigma in
+    sigma, Univ.Universe.make l
   in
-  let fold (sigma, u) (l, n) =
-    let sigma, u' = get_level sigma l n in
-    (sigma, Univ.Universe.sup u u')
-  in
-  let (sigma, u) = get_level sigma u n in
-  let (sigma, u) = List.fold_left fold (sigma, u) us in
-  let s = Sorts.make q u in
-  sigma, ESorts.make s
-| UAnonymous {rigid} ->
+  sigma, ESorts.make (Sorts.sort_of_univ u)
+| GUniv (q, l) ->
   let sigma, q = glob_opt_quality ?loc ~flags sigma q in
-  let sigma, l = new_univ_level_variable ?loc rigid sigma in
-  let u = Univ.Universe.make l in
+  (* Probably wrong due to the below Type *)
+  let sigma, u = match l with
+    | UNamed l -> glob_level ?loc sigma l
+    | UAnonymous { rigid } ->
+      let sigma, l = new_univ_level_variable ?loc rigid sigma in
+      sigma, Univ.Universe.make l
+  in
   let s = Sorts.make q u in
   sigma, ESorts.make s
 
@@ -521,7 +532,7 @@ let instance ?loc evd i auctx =
   let ql = i.qualities in
   let ul = i.univlevels in
   let q_anon = GLocalQVar (CAst.make ?loc Name.Anonymous) in
-  let u_anon =  UAnonymous {rigid = univ_flexible} in
+  let u_anon = [GLocalLevel (CAst.make ?loc Name.Anonymous), 0] in
   let ql_extended = if i.extensible_qualities then
     let n = max (expected_nqualities - List.length ql) 0 in
       ql@(List.init n (fun _ -> q_anon)) else ql in
@@ -538,7 +549,7 @@ let instance ?loc evd i auctx =
   let evd, ul' =
     List.fold_left
       (fun (evd, univs) l ->
-         let evd, l = glob_level ?loc evd l in
+         let evd, l = glob_level_noalg ?loc evd l in
          (evd, l :: univs)) (evd, [])
       ul_extended
   in
@@ -1633,10 +1644,9 @@ let pretype_type self c ?loc ~flags valcon (env : GlobEnv.t) sigma = match DAst.
     let sigma, u = match u with
       | None -> sigma, None
       | Some {qualities = []; univlevels = []; extensible_univlevels = true} ->
-        let u = UAnonymous {rigid = UnivFlexible false} in
-          let sigma, u = glob_level ?loc sigma u in sigma, Some u
+        sigma, None
       | Some {qualities = []; univlevels = [u]} ->
-        let sigma, u = glob_level ?loc sigma u in
+        let sigma, u = glob_level_noalg ?loc sigma u in
         sigma, Some u
       | Some {qualities = qs; univlevels = us} ->
         let open UnivGen in
@@ -1832,7 +1842,7 @@ let path_convertible env sigma cl p q =
       let params = class_nparams cl in
       let clty =
         match cl with
-        | CL_SORT -> mkGSort (None, Glob_term.UAnonymous {rigid=UnivFlexible false})
+        | CL_SORT -> mkGSort (GUniv (None, Glob_term.UAnonymous {rigid=UnivFlexible false}))
         | CL_FUN -> anomaly (str "A source class must not be Funclass.")
         | CL_SECVAR v -> mkGRef (GlobRef.VarRef v)
         | CL_CONST c -> mkGRef (GlobRef.ConstRef c)

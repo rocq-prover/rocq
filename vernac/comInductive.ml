@@ -107,11 +107,13 @@ let rec check_type_conclusion ind =
   | GSort s ->
     (* not sure what this check is expected to be exactly *)
     begin match s with
-      | (None, UAnonymous {rigid=UnivRigid}) ->
-        (* should have been made flexible *)
-        assert false
-      | (None, UAnonymous {rigid=UnivFlexible _}) -> false
-      | _ -> true
+    | GUniv (None, UAnonymous {rigid=UnivRigid})
+    | GType UAnonymous {rigid=UnivRigid} ->
+      (* should have been made flexible *)
+      assert false
+    | GUniv (None, UAnonymous {rigid=UnivFlexible _})
+    | GType (UAnonymous {rigid=UnivFlexible _}) -> false
+    | _ -> true
     end
   | GProd (_, _, _, _, e)
   | GLetIn (_, _, _, _, e) ->
@@ -121,8 +123,10 @@ let rec check_type_conclusion ind =
 let rec make_anonymous_conclusion_flexible ind =
   let open Glob_term in
   match DAst.get ind with
-  | GSort (None | Some (GLocalQVar CAst.{v = Anonymous}) as q, UAnonymous {rigid=UnivRigid}) ->
-    Some (DAst.make ?loc:ind.loc (GSort (q, UAnonymous {rigid=UnivFlexible true})))
+  | GSort GUniv (None | Some (GLocalQVar CAst.{v = Anonymous}) as q, UAnonymous { rigid = UnivRigid }) ->
+    Some (DAst.make ?loc:ind.loc (GSort (GUniv (q, UAnonymous {rigid=UnivFlexible true}))))
+  | GSort GType UAnonymous {rigid=UnivRigid} ->
+    Some (DAst.make ?loc:ind.loc (GSort (GType (UAnonymous {rigid=UnivFlexible true}))))
   | GSort _ -> None
   | GProd (a, b, c, d, e) -> begin match make_anonymous_conclusion_flexible e with
       | None -> None

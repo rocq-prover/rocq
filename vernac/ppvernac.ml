@@ -65,8 +65,8 @@ let pr_red_expr =
     keyword
 
 let pr_uconstraint (l, d, r) =
-  pr_sort_name_expr l ++ spc () ++ Univ.UnivConstraint.pr_kind d ++ spc () ++
-  pr_sort_name_expr r
+  pr_ground_level_expr l ++ spc () ++ Univ.UnivConstraint.pr_kind d ++ spc () ++
+  pr_ground_level_expr r
 
 let pr_elim_constraint (l, d, r) =
   pr_quality_expr l ++ spc () ++ Sorts.ElimConstraint.pr_kind d ++ spc () ++

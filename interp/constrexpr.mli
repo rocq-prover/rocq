@@ -14,13 +14,6 @@ open Libnames
 (** {6 Concrete syntax for terms } *)
 
 (** Universes *)
-type sort_name_expr =
-  | CSProp | CProp | CSet
-  | CType of qualid
-  | CRawType of Univ.Level.t (** Universes like "foo.1" have no qualid form *)
-
-type univ_level_expr  = sort_name_expr Glob_term.glob_sort_gen
-
 type quality_expr =
   | CQVar of qualid
   | CQAnon of Loc.t option
@@ -33,17 +26,29 @@ type relevance_expr =
 
 type relevance_info_expr = relevance_expr option
 
-type sort_expr = (quality_expr option * (sort_name_expr * int) list Glob_term.glob_sort_gen)
+type ground_level_expr =
+  | CLevelZero
+  | CLevelAnon of Loc.t option
+  | CLevel of qualid
+  | CRawLevel of Univ.Level.t
+  (** Universes like "foo.1" have no qualid form *)
+
+type level_expr = (ground_level_expr * int) list
+
+type sort_expr =
+  | CSProp | CProp | CSet
+  | CType of level_expr option
+  | CUniv of (quality_expr * level_expr) option
 
 type instance_expr = {
   univannot_qualities : quality_expr list;
   univannot_extensible_qualities : bool;
-  univannot_levels : univ_level_expr list;
+  univannot_levels : level_expr list;
   univannot_extensible_levels : bool;
 }
 
 (** UnivConstraints don't have anonymous universes *)
-type univ_constraint_expr = sort_name_expr * Univ.UnivConstraint.kind * sort_name_expr
+type univ_constraint_expr = ground_level_expr * Univ.UnivConstraint.kind * ground_level_expr
 type elim_constraint_expr = quality_expr * Sorts.ElimConstraint.kind * quality_expr
 
 type sort_constraint_expr =

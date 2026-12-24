@@ -803,16 +803,22 @@ let empty_extern_env ~flags = {
 
 let on_eenv_vars f eenv = { eenv with vars = f eenv.vars }
 
-let extern_glob_sort_name uvars = function
-  | GSProp -> CSProp
-  | GProp -> CProp
-  | GSet -> CSet
-  | GLocalUniv u -> CType (qualid_of_lident u)
-  | GRawUniv u -> CRawType u
-  | GUniv u -> begin match UnivNames.qualid_of_level uvars u with
-      | Some qid -> CType qid
-      | None -> CRawType u
+let extern_glob_ground_level uvars = function
+  | GLevelZero -> CLevelZero
+  | GLocalLevel CAst.{ v = na; loc } ->
+    begin match na with
+    | Name id -> CLevel (qualid_of_ident ?loc id)
+    | Anonymous -> CLevelAnon loc
     end
+  | GRawLevel u -> CRawLevel u
+  | GLevel u ->
+    begin match UnivNames.qualid_of_level uvars u with
+    | Some qid -> CLevel qid
+    | None -> CRawLevel u
+    end
+
+let extern_glob_level uvars l =
+  List.map (on_fst (extern_glob_ground_level uvars)) l
 
 let extern_glob_quality uvars = function
   | GLocalQVar {v=Anonymous;loc} -> CQAnon loc
@@ -830,14 +836,25 @@ let extern_relevance uvars = function
 
 let extern_relevance_info uvars = Option.map (extern_relevance uvars)
 
-let extern_glob_sort uvars (q, l) =
-  Option.map (extern_glob_quality uvars) q,
-  map_glob_sort_gen (List.map (on_fst (extern_glob_sort_name uvars))) l
+let extern_glob_sort uvars = function
+  | GSProp -> CSProp
+  | GProp -> CProp
+  | GSet -> CSet
+  | GType UAnonymous _ -> CType None
+  | GType UNamed l -> CType (Some (extern_glob_level uvars l))
+  | GUniv (q, l) ->
+    begin match q, l with
+    | None, UAnonymous _ -> CUniv None
+    | _ ->
+      let q = Option.cata (extern_glob_quality uvars) (CQAnon None) q in
+      let l = match l with UNamed l -> extern_glob_level uvars l | UAnonymous _ -> [CLevelAnon None, 0] in
+      CUniv (Some (q, l))
+    end
 
 let extern_instance uvars = function
   | Some i ->
     let ql = List.map (extern_glob_quality uvars) i.qualities in
-    let ul = List.map (map_glob_sort_gen (extern_glob_sort_name uvars)) i.univlevels in
+    let ul = List.map (extern_glob_level uvars) i.univlevels in
       Some  {
         univannot_qualities = ql;
         univannot_extensible_qualities = i.extensible_qualities;
@@ -1558,7 +1575,7 @@ let rec glob_of_pat
   | PSort (Qual (QConstant QSProp)) -> GSort Glob_ops.glob_SProp_sort
   | PSort (Qual (QConstant QProp)) -> GSort Glob_ops.glob_Prop_sort
   | PSort (Qual (QConstant QType | QVar _)) -> GSort Glob_ops.glob_Type_sort
-  | PSort (Qual (QGlobal _ as q)) -> GSort (Some (GQuality q), Glob_ops.glob_rigid_univ)
+  | PSort (Qual (QGlobal _ as q)) -> GSort (GUniv (Some (GQuality q), Glob_ops.glob_rigid_univ))
   | PSort Set -> GSort Glob_ops.glob_Set_sort
   | PInt i -> GInt i
   | PFloat f -> GFloat f
