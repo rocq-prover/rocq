@@ -238,7 +238,7 @@ module type ConvCache = sig
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
 
-  val make : ?size:int -> ?max_size:int -> unit -> t
+  val make : ?size:int -> ?max_size:int -> ?with_success:bool -> unit -> t
   val find : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res
   val insert : t -> fconstr -> lift -> fconstr -> lift -> conv_pb -> cache_res -> unit
 end
@@ -251,7 +251,7 @@ module ConvCache32 : ConvCache = struct
   type cache_res = CSuccess | CFailure | CAbsent
   type conv_pb = Conv | Cumul
 
-  let make ?size:_ ?max_size:_ () = ()
+  let make ?size:_ ?max_size:_ ?with_success:_ () = ()
   let find _ _ _ _ _ _ = CAbsent
   let insert _ _ _ _ _ _ _ = ()
 end
@@ -276,6 +276,8 @@ module ConvCache64 : ConvCache = struct
     max_size : int;
     lifts : int LiftTbl.t;
     mutable nlifts : int;
+    (* Do we cache successes *)
+    cache_success : bool;
   }
 
   type cache_res = CSuccess | CFailure | CAbsent
@@ -294,7 +296,7 @@ module ConvCache64 : ConvCache = struct
       !generation
     else -1
 
-  let make ?(size = 256) ?(max_size = max_int) () =
+  let make ?(size = 256) ?(max_size = max_int) ?(with_success = true) () =
     {
       gen = get_gen ();
       nfid = default_fid;
@@ -305,6 +307,7 @@ module ConvCache64 : ConvCache = struct
       max_size = max_size;
       lifts = LiftTbl.create 16;
       nlifts = 1;
+      cache_success = with_success;
     }
 
   let get_fid cache v =
@@ -427,7 +430,7 @@ module ConvCache64 : ConvCache = struct
     try
       let (pk, meta0) = pack_entries cache f1 l1 f2 l2 pb in
       let raw_res = match res with
-        | CSuccess -> 1
+        | CSuccess -> if cache.cache_success then 1 else raise OutOfPackingRange
         | CFailure -> 0
         | CAbsent -> anomaly (Pp.str "Trying to store an absence in the conversion cache.")
       in
