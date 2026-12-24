@@ -100,10 +100,10 @@ Notation "( _ , _ , .. , _ )" at level 0 with arguments constr, constr,
 no associativity.
 Notation "{ _ }" at level 0 with arguments constr at level 99,
 no associativity.
-Notation "{ _ } + { _ }" at level 50 with arguments constr, constr,
-left associativity.
-Notation "_ + { _ }" at level 50 with arguments constr at level 50, constr,
-left associativity.
+Notation "{ _ } + { _ }" at level 50 with arguments constr at level 50,
+constr at next level, left associativity.
+Notation "_ + { _ }" at level 50 with arguments constr at level 50, constr
+at next level, left associativity.
 Notation "{ _ | _ }" at level 0 with arguments constr at level 99, constr,
 no associativity.
 Notation "{ _ | _ & _ }" at level 0 with arguments constr at level 99,
@@ -197,10 +197,10 @@ Notation "( _ , _ , .. , _ )" at level 0 with arguments constr, constr,
 no associativity.
 Notation "{ _ }" at level 0 with arguments constr at level 99,
 no associativity.
-Notation "{ _ } + { _ }" at level 50 with arguments constr, constr,
-left associativity.
-Notation "_ + { _ }" at level 50 with arguments constr at level 50, constr,
-left associativity.
+Notation "{ _ } + { _ }" at level 50 with arguments constr at level 50,
+constr at next level, left associativity.
+Notation "_ + { _ }" at level 50 with arguments constr at level 50, constr
+at next level, left associativity.
 Notation "{ _ | _ }" at level 0 with arguments constr at level 99, constr,
 no associativity.
 Notation "{ _ | _ & _ }" at level 0 with arguments constr at level 99,
@@ -256,34 +256,46 @@ The command has indeed failed with message:
 "[[ _ ]]" cannot be interpreted as a known notation in Foo entry. Make sure
 that symbols are surrounded by spaces and that holes are explicitly denoted
 by "_".
+File "./output/PrintNotation.v", line 163, characters 2-55:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 File "./output/PrintNotation.v", line 164, characters 2-32:
 The command has indeed failed with message:
 "x mod y" cannot be interpreted as a known notation. Make sure that symbols
 are surrounded by spaces and that holes are explicitly denoted by "_".
-Notation "_ mod _" at level 40 with arguments constr at next level, constr
-at next level, no associativity.
-Notation "_ mod _" at level 40 with arguments constr at next level, constr
-at next level, no associativity.
-Notation "_ mod _" at level 40 with arguments constr at next level, constr
-at next level, no associativity.
+Notation "_ mod _" at level 40 with arguments constr at level 40, constr
+at next level, left associativity.
+Notation "_ mod _" at level 40 with arguments constr at level 40, constr
+at next level, left associativity.
+Notation "_ mod _" at level 40 with arguments constr at level 40, constr
+at next level, left associativity.
 bar (bar ?f ?f0) ?f1
      : foo
 where
 ?f : [ |- foo]
 ?f0 : [ |- foo]
 ?f1 : [ |- foo]
+File "./output/PrintNotation.v", line 175, characters 2-57:
+Warning: Ignoring "no associativity" on a left associative level. This will
+change in the future, set the "No Associativity" flag to test the future
+behavior (since Rocq 9.4) or add an explicit "left associativity" to keep the
+current behavior and silence the warning.
+[ignored-no-associativity,parsing,default]
 File "./output/PrintNotation.v", line 176, characters 2-34:
 The command has indeed failed with message:
 "x 'mod' y" cannot be interpreted as a known notation. Make sure that symbols
 are surrounded by spaces and that holes are explicitly denoted by "_".
-Notation "_ 'mod' _" at level 40 with arguments constr at next level, constr
-at next level, no associativity.
+Notation "_ 'mod' _" at level 40 with arguments constr at level 40, constr
+at next level, left associativity.
 File "./output/PrintNotation.v", line 178, characters 2-34:
 The command has indeed failed with message:
 "_ 'mod' _" cannot be interpreted as a known notation. Make sure that symbols
 are surrounded by spaces and that holes are explicitly denoted by "_".
-Notation "_ 'mod' _" at level 40 with arguments constr at next level, constr
-at next level, no associativity.
+Notation "_ 'mod' _" at level 40 with arguments constr at level 40, constr
+at next level, left associativity.
 bar (bar ?f ?f0) ?f1
      : foo
 where

@@ -469,7 +469,7 @@ eqn: [
 ]
 
 pattern: [
-| pattern10 ":" term
+| pattern ":" term
 | pattern10
 ]
 
@@ -1079,8 +1079,8 @@ section_var_expr: [
 ]
 
 section_var_expr50: [
-| section_var_expr0 "-" section_var_expr0
-| section_var_expr0 "+" section_var_expr0
+| section_var_expr50 "-" section_var_expr0
+| section_var_expr50 "+" section_var_expr0
 | section_var_expr0
 ]
 
@@ -1150,7 +1150,7 @@ ltac2_type: [
 ]
 
 ltac2_type2: [
-| ltac2_type1 "*" LIST1 ltac2_type1 SEP "*"      (* ltac2 plugin *)
+| ltac2_type2 "*" LIST1 ltac2_type1 SEP "*"      (* ltac2 plugin *)
 | ltac2_type1      (* ltac2 plugin *)
 ]
 
@@ -2128,7 +2128,7 @@ ltac2_syntax_class: [
 ]
 
 ltac2_expr: [
-| ltac2_expr5 ";" ltac2_expr      (* ltac2 plugin *)
+| ltac2_expr ";" ltac2_expr      (* ltac2 plugin *)
 | ltac2_expr5      (* ltac2 plugin *)
 ]
 
@@ -2332,8 +2332,8 @@ ltac_expr3: [
 ]
 
 ltac_expr2: [
-| ltac_expr1 "+" ltac_expr2
-| ltac_expr1 "||" ltac_expr2
+| ltac_expr2 "+" ltac_expr2
+| ltac_expr2 "||" ltac_expr2
 | l2_tactic
 | ltac_expr1
 ]

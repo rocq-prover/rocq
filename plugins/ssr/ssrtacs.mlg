@@ -207,18 +207,18 @@ let tclseq_expr ?loc tac dir arg =
 GRAMMAR EXTEND Gram
   GLOBAL: ltac_expr;
   ssr_first: [
-    [ tac = ssr_first; ipats = ssrintros_ne -> { tclintros_expr ~loc tac ipats }
+    [ tac = SELF; ipats = ssrintros_ne -> { tclintros_expr ~loc tac ipats }
     | "["; tacl = LIST0 ltac_expr SEP "|"; "]" -> { CAst.make ~loc (TacFirst tacl) }
     ] ];
   ssr_first_else: [
     [ tac1 = ssr_first; tac2 = ssrorelse -> { CAst.make ~loc (TacOrelse (tac1, tac2)) }
     | tac = ssr_first -> { tac } ]];
   ltac_expr: LEVEL "4" [
-    [ tac1 = ltac_expr; ";"; IDENT "first"; tac2 = ssr_first_else ->
+    [ tac1 = SELF; ";"; IDENT "first"; tac2 = ssr_first_else ->
       { CAst.make ~loc (TacThen (tac1, tac2)) }
-    | tac = ltac_expr; ";"; IDENT "first"; arg = ssrseqarg ->
+    | tac = SELF; ";"; IDENT "first"; arg = ssrseqarg ->
       { tclseq_expr ~loc tac L2R arg }
-    | tac = ltac_expr; ";"; IDENT "last"; arg = ssrseqarg ->
+    | tac = SELF; ";"; IDENT "last"; arg = ssrseqarg ->
       { tclseq_expr ~loc tac R2L arg }
     ] ];
 END

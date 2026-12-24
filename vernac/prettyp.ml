@@ -1046,7 +1046,7 @@ let print_notation_grammar env sigma ntn =
   let ng = List.hd (Notgram_ops.grammar_of_notation ntn) in
   let assoc = ng.Notation_gram.notgram_assoc in
   let prdf () = Pp.str "no associativity" in
-  Pp.(pr_opt_no_spc_default prdf Gramlib.Gramext.pr_assoc assoc)
+  Pp.(pr_opt_no_spc_default prdf Notationextern.pr_assoc assoc)
 
 exception PrintNotationNotFound of Constrexpr.notation_entry * string
 

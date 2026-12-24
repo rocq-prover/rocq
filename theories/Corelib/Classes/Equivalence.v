@@ -51,7 +51,7 @@ Definition pequiv `{PER A R} : relation A := R.
 
 (** Overloaded notation for partial equivalence. *)
 
-Infix "=~=" := pequiv (at level 70, no associativity) : equiv_scope.
+#[warning="-ignored-no-associativity"] Infix "=~=" := pequiv (at level 70, no associativity) : equiv_scope.
 
 (** Shortcuts to make proof search easier. *)
 
