@@ -1083,14 +1083,14 @@ let unify_eqn { car; rel; prf; c1; c2; holes; sort } l2r flags env (sigma, cstrs
   with
   | e when noncritical e -> None
 
-let unify_abs (car, rel, c1, c2) l2r sort env (sigma, cstrs) t =
+let unify_abs ~ground (car, rel, c1, c2) l2r sort env (sigma, cstrs) t =
   try
     let left = if l2r then c1 else c2 in
     (* The pattern is already instantiated, so the next w_unify is
        basically an eq_constr, except when preexisting evars occur in
        either the lemma or the goal, in which case the eq_constr also
        solved this evars *)
-    let _, sigma = Unification.w_unify ~flags:rewrite_unif_flags env sigma CONV left t in
+    let _, sigma = Unification.w_unify ~ground ~flags:rewrite_unif_flags env sigma CONV left t in
     let rew_evars = sigma, cstrs in
     let rew_prf = RewPrf (rel, PrfRel1) in
     let rew = { rew_car = car; rew_from = c1; rew_to = c2; rew_prf; rew_evars; } in
@@ -1099,9 +1099,28 @@ let unify_abs (car, rel, c1, c2) l2r sort env (sigma, cstrs) t =
   with
   | e when noncritical e -> None
 
-type rewrite_flags = { under_lambdas : bool; on_morphisms : bool }
+type rewrite_flags = {
+  under_lambdas : bool;
+  on_morphisms : bool;
+  ground_pattern : constr option;
+}
 
-let default_flags = { under_lambdas = true; on_morphisms = true; }
+let default_flags = { under_lambdas = true; on_morphisms = true; ground_pattern = None; }
+
+let may_occur sigma pat =
+  let nargs = Array.length (snd (decompose_app sigma pat)) in
+  let rec occur c = match EConstr.kind sigma c with
+  | Prod _ | Case _ | LetIn _ -> true
+  | App (f, args) when Array.length args > nargs && nargs > 0 ->
+    eq_constr_nounivs sigma pat (mkApp (f, Array.sub args 0 nargs)) || sub c
+  | Lambda _ -> eq_constr_nounivs sigma pat c
+  | _ -> eq_constr_nounivs sigma pat c || sub c
+  and sub c = EConstr.fold sigma (fun accu c -> accu || occur c) false c in
+  occur
+
+let may_rewrite sigma flags c = match flags.ground_pattern with
+| None -> true
+| Some pat -> may_occur sigma pat c
 
 let get_opt_rew_rel = function RewPrf (rel, prf) -> Some rel | _ -> None
 
@@ -1413,7 +1432,7 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
             let state, (args', evars', progress) =
               Array.fold_left_i
                 (fun i (state, (acc, evars, progress)) arg ->
-                  if not (Option.is_empty progress) && not all then
+                  if (not (Option.is_empty progress) && not all) || not (may_rewrite (fst evars) flags arg) then
                     state, (None :: acc, evars, progress)
                   else
                     let evars', argty = get_type_of_refresh env evars arg in
@@ -1476,9 +1495,13 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                     Some (), m, mty, args, Array.of_list args
                   | None -> None, m, mty, argsl, args
               in
-              let state, m' = s.strategy { state ; env ; ext_ctx ; unfresh ;
-                                           term1 = m ; ty1 = mty ;
-                                           cstr = (prop, None) ; evars } in
+              let state, m' =
+                if may_rewrite (fst evars) flags m then
+                  s.strategy { state ; env ; ext_ctx ; unfresh ;
+                               term1 = m ; ty1 = mty ;
+                               cstr = (prop, None) ; evars }
+                else state, Fail
+              in
                 match m' with
                 | Fail -> rewrite_args state None (* Standard path, try rewrite on arguments *)
                 | Identity -> rewrite_args state (Some false)
@@ -1512,6 +1535,8 @@ let subterm all flags (s : 'a pure_strategy) : 'a pure_strategy =
                       | _ -> Success res
                     in state, res
             else rewrite_args state None
+
+      | Proj (_, _, arg) when not (may_rewrite (fst evars) flags arg) -> state, Fail
 
       | Proj (p, r, arg) ->
         let expanded = Retyping.expand_projection env (fst evars) p arg [] in
@@ -2341,17 +2366,26 @@ let get_hyp gl (c,l) clause l2r =
     | Some id -> Tacmach.pf_get_hyp_typ id gl
     | None -> Reductionops.nf_evar sigma concl
   in
-  unification_rewrite l2r hi.c1 hi.c2 sigma hi.prf hi.car hi.rel clause but env
+  let (_, sigma, (_, _, c1, c2), _ as ans) =
+    unification_rewrite l2r hi.c1 hi.c2 sigma hi.prf hi.car hi.rel clause but env
+  in
+  let is_ground c = not (Unification.occur_meta_or_undefined_evar sigma c) in
+  let pat = if l2r then c1 else c2 in
+  let ground_pattern = if is_ground pat && is_ground but then Some pat else None in
+  ans, ground_pattern
 
-let general_rewrite_flags = { under_lambdas = false; on_morphisms = true }
+let general_rewrite_flags ground_pattern =
+  { under_lambdas = false; on_morphisms = true; ground_pattern }
 
 (** Setoid rewriting when called with "rewrite" *)
 let general_s_rewrite cl l2r occs (c,l) ~new_goals =
   Proofview.Goal.enter begin fun gl ->
-  let abs, evd, res, sort = get_hyp gl (c,l) cl l2r in
-  let unify env _ evars t = unify_abs res l2r sort env evars t in
+  let (abs, evd, res, sort), ground_pattern = get_hyp gl (c,l) cl l2r in
+  let flags = general_rewrite_flags ground_pattern in
+  let ground = Option.has_some ground_pattern in
+  let unify env _ evars t = unify_abs ~ground res l2r sort env evars t in
   let app = apply_rule unify in
-  let recstrat aux = Strategies.choice app (subterm true general_rewrite_flags aux) in
+  let recstrat aux = Strategies.choice app (subterm true flags aux) in
   let substrat = Strategies.fix recstrat in
   let strat = { strategy = fun ({ state = () } as input) ->
     let occs, res = substrat.strategy { input with state = initialize_occurrence_counter occs } in
