@@ -310,84 +310,102 @@ let eq_usubs_fast (s1, u1) (s2, u2) =
   (s1 == s2 || (Esubst.is_subs_id s1 && Esubst.is_subs_id s2)) &&
   (u1 == u2 || UVars.Instance.equal u1 u2)
 
-let rec compare_under e1 c1 e2 c2 =
-  (c1 == c2 && eq_usubs_fast e1 e2)
+(* A closed term is not affected by the term substitution, and neither by the
+   universe substitution if it mentions no universe. *)
+let eq_usubs_closed (_, u1) (_, u2) c =
+  Constr.definitely_closedn 0 c
+  && (not (Constr.may_have_univ c) || u1 == u2 || UVars.Instance.equal u1 u2)
+
+(* [inj] holds when both substitutions are known to rename variables in the
+   same way.  The stored hash is invariant under everything that the test
+   below ignores (names, casts, universes, let-in types), so when the hashes
+   differ the test can only succeed by identifying distinct de Bruijn indices,
+   which requires different substitutions and a free variable. *)
+let rec compare_under inj e1 c1 e2 c2 =
+  (c1 == c2 && (eq_usubs_fast e1 e2 || eq_usubs_closed e1 e2 c1))
   ||
-  match Constr.kind c1, Constr.kind c2 with
-  | Cast (c1, _, _), _ -> compare_under e1 c1 e2 c2
-  | _, Cast (c2, _, _) -> compare_under e1 c1 e2 c2
-  | Rel i, Rel j -> begin match Esubst.expand_rel i (fst e1) with
+  not (Constr.hash_differs c1 c2
+       && (inj || (Constr.definitely_closedn 0 c1 && Constr.definitely_closedn 0 c2)))
+  &&
+  match Constr.repr_node c1, Constr.repr_node c2 with
+  | Cast { term = c1; _ }, _ -> compare_under inj e1 c1 e2 c2
+  | _, Cast { term = c2; _ } -> compare_under inj e1 c1 e2 c2
+  | Rel { index = i; _ }, Rel { index = j; _ } -> begin match Esubst.expand_rel i (fst e1) with
       | Inl _ -> false
       | Inr (k, _) -> begin match Esubst.expand_rel j (fst e2) with
           | Inl _ -> false
           | Inr (k', _) -> Int.equal k k'
         end
     end
-  | Meta m1, Meta m2 -> Int.equal m1 m2
-  | Var id1, Var id2 -> Id.equal id1 id2
-  | Int i1, Int i2 -> Uint63.equal i1 i2
-  | Float f1, Float f2 -> Float64.equal f1 f2
-  | String s1, String s2 -> Pstring.equal s1 s2
-  | Sort s1, Sort s2 ->
+  | Meta { meta = m1; _ }, Meta { meta = m2; _ } -> Int.equal m1 m2
+  | Var { id = id1; _ }, Var { id = id2; _ } -> Id.equal id1 id2
+  | Int { value = i1; _ }, Int { value = i2; _ } -> Uint63.equal i1 i2
+  | Float { value = f1; _ }, Float { value = f2; _ } -> Float64.equal f1 f2
+  | String { value = s1; _ }, String { value = s2; _ } -> Pstring.equal s1 s2
+  | Sort { sort = s1; _ }, Sort { sort = s2; _ } ->
     let subst_instance_sort u s =
       if UVars.Instance.is_empty u then s else UVars.subst_instance_sort u s
     in
     let s1 = subst_instance_sort (snd e1) s1
     and s2 = subst_instance_sort (snd e2) s2 in
     Sorts.equal s1 s2
-  | Prod (_,t1,c1), Prod (_,t2,c2) ->
-    compare_under e1 t1 e2 t2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
-  | Lambda (_,t1,c1), Lambda (_,t2,c2) ->
-    compare_under e1 t1 e2 t2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
-  | LetIn (_,b1,_,c1), LetIn (_,b2,_,c2) ->
+  | Prod { typ = t1; body = c1; _ }, Prod { typ = t2; body = c2; _ } ->
+    compare_under inj e1 t1 e2 t2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
+  | Lambda { typ = t1; body = c1; _ }, Lambda { typ = t2; body = c2; _ } ->
+    compare_under inj e1 t1 e2 t2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
+  | LetIn { value = b1; body = c1; _ }, LetIn { value = b2; body = c2; _ } ->
     (* don't care about types when bodies are equal *)
-    compare_under e1 b1 e2 b2
-    && compare_under (usubs_lift e1) c1 (usubs_lift e2) c2
-  | App (c1, l1), App (c2, l2) ->
+    compare_under inj e1 b1 e2 b2
+    && compare_under inj (usubs_lift e1) c1 (usubs_lift e2) c2
+  | App { head = c1; args = l1; _ }, App { head = c2; args = l2; _ } ->
     let len = Array.length l1 in
     Int.equal len (Array.length l2)
-    && compare_under e1 c1 e2 c2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) l1 l2
-  | Proj (p1,_,c1), Proj (p2,_,c2) ->
-    Projection.UserOrd.equal p1 p2 && compare_under e1 c1 e2 c2
+    && compare_under inj e1 c1 e2 c2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) l1 l2
+  | Proj { proj = p1; term = c1; _ }, Proj { proj = p2; term = c2; _ } ->
+    Projection.UserOrd.equal p1 p2 && compare_under inj e1 c1 e2 c2
   | Evar _, Evar _ -> false
-  | Const (c1,u1), Const (c2,u2) ->
+  | Const { constant = (c1,u1); _ }, Const { constant = (c2,u2); _ } ->
     (* The args length currently isn't used but may as well pass it. *)
     Constant.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Ind (c1,u1), Ind (c2,u2) -> Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Construct (c1,u1), Construct (c2,u2) ->
+  | Ind { inductive = (c1,u1); _ }, Ind { inductive = (c2,u2); _ } ->
+    Ind.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
+  | Construct { constructor = (c1,u1); _ }, Construct { constructor = (c2,u2); _ } ->
     Construct.UserOrd.equal c1 c2 && eq_universes e1 e2 u1 u2
-  | Case (ci1, u1, pms1, ((nas1, p1), _), _, s1, br1),
-    Case (ci2, u2, pms2, ((nas2, p2), _), _, s2, br2) ->
+  | Case { info = ci1; instance = u1; params = pms1; predicate = ((nas1, p1), _);
+      scrutinee = s1; branches = br1; _ },
+    Case { info = ci2; instance = u2; params = pms2; predicate = ((nas2, p2), _);
+        scrutinee = s2; branches = br2; _ } ->
     Ind.UserOrd.equal ci1.ci_ind ci2.ci_ind
     && eq_universes e1 e2 u1 u2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) pms1 pms2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) pms1 pms2
     && Int.equal (Array.length nas1) (Array.length nas2)
-    && compare_under (usubs_liftn (Array.length nas1) e1) p1
+    && compare_under inj (usubs_liftn (Array.length nas1) e1) p1
          (usubs_liftn (Array.length nas2) e2) p2
-    && compare_under e1 s1 e2 s2
+    && compare_under inj e1 s1 e2 s2
     && Array.equal_norefl (fun (nas1, b1) (nas2, b2) ->
          Int.equal (Array.length nas1) (Array.length nas2)
-         && compare_under (usubs_liftn (Array.length nas1) e1) b1
+         && compare_under inj (usubs_liftn (Array.length nas1) e1) b1
               (usubs_liftn (Array.length nas2) e2) b2) br1 br2
-  | Fix ((ln1, i1), (_, tl1, bl1)), Fix ((ln2, i2), (_, tl2, bl2)) ->
+  | Fix { fix = ((ln1, i1), (_, tl1, bl1)); _ }, Fix { fix = ((ln2, i2), (_, tl2, bl2)); _ } ->
     Int.equal i1 i2 && Array.equal Int.equal ln1 ln2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) tl1 tl2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
-          compare_under (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | CoFix (i1, (_, tl1, bl1)), CoFix (i2, (_, tl2, bl2)) ->
+          compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
+  | CoFix { cofix = (i1, (_, tl1, bl1)); _ }, CoFix { cofix = (i2, (_, tl2, bl2)); _ } ->
     Int.equal i1 i2
-    && Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) tl1 tl2
+    && Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) tl1 tl2
     && (let n = Array.length tl1 in
         Array.equal_norefl (fun c1 c2 ->
-          compare_under (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
-  | Array(_,t1,def1,ty1), Array(_,t2,def2,ty2) ->
-    Array.equal_norefl (fun c1 c2 -> compare_under e1 c1 e2 c2) t1 t2
-    && compare_under e1 def1 e2 def2
-    && compare_under e1 ty1 e2 ty2
+          compare_under inj (usubs_liftn n e1) c1 (usubs_liftn n e2) c2) bl1 bl2)
+  | Array { values = t1; default = def1; typ = ty1; _ },
+    Array { values = t2; default = def2; typ = ty2; _ } ->
+    Array.equal_norefl (fun c1 c2 -> compare_under inj e1 c1 e2 c2) t1 t2
+    && compare_under inj e1 def1 e2 def2
+    && compare_under inj e1 ty1 e2 ty2
   | (Rel _ | Meta _ | Var _ | Sort _ | Prod _ | Lambda _ | LetIn _ | App _
     | Proj _ | Evar _ | Const _ | Ind _ | Construct _ | Case _ | Fix _
     | CoFix _ | Int _ | Float _ | String _ | Array _), _ -> false
@@ -398,7 +416,8 @@ let rec fast_test lft1 term1 lft2 term2 = match fterm_of term1, fterm_of term2 w
   | FCLOS _, FLIFT (j, term2) -> fast_test lft1 term1 (el_shft j lft2) term2
   | FCLOS (c1, (e1,u1)), FCLOS (c2, (e2,u2)) ->
     eq_lift lft1 lft2 &&
-    compare_under (e1, u1) c1 (e2, u2) c2
+    let inj = e1 == e2 || (Esubst.is_subs_id e1 && Esubst.is_subs_id e2) in
+    compare_under inj (e1, u1) c1 (e2, u2) c2
   | _ -> false
 
 let assert_reduced_constructor s =

@@ -542,7 +542,7 @@ let instantiate (p, mem) =
     | Float64 _
     | String _ -> ()
   done;
-  get_data p
+  get_data p, ans
 
-let instantiate pmem : Obj.t =
+let instantiate pmem =
   NewProfile.profile "instantiate" (fun () -> instantiate pmem) ()

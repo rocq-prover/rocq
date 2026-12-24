@@ -5,7 +5,7 @@
 
 set -e
 
-D=misc/rocqchk-delta-alias
+. misc/rocqchk-delta-alias/forge-lib.sh
 
 rm -f "$D"/good/*.vo "$D"/good/*.vok "$D"/good/*.vos "$D"/good/*.glob \
       "$D"/bad/*.vo "$D"/bad/*.vok "$D"/bad/*.vos "$D"/bad/*.glob \
@@ -14,7 +14,7 @@ rm -f "$D"/good/*.vo "$D"/good/*.vok "$D"/good/*.vos "$D"/good/*.glob \
 for kind in constant inductive; do
   $coqc -noinit -R "$D/good" DeltaAlias "$D/good/Attack.v"
   $coqc -noinit -R "$D/bad" DeltaAlias "$D/bad/Attack.v"
-  ocaml "$D/forge.ml" "$D/good/Attack.vo" "$D/bad/Attack.vo" "$kind"
+  forge "$D/good/Attack.vo" "$D/bad/Attack.vo" "$kind"
 
   if "$BIN"rocqchk -R "$D/good" DeltaAlias DeltaAlias.Attack > "$D/out.log" 2>&1; then
     echo "rocqchk accepted a forged $kind delta alias and a closed proof of False"

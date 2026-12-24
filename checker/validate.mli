@@ -10,4 +10,4 @@
 
 open Analyze
 
-val validate : Values.value -> data * obj LargeArray.t -> unit
+val validate_and_instantiate : Values.value -> data * obj LargeArray.t -> Obj.t

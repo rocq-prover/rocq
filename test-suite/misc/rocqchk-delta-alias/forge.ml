@@ -59,7 +59,9 @@ module Layout = struct
   let kerpair_dual_tag = 1
   let kerpair_user = 0
 
-  (* Constr.kind_of_term *)
+  (* Constr.t: the tags of Constr.kind_of_term, with the stored summary as
+     an additional first field *)
+  let constr_first = 1
   let constr_prod_tag = 6
   let constr_app_tag = 9
   let constr_const_tag = 10
@@ -162,6 +164,12 @@ let rewrite src dst edits =
 let field = Obj.field
 let string (o : Obj.t) : string = Obj.obj o
 
+(* Names.Id.t = { hash; repr } *)
+let is_ident (o : Obj.t) =
+  not (Obj.is_int o) && Obj.tag o = 0 && Obj.size o = 2
+  && Obj.tag (field o 1) = Obj.string_tag
+let ident (o : Obj.t) : string = assert (is_ident o); string (field o 1)
+
 (* Copy-on-write field update, preserving sharing when unchanged. *)
 let upd i f o =
   let x = field o i in
@@ -184,7 +192,7 @@ let block tag fields =
   b
 
 let rec strings l =
-  if Obj.is_int l then [] else string (field l 0) :: strings (field l 1)
+  if Obj.is_int l then [] else ident (field l 0) :: strings (field l 1)
 
 let marshalled f data = Marshal.to_string (f (Marshal.from_string data 0)) []
 
@@ -209,8 +217,7 @@ let rec find_sfb name structure =
   else
     let item = field structure 0 in
     let label = field item 0 in
-    if not (Obj.is_int label) && Obj.tag label = Obj.string_tag
-       && String.equal (string label) name
+    if is_ident label && String.equal (ident label) name
     then field item 1
     else find_sfb name (field structure 1)
 
@@ -218,7 +225,7 @@ let get name structure = field (find_sfb name structure) 0
 
 let rec on name f structure =
   if Obj.is_int structure then failwith ("missing structure field " ^ name)
-  else if String.equal (string (field (field structure 0) 0)) name then
+  else if String.equal (ident (field (field structure 0) 0)) name then
     upd 0 (upd 1 (upd 0 f)) structure
   else upd 1 (on name f) structure
 
@@ -234,20 +241,31 @@ let rec map_names f term =
   else
     match Obj.tag term with
     | t when t = Layout.constr_prod_tag ->
-      term |> upd 1 (map_names f) |> upd 2 (map_names f)
+      term |> upd Layout.(constr_first + 1) (map_names f)
+      |> upd Layout.(constr_first + 2) (map_names f)
     | t when t = Layout.constr_app_tag ->
-      term |> upd 0 (map_names f) |> upd 1 (map_array (map_names f))
+      term |> upd Layout.constr_first (map_names f)
+      |> upd Layout.(constr_first + 1) (map_array (map_names f))
     | t when t = Layout.constr_const_tag ->
-      upd 0 (upd 0 f) term
+      upd Layout.constr_first (upd 0 f) term
     | t when t = Layout.constr_ind_tag ->
-      upd 0 (upd 0 (upd 0 f)) term
+      upd Layout.constr_first (upd 0 (upd 0 f)) term
     | _ -> term
+
+(* Terms store a summary that rocqchk validates: recompute it with the
+   kernel after rewriting names, as a forger would. *)
+let resummarize (term : Obj.t) : Obj.t =
+  let rec go c =
+    let c' = Constr.map go c in
+    if c' == c then Constr.of_kind (Constr.kind c) else c'
+  in
+  Obj.repr (go (Obj.obj term))
 
 let named label term =
   let found = ref [] in
   let note name =
     let kn = field name Layout.kerpair_user in
-    if String.equal (string (field kn Layout.kn_label)) label then
+    if String.equal (ident (field kn Layout.kn_label)) label then
       found := kn :: !found;
     name
   in
@@ -262,7 +280,7 @@ let rename kn name cb =
   in
   let cb' = upd Layout.const_type (map_names replace) cb in
   if cb' == cb then failwith "nothing to rename";
-  cb'
+  upd Layout.const_type resummarize cb'
 
 let dual user canonical = block Layout.kerpair_dual_tag [| user; canonical |]
 

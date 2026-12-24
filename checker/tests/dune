@@ -1,0 +1,3 @@
+(test
+ (name metadata)
+ (libraries coq_checklib))

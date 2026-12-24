@@ -1318,6 +1318,8 @@ let norm_cbn flags env sigma t =
      the delayed stack directly, application arguments are normalized before
      enclosing case/fix/constant frames can refold or discard them. *)
   let rec strongrec env t =
+    (* Nothing to reduce or refold anywhere in an inert subterm. *)
+    if Reductionops.is_inert flags t then t else
     Termops.map_constr_with_full_binders env sigma
       push_rel_check_zeta strongrec env (whd_cbn flags env sigma t)
   in
