@@ -131,6 +131,10 @@ type 'a open_match = {
 type glb_tacexpr =
 | GTacAtm of atom
 | GTacVar of Id.t
+(** Local variable, looked up by name in the environment *)
+| GTacRel of int * Id.t
+(** Local variable, given by the number of bindings of the environment that
+    are more recent than its own. The name is only there for printing. *)
 | GTacRef of ltac_constant
 | GTacFun of Name.t list * glb_tacexpr
 | GTacApp of glb_tacexpr * glb_tacexpr list

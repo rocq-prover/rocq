@@ -85,6 +85,33 @@ let set_compiled_global kn info v =
 let get_compiled_global kn =
   KerName.Map.find_opt kn !compiled_tacs
 
+(* Cache of the values of global definitions. It is valid as long as the
+   table of definitions and the table of compiled definitions are physically
+   the ones it was filled from. *)
+module KNTbl = Hashtbl.Make(struct
+  type t = KerName.t
+  let equal k1 k2 = k1 == k2 || KerName.equal k1 k2
+  let hash = KerName.hash
+end)
+
+let global_cache : valexpr KNTbl.t = KNTbl.create 4096
+let global_cache_tactics = ref KerName.Map.empty
+let global_cache_compiled = ref KerName.Map.empty
+
+let cached_global kn =
+  let tactics = Summary.Ref.(!ltac_state).ltac_tactics in
+  let compiled = !compiled_tacs in
+  if tactics == !global_cache_tactics && compiled == !global_cache_compiled then
+    KNTbl.find_opt global_cache kn
+  else begin
+    KNTbl.reset global_cache;
+    global_cache_tactics := tactics;
+    global_cache_compiled := compiled;
+    None
+  end
+
+let cache_global kn v = KNTbl.replace global_cache kn v
+
 let globals () =
   let open Summary.Ref in
   (!ltac_state).ltac_tactics
@@ -145,13 +172,25 @@ module MLMap = Map.Make(ML)
 
 let primitive_map = ref MLMap.empty
 
+module MLTbl = Hashtbl.Make(struct
+  type t = ml_tactic_name
+  let equal n1 n2 =
+    n1 == n2 ||
+    (String.equal n1.mltac_tactic n2.mltac_tactic &&
+     String.equal n1.mltac_plugin n2.mltac_plugin)
+  let hash n = Hashtbl.hash n.mltac_tactic
+end)
+
+let primitive_tbl : valexpr MLTbl.t = MLTbl.create 2048
+
 let define_primitive name f =
   let f = match f with
     | ValCls f -> ValCls (annotate_closure (FrPrim name) f)
     | _ -> f
   in
-  primitive_map := MLMap.add name f !primitive_map
-let interp_primitive name = MLMap.find name !primitive_map
+  primitive_map := MLMap.add name f !primitive_map;
+  MLTbl.replace primitive_tbl name f
+let interp_primitive name = MLTbl.find primitive_tbl name
 
 (** Name management *)
 
@@ -255,8 +294,30 @@ type 'a or_glb_tacexpr =
 | GlbVal of 'a
 | GlbTacexpr of glb_tacexpr
 
+module Ist = struct
+  (* Bindings are searched from the most recent one. Identifiers are compared
+     physically first: the occurrences of a variable in one definition are
+     shared. *)
+  type 'a t = Nil | Cons of Id.t * 'a * 'a t
+  let empty = Nil
+  let add id v m = Cons (id, v, m)
+  let rec find id = function
+    | Nil -> raise Not_found
+    | Cons (k, v, m) -> if k == id || Id.equal k id then v else find id m
+  let rec nth n = function
+    | Nil -> raise Not_found
+    | Cons (_, v, m) -> if Int.equal n 0 then v else nth (n - 1) m
+  let rec find_opt id = function
+    | Nil -> None
+    | Cons (k, v, m) -> if k == id || Id.equal k id then Some v else find_opt id m
+  let rec domain accu = function
+    | Nil -> accu
+    | Cons (k, _, m) -> domain (Id.Set.add k accu) m
+  let domain m = domain Id.Set.empty m
+end
+
 type environment = {
-  env_ist : valexpr Id.Map.t;
+  env_ist : valexpr Ist.t;
 }
 
 type ('a, 'b, 'r) intern_fun = Genintern.glob_sign -> 'a -> 'b * 'r glb_typexpr

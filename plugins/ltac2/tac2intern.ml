@@ -129,7 +129,7 @@ type not_value_reason =
   | MaybeValButNotSupported
 
 let rec check_value = function
-| GTacAtm (AtmInt _) | GTacVar _ | GTacPrm _ -> None
+| GTacAtm (AtmInt _) | GTacVar _ | GTacRel _ | GTacPrm _ -> None
 | GTacFun (bnd,_) -> assert (not (CList.is_empty bnd)); None
 | GTacAtm (AtmStr _) -> Some MutString
 | GTacApp _ -> Some Application
@@ -152,7 +152,7 @@ let rec check_value = function
 
 let is_rec_rhs = function
 | GTacFun _ -> true
-| GTacAtm _ | GTacVar _ | GTacRef _ | GTacApp _ | GTacLet _ | GTacPrj _
+| GTacAtm _ | GTacVar _ | GTacRel _ | GTacRef _ | GTacApp _ | GTacLet _ | GTacPrj _
 | GTacSet _ | GTacExt _ | GTacPrm _ | GTacCst _
 | GTacCse _ | GTacOpn _ | GTacWth _ | GTacFullMatch _-> false
 
@@ -1178,7 +1178,11 @@ let rec intern_rec env tycon {loc;v=e} =
   begin match get_variable env qid with
   | ArgVar {CAst.v=id} ->
     let sch = find_var id env in
-    check (GTacVar id, fresh_mix_type_scheme env sch)
+    let e = match find_rel id env with
+    | Some n -> GTacRel (n, id)
+    | None -> GTacVar id
+    in
+    check (e, fresh_mix_type_scheme env sch)
   | ArgArg (TacConstant kn) ->
     let { Tac2env.gdata_type = sch; gdata_deprecation = depr } =
       try Tac2env.interp_global kn
@@ -1205,7 +1209,7 @@ let rec intern_rec env tycon {loc;v=e} =
   let (nas, exp) = expand_pattern (bound_vars env) bnd in
   let env, tycon = List.fold_left2 (fun (env,tycon) na t ->
       let tycon = Option.map (fun tycon -> tycon_fun_body ?loc env tycon t) tycon in
-      let env = push_name na (monomorphic t) env in
+      let env = push_local na (monomorphic t) env in
       env, tycon) (env,tycon) nas tl
   in
   let (e, t) = intern_rec env tycon (exp e) in
@@ -1325,10 +1329,16 @@ let rec intern_rec env tycon {loc;v=e} =
       let () = if not !used then warn_useless_record_with ?loc (); in
       let def = intern_rec_with_constraint env def (GTypRef (Other kn, Array.to_list deftparam)) in
       let var = match def with
-        | GTacVar _ | GTacRef _ -> None
+        | GTacVar _ | GTacRel _ | GTacRef _ -> None
         | _ -> Some (fresh_var (bound_vars env))
       in
       Some (var, def), args
+  in
+  (* When [def] is let-bound below, the fields are evaluated under that
+     binding. *)
+  let env = match def with
+    | Some (Some _, _) -> push_slot env
+    | None | Some (None, _) -> env
   in
   let args = CArray.map_to_list (function
       | PresentField (arg,argty) -> intern_rec_with_constraint env arg argty
@@ -1432,7 +1442,7 @@ and intern_let env loc ids el tycon e =
     (exp body, (na, e, t))
   in
   let (e, elp) = List.fold_left_map fold e el in
-  let env = List.fold_left (fun accu (na, _, t) -> push_name na t accu) env elp in
+  let env = List.fold_left (fun accu (na, _, t) -> push_local na t accu) env elp in
   let (e, t) = intern_rec env tycon e in
   let () = check_unused_variables ?loc env (List.map pi1 elp) in
   let el = List.map (fun (na, e, _) -> na, e) elp in
@@ -1449,7 +1459,7 @@ and intern_let_rec env loc el tycon e =
       | None -> GTypVar (fresh_id env)
       | Some t -> intern_type env t
     in
-    let env = push_name na (monomorphic t) env in
+    let env = push_local na (monomorphic t) env in
     (env, (na, t, e))
   in
   let (env, el) = List.fold_left_map map env el in
@@ -1854,7 +1864,11 @@ let genintern_core ?(check_unused=true) ist locals expected v =
     | None ->
       (* Only happens when Ltac2 is called from a toplevel ltac1 quotation *)
       empty_env ~strict:ist.strict_check ist.intern_sign.intern_univs ()
-    | Some env -> env
+    | Some env ->
+      (* The quotation we come from decides in which environment this
+         expression is evaluated, so the variables of the enclosing expression
+         are looked up by name. *)
+      forget_positions env
   in
   let env = List.fold_left (fun env (na,t) -> push_name na t env) env locals in
   let loc = v.CAst.loc in

@@ -52,7 +52,7 @@ let rec subst_glb_pat subst = function
     else GPatAs (p',x)
 
 let rec subst_expr subst e = match e with
-| GTacAtm _ | GTacVar _ | GTacPrm _ -> e
+| GTacAtm _ | GTacVar _ | GTacRel _ | GTacPrm _ -> e
 | GTacRef kn -> GTacRef (subst_kn subst kn)
 | GTacFun (ids, e) -> GTacFun (ids, subst_expr subst e)
 | GTacApp (f, args) ->

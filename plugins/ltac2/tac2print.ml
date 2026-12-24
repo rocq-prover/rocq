@@ -284,7 +284,7 @@ let rec avoid_glb_pat avoid = function
 let pr_glbexpr_gen lvl ~avoid c =
   let rec pr_glbexpr lvl avoid = function
   | GTacAtm atm -> pr_atom atm
-  | GTacVar id -> Id.print id
+  | GTacVar id | GTacRel (_, id) -> Id.print id
   | GTacRef gr -> pr_tacref avoid gr
   | GTacFun (nas, c) ->
     let avoid = List.fold_left Termops.add_vname avoid nas in
