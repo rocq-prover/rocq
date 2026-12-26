@@ -48,10 +48,16 @@ CAMLFLAGS         := $(COQMF_CAMLFLAGS)
 HASNATDYNLINK     := $(COQMF_HASNATDYNLINK)
 OCAMLWARN         := $(COQMF_WARN)
 
-PACKAGE_FLAGS     := $(foreach pkg,$(COQMF_PACKAGES),-package $(pkg))
+PACKAGE_FLAGS      := $(foreach pkg,$(COQMF_PACKAGES),-package $(pkg))
+OCAMLPACKAGE_FLAGS := $(foreach pkg,$(COQMF_OCAML_PACKAGES),-package $(pkg))
 COQLIBS           += $(PACKAGE_FLAGS)
 COQLIBS_NOML      += $(PACKAGE_FLAGS)
 CMDLINE_COQLIBS   += $(PACKAGE_FLAGS)
+
+# Initial value of CAMLPKGS, from the -ocaml-package options.  This is
+# defined before Makefile.local is included below so that
+# "CAMLPKGS += ..." in Makefile.local extends it instead of replacing it.
+CAMLPKGS ?= $(OCAMLPACKAGE_FLAGS)
 
 @CONF_FILE@: @PROJECT_FILE@
 	@COQ_MAKEFILE_INVOCATION@
@@ -142,9 +148,9 @@ DESTDIR ?=
 CAMLDEBUG ?=
 COQDEBUG ?=
 
-# Extra packages to be linked in (as in findlib -package)
-CAMLPKGS ?=
-FINDLIBPKGS = -package rocq-runtime.plugins.ltac $(PACKAGE_FLAGS) $(CAMLPKGS)
+# Extra packages to be linked in (as in findlib -package); initial value
+# is set from OCAMLPACKAGE_FLAGS above.
+FINDLIBPKGS = $(PACKAGE_FLAGS) $(CAMLPKGS)
 
 # Option for making timing files
 TIMING?=
@@ -925,15 +931,15 @@ $(addsuffix .d,$(ALLSRCFILES)): $(GENMLFILES)
 
 $(addsuffix .d,$(MLIFILES)): %.mli.d: %.mli
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLGFILES)): %.mlg.d: %.ml
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLFILES)): %.ml.d: %.ml
 	$(SHOW)'CAMLDEP $<'
-	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) "$<" $(redir_if_ok)
+	$(HIDE)$(CAMLDEP) $(OCAMLLIBS) $(PACKAGE_FLAGS) $(OCAMLPACKAGE_FLAGS) "$<" $(redir_if_ok)
 
 $(addsuffix .d,$(MLLIBFILES)): %.mllib.d: %.mllib
 	$(SHOW)'OCAMLLIBDEP $<'

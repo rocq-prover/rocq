@@ -1,0 +1,10 @@
+
+package "plugin" (
+  directory = "."
+  requires = "rocq-runtime.vernac foo"
+  archive(byte) = "test_plugin.cma"
+  archive(native) = "test_plugin.cmxa"
+  plugin(byte) = "test_plugin.cma"
+  plugin(native) = "test_plugin.cmxs"
+)
+directory = "."
