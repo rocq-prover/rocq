@@ -47,10 +47,19 @@ let inBidiHints =
                    discharge_function = discharge_bidi_hints;
                  }
 
+let set_bidirectionality_hint ~section_local gr ohint =
+  Option.iter (fun n -> if n < 0 then
+    CErrors.user_err Pp.(str "A bidirectionality hint position cannot be negative.")) ohint;
+  if section_local then
+    cache_bidi_hints (gr, ohint)
+  else
+    Lib.add_leaf (inBidiHints (gr, ohint))
+
 let cache_tc_trigger (gr, otrigger) =
   match otrigger with
   | None -> Pretyping.clear_typeclass_trigger (Global.env ()) gr
-  | Some nargs -> Pretyping.add_typeclass_trigger (Global.env ()) gr nargs
+  | Some (nargs, after_bidi) ->
+    Pretyping.add_typeclass_trigger ~after_bidi (Global.env ()) gr nargs
 
 let load_tc_trigger _ r =
   cache_tc_trigger r
@@ -64,7 +73,7 @@ let discharge_tc_trigger (gr, otrigger) =
   else
     let vars = Global.section_instance gr in
     let n = Array.length vars in
-    Some (gr, Option.map ((+) n) otrigger)
+    Some (gr, Option.map (fun (nargs, after_bidi) -> nargs + n, after_bidi) otrigger)
 
 let inTCTrigger =
   let open Libobject in
@@ -76,14 +85,12 @@ let inTCTrigger =
                    discharge_function = discharge_tc_trigger;
                  }
 
-let set_typeclass_trigger ~section_local gr n =
+let set_typeclass_trigger ?(after_bidi=false) ~section_local gr n =
   if n < 0 then
     CErrors.user_err Pp.(str "A typeclass trigger position cannot be negative.");
-  let otrigger = if Int.equal n 0 then None else Some n in
+  let otrigger = if Int.equal n 0 then None else Some (n, after_bidi) in
   if section_local then
-    match otrigger with
-    | None -> Pretyping.clear_typeclass_trigger (Global.env ()) gr
-    | Some n -> Pretyping.add_typeclass_trigger (Global.env ()) gr n
+    cache_tc_trigger (gr, otrigger)
   else
     Lib.add_leaf (inTCTrigger (gr, otrigger))
 
@@ -141,7 +148,8 @@ let vernac_arguments ~section_local reference args more_implicits flags =
           then CErrors.user_err Pp.(str "The \"?\" modifier may only occur once.");
           if Int.equal i 0
           then CErrors.user_err Pp.(str "The \"?\" modifier cannot be put before the first argument.");
-          (args,red,bidi,Some i,i))
+          (* [& ?] and [? &] differ: we record if [&] was already seen *)
+          (args,red,bidi,Some (i, Option.has_some bidi),i))
       ([],None,None,None,0)
       args
   in
@@ -197,7 +205,7 @@ let vernac_arguments ~section_local reference args more_implicits flags =
   if Option.cata (fun n -> n > num_args) false nargs_before_bidi then
     CErrors.user_err Pp.(str "The \"&\" modifier should be put before any extra scope.");
 
-  if Option.cata (fun n -> n > num_args) false nargs_before_tc then
+  if Option.cata (fun (n,_) -> n > num_args) false nargs_before_tc then
     CErrors.user_err Pp.(str "The \"?\" modifier should be put before any extra scope.");
 
   let scopes_specified = List.exists ((<>) []) scopes in
@@ -349,23 +357,15 @@ let vernac_arguments ~section_local reference args more_implicits flags =
             strbrk "are relevant for constants only.")
   end;
 
-  if bidi_hint_specified then begin
-    let n = Option.get nargs_before_bidi in
-    if section_local then
-      Pretyping.add_bidirectionality_hint env sr n
-    else
-      Lib.add_leaf (inBidiHints (sr, Some n))
-  end;
+  if bidi_hint_specified then
+    set_bidirectionality_hint ~section_local sr nargs_before_bidi;
 
-  if clear_bidi_hint then begin
-    if section_local then
-      Pretyping.clear_bidirectionality_hint env sr
-    else
-      Lib.add_leaf (inBidiHints (sr, None))
-  end;
+  if clear_bidi_hint then
+    set_bidirectionality_hint ~section_local sr None;
 
-  if tc_trigger_specified then
-    set_typeclass_trigger ~section_local sr (Option.get nargs_before_tc);
+  Option.iter (fun (n, after_bidi) ->
+      set_typeclass_trigger ~after_bidi ~section_local sr n)
+    nargs_before_tc;
 
   if clear_tc_trigger then
     set_typeclass_trigger ~section_local sr 0;

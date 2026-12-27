@@ -20,3 +20,20 @@ Defined.
 
 Arguments g : clear typeclass trigger.
 About g.
+
+(* The relative order of & and ? matters *)
+Class succ (m n : nat) := mk_succ { pf : n = S m }.
+Hint Mode succ ! - : typeclass_instances.
+Instance dflt_succ n : succ n (S n) := @mk_succ n (S n) eq_refl.
+Definition phant (n : nat) := nat.
+Definition foo (n : nat) {m : nat} `{succ n m} k (eq : k = m) : phant n := k.
+
+(* unify with the expected type, then resolve: m is 3 *)
+Arguments foo _ _ _ & ? _ _.
+About foo.
+Fail Definition x1 := @foo _ _ _ 10 eq_refl : phant 2.
+
+(* resolve, then unify with the expected type *)
+Arguments foo _ _ _ ? & _ _.
+About foo.
+Fail Definition x1 := @foo _ _ _ 10 eq_refl : phant 2.

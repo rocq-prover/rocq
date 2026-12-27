@@ -559,6 +559,21 @@ The trigger fires only if the application has at least as many arguments
 as there are on the left of the `?`, including the implicit ones.
 It cannot be put before the first argument.
 
+A typeclass trigger can be combined with a bidirectionality hint
+(see :ref:`bidirectionality_hints`), and their relative order matters:
+
+- with :n:`@arg_specs__1 & ? @arg_specs__2` the type of the application is first
+  unified with the type expected by the context, as with a simple `&`, and then
+  typeclass constraints are solved. Resolution can hence use the information
+  coming from the context;
+- with :n:`@arg_specs__1 ? & @arg_specs__2` typeclass constraints are solved
+  first, and only then the type of the application is unified with the type
+  expected by the context.
+
+More generally, a trigger placed anywhere on the right of the `&` fires after
+the unification with the expected type. If there is no expected type, the `&`
+has no effect and the trigger behaves as if it was alone.
+
 If no instance can be found for a typeclass constraint on the left of the
 trigger, the behavior depends on whether unresolved existential variables
 are allowed in the term being type checked. If they are not, as with
@@ -593,6 +608,35 @@ becomes a goal if it is still unsolved at the end.
 
       Arguments k _ _ ? _.
       Check k bool ltac:(constructor).
+
+.. example:: Typeclass triggers and bidirectionality hints
+
+   .. rocqtop:: in reset
+
+      Class Succ (m n : nat) := { pf : n = S m }.
+      Hint Mode Succ ! - : typeclass_instances.
+      Instance succ_S n : Succ n (S n) := {| pf := eq_refl |}.
+      Definition phant (n : nat) := nat.
+      Definition f (n : nat) {m : nat} {s : Succ n m} (k : nat) (e : k = m) : phant n := k.
+
+   With `& ?`, ``n`` is known to be ``2`` thanks to the expected type when the
+   constraint ``Succ n m`` is solved. Hence ``m`` is known to be ``3`` when the
+   last argument is type checked:
+
+   .. rocqtop:: all
+
+      Arguments f _ {_ _} & ? _ _.
+      Check f _ 3 eq_refl : phant 2.
+      Fail Check f _ 10 eq_refl : phant 2.
+
+   With `? &`, ``n`` is not known when the trigger fires: the mode of ``Succ``
+   blocks resolution, which is postponed. The last argument is then accepted,
+   setting ``m`` to ``10``, and the error is about the missing instance:
+
+   .. rocqtop:: all
+
+      Arguments f _ {_ _} ? & _ _.
+      Fail Definition x : phant 2 := f _ 10 eq_refl.
 
 .. example:: Typeclass triggers and unresolved constraints
 

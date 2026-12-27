@@ -74,3 +74,60 @@ Goal unit. Proof. Fail exact (h unit nat 1 tt). Abort.
 Check h unit bool true tt.
 
 End Sections.
+
+Module Bidi.
+
+Class succ (m n : nat) := mk_succ { pf : n = S m }.
+Hint Mode succ ! - : typeclass_instances.
+Instance dflt_succ n : succ n (S n) := @mk_succ n (S n) eq_refl.
+Definition phant (n : nat) := nat.
+Definition foo (n : nat) {m : nat} `{succ n m} k (eq : k = m) : phant n := k.
+
+(* & ? : the expected type gives n := 2, then resolution gives m := 3 *)
+Arguments foo _ _ _ & ? _ _.
+Check @foo _ _ _ 3 eq_refl : phant 2.
+Definition x1 := @foo _ _ _ 3 eq_refl : phant 2.
+Fail Check @foo _ _ _ 10 eq_refl : phant 2.
+Check @foo _ _ _ ltac:(match goal with |- nat => exact 3 end)
+                 ltac:(match goal with |- _ = 3 => reflexivity end) : phant 2.
+(* no expected type: as ? alone *)
+Fail Definition x2 := @foo _ _ _ 3 eq_refl.
+Definition x2 := @foo 2 _ _ 3 ltac:(match goal with |- _ = 3 => reflexivity end).
+(* no argument on the right of the modifiers *)
+Definition bar (n : nat) {m : nat} `{succ n m} : phant n := m.
+Arguments bar _ _ _ & ?.
+Definition x3 := @bar _ _ _ : phant 2.
+Check eq_refl : x3 = 3.
+
+(* the trigger is further on the right: still after the unification *)
+Arguments foo _ & _ _ ? _ _.
+Check @foo _ _ _ ltac:(match goal with |- nat => exact 3 end)
+                 ltac:(match goal with |- _ = 3 => reflexivity end) : phant 2.
+Arguments foo _ _ _ & _ ? _.
+Check @foo _ _ _ 3 ltac:(match goal with |- _ = 3 => reflexivity end) : phant 2.
+Fail Check @foo _ _ _ 10 eq_refl : phant 2.
+
+(* ? & : resolution runs before n is known: it is blocked by the mode and
+   postponed to the end, so m is unknown while typing the arguments *)
+Arguments foo _ _ _ ? & _ _.
+Definition x4 := @foo _ _ _ 3 eq_refl : phant 2.
+Fail Check @foo _ _ _ 3 ltac:(match goal with |- _ = 3 => reflexivity end) : phant 2.
+Check @foo _ _ _ 10 eq_refl : phant 2.
+
+End Bidi.
+
+Module BidiSections.
+
+Import Bidi.
+
+Section S.
+Variable T : Type.
+Definition foo (t : T) (n : nat) {m : nat} `{succ n m} k (eq : k = m) : phant n := k.
+#[global] Arguments foo _ _ _ _ & ? _ _.
+End S.
+
+(* The relative order of & and ? survives discharge *)
+Definition x := @foo unit tt _ _ _ 3 eq_refl : phant 2.
+Fail Check @foo unit tt _ _ _ 10 eq_refl : phant 2.
+
+End BidiSections.

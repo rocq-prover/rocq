@@ -24,3 +24,35 @@ Arguments g A%_type_scope {C} x y%_nat_scope
 g is transparent
 Expands to: Constant TypeclassTriggers.g
 Declared in library TypeclassTriggers, line 3, characters 11-12
+foo :
+forall (n : nat) {m : nat}, succ n m -> forall k : nat, k = m -> phant n
+
+foo is not universe polymorphic
+Arguments foo n%_nat_scope {m}%_nat_scope {H} & ? k%_nat_scope eq
+foo is transparent
+Using typing information from context after typing the 3 first arguments
+Typeclass resolution is triggered after typing the 3 first arguments and using typing information from context
+Expands to: Constant TypeclassTriggers.foo
+Declared in library TypeclassTriggers, line 29, characters 11-14
+File "./output/TypeclassTriggers.v", line 34, characters 36-43:
+The command has indeed failed with message:
+The term "eq_refl" has type "10 = 10" while it is expected to have type
+ "10 = 3"
+(cannot unify "10" and "3").
+foo :
+forall (n : nat) {m : nat}, succ n m -> forall k : nat, k = m -> phant n
+
+foo is not universe polymorphic
+Arguments foo n%_nat_scope {m}%_nat_scope {H} ? & k%_nat_scope eq
+foo is transparent
+Using typing information from context after typing the 3 first arguments
+Typeclass resolution is triggered after typing the 3 first arguments
+Expands to: Constant TypeclassTriggers.foo
+Declared in library TypeclassTriggers, line 29, characters 11-14
+File "./output/TypeclassTriggers.v", line 39, characters 0-54:
+The command has indeed failed with message:
+The following term contains unresolved implicit arguments:
+  (foo 2 10 eq_refl)
+More precisely: 
+- ?H: Cannot infer this placeholder of type "succ 2 10" (no type class
+  instance found).

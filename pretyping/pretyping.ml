@@ -68,16 +68,24 @@ let clear_bidirectionality_hint env gr =
   let open Summary.Ref in
   bidi_hints := GlobRefMap.remove env gr !bidi_hints
 
+(* The boolean tells if the trigger comes after a bidirectionality hint placed
+   at the same position, i.e. [& ?] rather than [? &] *)
 let tc_triggers =
-  Summary.ref (GlobRefMap.empty : int GlobRefMap.t) ~name:"typeclasstriggers"
+  Summary.ref (GlobRefMap.empty : (int * bool) GlobRefMap.t) ~name:"typeclasstriggers"
 
-let add_typeclass_trigger env gr n =
+let add_typeclass_trigger ?(after_bidi=false) env gr n =
   let open Summary.Ref in
-  tc_triggers := GlobRefMap.add env gr n !tc_triggers
+  tc_triggers := GlobRefMap.add env gr (n, after_bidi) !tc_triggers
 
 let get_typeclass_trigger env gr =
   let open Summary.Ref in
-  GlobRefMap.find_opt env gr !tc_triggers
+  Option.map fst (GlobRefMap.find_opt env gr !tc_triggers)
+
+let typeclass_trigger_after_bidi env gr =
+  let open Summary.Ref in
+  match GlobRefMap.find_opt env gr !tc_triggers, get_bidirectionality_hint env gr with
+  | Some (tc, after_bidi), Some bidi -> tc > bidi || (Int.equal tc bidi && after_bidi)
+  | _, _ -> false
 
 let clear_typeclass_trigger env gr =
   let open Summary.Ref in
@@ -1093,23 +1101,29 @@ struct
         with DestKO ->
           length
     in
-    let nargs_before_tc =
+    let nargs_before_tc, tc_after_bidi =
       (* if `f` is a global, we retrieve its typeclass trigger *)
-      if not flags.resolve_tc then None
+      if not flags.resolve_tc then None, false
       else
         try
           let (gr,_) = destRef sigma fj.uj_val in
-          get_typeclass_trigger !!env gr
-        with DestKO -> None
+          get_typeclass_trigger !!env gr,
+          (* without an expected type bidirectionality hints are ignored *)
+          Option.has_some tycon && typeclass_trigger_after_bidi !!env gr
+        with DestKO -> None, false
     in
     (* Typeclass trigger: once [n] arguments have been elaborated, solve the
-       typeclass evars occurring in them (and in the head) *)
-    let tc_trigger sigma n val_before_bidi =
+       typeclass evars occurring in them (and in the head).
+       If the trigger comes after the bidirectionality hint it has to fire
+       after the unification with the expected type, that is while refining
+       the delayed arguments ([refining = true]), otherwise it fires during the
+       first pass. *)
+    let tc_trigger ~refining sigma n body =
       match nargs_before_tc with
-      | Some k when Int.equal k n ->
+      | Some k when Int.equal k n && Bool.equal refining tc_after_bidi ->
         let cands =
           Evarutil.undefined_evars_of_term sigma
-            (Coercion.force_app_body val_before_bidi) in
+            (Coercion.force_app_body body) in
         if Evar.Set.is_empty cands then sigma
         else
           let goals_filter =
@@ -1145,7 +1159,7 @@ struct
     in
     let pretype_arg ?(trace=Coercion.empty_coercion_trace) env sigma (n, val_before_bidi, bidiargs, candargs) body arg na tycon =
       (* trace is the coercion trace from coercing the body to funclass *)
-      let sigma = tc_trigger sigma n val_before_bidi in
+      let sigma = tc_trigger ~refining:false sigma n val_before_bidi in
       let bidi = n >= nargs_before_bidi in
       let sigma, c, bidiargs =
         if bidi then
@@ -1180,7 +1194,7 @@ struct
         let body = Coercion.force_app_body body in
         let resj = { uj_val = body; uj_type = typ } in
         let n,val_before_bidi, bidiargs,_ = arg_state in
-        let sigma = tc_trigger sigma n val_before_bidi in
+        let sigma = tc_trigger ~refining:false sigma n val_before_bidi in
         sigma, resj, val_before_bidi, List.rev bidiargs
       | c::rest ->
         let argloc = loc_of_glob_constr c in
@@ -1238,9 +1252,11 @@ struct
       apply_rec env sigma arg_state body (subst,typ) args
     in
     let sigma, resj, otrace = inh_conv_coerce_to_tycon ?loc ~flags env sigma resj tycon in
-    let refine_arg (sigma,t) (newarg,ty,origarg,trace) =
+    let refine_arg (sigma,t,n) (newarg,ty,origarg,trace) =
       (* Refine an argument (originally `origarg`) represented by an evar
-         (`newarg`) to use typing information from the context *)
+         (`newarg`) to use typing information from the context.
+         `t` is the application to the `n` arguments elaborated so far *)
+      let sigma = tc_trigger ~refining:true sigma n t in
       (* Type the argument using the expected type *)
       let sigma, j = pretype (Some ty) env sigma origarg in
       (* Unify the (possibly refined) existential variable with the
@@ -1249,12 +1265,14 @@ struct
         with Evarconv.UnableToUnify (sigma,e) ->
           raise (PretypeError (!!env,sigma,CannotUnify (newarg,j_val j,Some e)))
       in
-      sigma, Coercion.push_arg (Coercion.reapply_coercions_body sigma trace t) (j_val j)
+      sigma, Coercion.push_arg (Coercion.reapply_coercions_body sigma trace t) (j_val j), n+1
     in
     (* We now refine any arguments whose typing was delayed for
        bidirectionality *)
     let t = val_before_bidi in
-    let sigma, t = List.fold_left refine_arg (sigma,t) bidiargs in
+    let n = length - List.length bidiargs in
+    let sigma, t, n = List.fold_left refine_arg (sigma,t,n) bidiargs in
+    let sigma = tc_trigger ~refining:true sigma n t in
     let t = Coercion.force_app_body t in
     (* If we did not get a coercion trace (e.g. with `Program` coercions, we
        replaced user-provided arguments with inferred ones. Otherwise, we apply
