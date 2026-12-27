@@ -396,8 +396,12 @@ Ltac2 fold0 pl cl :=
 Ltac2 Notation "fold" pl(thunk(list1(open_constr))) cl(opt(clause)) :=
   fold0 pl cl.
 
-Ltac2 Notation "pattern" pl(list1(seq(constr, occurrences), ",")) cl(opt(clause)) :=
-  Std.pattern pl (default_on_concl cl).
+Ltac2 pattern0 pl cl :=
+  let cl := default_on_concl cl in
+  Control.enter (fun () => Std.pattern (pl ()) cl).
+
+Ltac2 Notation "pattern" pl(thunk(list1(seq(constr, occurrences), ","))) cl(opt(clause)) :=
+  pattern0 pl cl.
 
 Ltac2 Notation "vm_compute" pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
   Std.vm pl (default_on_concl cl).
