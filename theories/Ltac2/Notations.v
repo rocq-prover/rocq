@@ -622,7 +622,11 @@ Ltac2 Notation "typeclasses_eauto" "bfs" n(opt(tactic(0)))
 
 Ltac2 Abbreviation typeclasses_eauto := typeclasses_eauto.
 
-Ltac2 Notation "unify" x(constr) y(constr) := Std.unify x y.
+Ltac2 unify0 x y :=
+  Control.enter (fun () => Std.unify (x ()) (y ())).
+
+Ltac2 Notation "unify" x(thunk(constr)) y(thunk(constr)) :=
+  unify0 x y.
 
 (** Congruence *)
 
