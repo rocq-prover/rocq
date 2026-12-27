@@ -17,7 +17,7 @@
 
 Require Import Ltac2.Init Ltac2.Control Ltac2.Std.
 
-Ltac2 transitivity0 c :=
+Local Ltac2 transitivity0 c :=
   Control.enter (fun () => Std.transitivity (c ())).
 
 Ltac2 Notation "transitivity" c(thunk(constr)) : 1 :=
