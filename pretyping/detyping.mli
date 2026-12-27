@@ -33,8 +33,11 @@ val factorize_eqns : flags:PrintingFlags.Extern.FactorizeEqns.t -> 'a cases_clau
    [ctx] gives the names of the free variables *)
 
 val detype : 'a delay ->
-  flags:PrintingFlags.Detype.t -> ?isgoal:bool -> ?avoid:'g Namegen.Generator.input ->
+  flags:PrintingFlags.Detype.t -> ?isgoal:bool -> ?paths:bool -> ?avoid:'g Namegen.Generator.input ->
   env -> evar_map -> constr -> 'a glob_constr_g
+
+(** [paths]: each node of the result has, in its [CAst.path] field, the
+    path of the subterm of the term it comes from *)
 
 val detype_sort : universes:bool -> qualities:bool -> evar_map -> Sorts.t -> glob_sort
 
