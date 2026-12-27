@@ -396,7 +396,7 @@ Ltac2 fold0 pl cl :=
 Ltac2 Notation "fold" pl(thunk(list1(open_constr))) cl(opt(clause)) :=
   fold0 pl cl.
 
-Ltac2 pattern0 pl cl :=
+Local Ltac2 pattern0 pl cl :=
   let cl := default_on_concl cl in
   Control.enter (fun () => Std.pattern (pl ()) cl).
 
@@ -622,7 +622,7 @@ Ltac2 Notation "typeclasses_eauto" "bfs" n(opt(tactic(0)))
 
 Ltac2 Abbreviation typeclasses_eauto := typeclasses_eauto.
 
-Ltac2 unify0 x y :=
+Local Ltac2 unify0 x y :=
   Control.enter (fun () => Std.unify (x ()) (y ())).
 
 Ltac2 Notation "unify" x(thunk(constr)) y(thunk(constr)) :=
@@ -630,14 +630,14 @@ Ltac2 Notation "unify" x(thunk(constr)) y(thunk(constr)) :=
 
 (** Congruence *)
 
-Ltac2 congruence0 n l :=
+Local Ltac2 congruence0 n l :=
   Control.enter (fun () =>
     Std.congruence n (Option.map (fun l => l ()) l)).
 
 Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
   congruence0 n l.
 
-Ltac2 simple_congruence0 n l :=
+Local Ltac2 simple_congruence0 n l :=
   Control.enter (fun () =>
     Std.simple_congruence n (Option.map (fun l => l ()) l)).
 
