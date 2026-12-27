@@ -630,7 +630,12 @@ Ltac2 Notation "unify" x(thunk(constr)) y(thunk(constr)) :=
 
 (** Congruence *)
 
-Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", list1(constr)))) := Std.congruence n l.
+Ltac2 congruence0 n l :=
+  Control.enter (fun () =>
+    Std.congruence n (Option.map (fun l => l ()) l)).
+
+Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
+  congruence0 n l.
 
 Ltac2 Notation "simple" "congruence" n(opt(tactic(0))) l(opt(seq("with", list1(constr)))) := Std.simple_congruence n l.
 
