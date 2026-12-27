@@ -637,7 +637,12 @@ Ltac2 congruence0 n l :=
 Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
   congruence0 n l.
 
-Ltac2 Notation "simple" "congruence" n(opt(tactic(0))) l(opt(seq("with", list1(constr)))) := Std.simple_congruence n l.
+Ltac2 simple_congruence0 n l :=
+  Control.enter (fun () =>
+    Std.simple_congruence n (Option.map (fun l => l ()) l)).
+
+Ltac2 Notation "simple" "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
+  simple_congruence0 n l.
 
 #[deprecated(since="9.1", note="Use Std.f_equal instead.")]
 Ltac2 f_equal0 := Std.f_equal.
