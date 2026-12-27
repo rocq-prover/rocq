@@ -43,7 +43,7 @@ let tag_unparsing   = function
   | UnpTerminal s -> tag Tag.notation
   | _ -> do_not_tag ()
 let path_id_tag = "subterm-path:"
-let path_tag = "path:"
+let path_tag = "path."
 
 (* the paths of the boxes tagged by the entry point being run, by id *)
 let path_table : (int, CAst.Path.t) Hashtbl.t option ref = ref None

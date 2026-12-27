@@ -237,7 +237,7 @@ let get_close_seq tags =
 let diff_tag_stack = ref []  (* global, just like std_ft *)
 
 (* the subterm path tags (see Ppconstr) carry no style *)
-let is_path_tag tag = CString.is_prefix "path:" tag
+let is_path_tag tag = CString.is_prefix "path." tag
 
 (** Not thread-safe. We should put a lock somewhere if we print from
     different threads. Do we? *)

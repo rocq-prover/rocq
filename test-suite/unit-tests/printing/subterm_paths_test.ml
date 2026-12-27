@@ -14,13 +14,13 @@
    Printing All and under Printing Projections.
 
    The forms of tags met (the last test checks it, and logs the cases and
-   the numbers of tags): the root "path:" (every case), one index (t_app;
-   t_implicit, where the implicit argument 1 is skipped: "path:2"),
+   the numbers of tags): the root "path." (every case), one index (t_app;
+   t_implicit, where the implicit argument 1 is skipped: "path.2"),
    several indices, where the subterms in between have no box (t_grouped:
-   "path:2.0" the second name of grouped binders, "path:2.2" their body;
-   t_infix: "path:2.2.2" the body of three grouped abstractions;
-   t_letpair: "path:2.2.0" the second name of a pattern; t_match under
-   Printing All: "path:1.2" the body of the return clause), and the deep
+   "path.2.0" the second name of grouped binders, "path.2.2" their body;
+   t_infix: "path.2.2.2" the body of three grouped abstractions;
+   t_letpair: "path.2.2.0" the second name of a pattern; t_match under
+   Printing All: "path.1.2" the body of the return clause), and the deep
    list t_deep. *)
 
 open OUnit
@@ -186,7 +186,7 @@ let check_document name env sigma c pp =
     | exception Failure m -> assert_bool (Printf.sprintf "%s is \"%s\": %s" msg got m) false
   in
   let rec walk enclosing pp = match Pp.repr pp with
-    | Pp.Ppcmd_tag (tag, t) when CString.is_prefix "path:" tag ->
+    | Pp.Ppcmd_tag (tag, t) when CString.is_prefix "path." tag ->
       let step = String.sub tag 5 (String.length tag - 5) in
       record_form name step;
       let path = decode enclosing step in
