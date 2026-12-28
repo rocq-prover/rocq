@@ -297,19 +297,23 @@ match cl with
 | Some cl => cl
 end.
 
+Local Ltac2 remember0 ev na c pat cl :=
+  let cl := default_everywhere cl in
+  Control.enter (fun () => Std.remember ev na c pat cl).
+
 Ltac2 Notation "remember"
   c(thunk(open_constr))
   na(opt(seq("as", ident)))
   pat(opt(seq("eqn", ":", intropattern)))
   cl(opt(clause)) :=
-  Std.remember false na c pat (default_everywhere cl).
+  remember0 false na c pat cl.
 
 Ltac2 Notation "eremember"
   c(thunk(open_constr))
   na(opt(seq("as", ident)))
   pat(opt(seq("eqn", ":", intropattern)))
   cl(opt(clause)) :=
-  Std.remember true na c pat (default_everywhere cl).
+  remember0 true na c pat cl.
 
 Ltac2 induction0 ev ic use :=
   let f ev use := Std.induction ev ic use in
