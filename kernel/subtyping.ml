@@ -299,7 +299,7 @@ let check_inductive (cst, ustate) trace env mp1 l info1 mp2 mib2 subst1 subst2 =
     cst
 
 
-let check_constant (cst, ustate) trace env l info1 cb2 subst1 subst2 =
+let check_constant ?changed (cst, ustate) trace env l info1 cb2 subst1 subst2 =
   let error why = error_signature_mismatch trace l why in
   let check_conv why cst poly pb = check_conv_error error why (cst, ustate) poly pb in
   let check_type poly cst env t1 t2 =
@@ -340,6 +340,13 @@ let check_constant (cst, ustate) trace env l info1 cb2 subst1 subst2 =
           | Def c1 ->
             (* NB: cb1 might have been strengthened and appear as transparent.
                Anyway [check_conv] will handle that afterwards. *)
+            (* Guardedness is not stable by conversion: record when the
+               implementation of a transparent definition is not syntactically
+               the definition of the signature (see #23078). *)
+            let () = match changed with
+              | Some changed when not (Constr.equal c1 c2) -> changed := true
+              | Some _ | None -> ()
+            in
             check_conv (NotConvertibleBodyField (Some (env, c1, c2))) cst poly CONV env c1 c2))
 
 (* Aliases relate only names with the same label:
@@ -434,17 +441,17 @@ let infer_delta0 mp (mtb:module_type_body) =
   | Some d -> d
   | None -> empty_delta_resolver mp
 
-let rec check_modules state trace env mp1 msb1 mp2 msb2 subst1 subst2 =
+let rec check_modules ?changed state trace env mp1 msb1 mp2 msb2 subst1 subst2 =
   let mty1 = module_type_of_module msb1 in
   let mty2 = module_type_of_module msb2 in
-  check_modtypes state trace env mp1 mty1 mp2 mty2 subst1 subst2
+  check_modtypes ?changed state trace env mp1 mty1 mp2 mty2 subst1 subst2
 
-and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 =
+and check_signatures ?changed (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 =
   let map1 = make_labmap mp1 sig1 in
   let check_one_body cst (l,spec2) =
     match spec2 with
         | SFBconst cb2 ->
-            check_constant (cst, ustate) trace env l (get_obj mp1 map1 l)
+            check_constant ?changed (cst, ustate) trace env l (get_obj mp1 map1 l)
               cb2 subst1 subst2
         | SFBmind mib2 ->
             check_inductive (cst, ustate) trace env mp1 l (get_obj mp1 map1 l)
@@ -455,7 +462,7 @@ and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 =
             let mp1' = MPdot (mp1, l) in
             let mp2' = MPdot (mp2, l) in
             begin match get_mod mp1 map1 l with
-              | Module msb1 -> check_modules (cst, ustate) (Submodule l :: trace) env mp1' msb1 mp2' msb2 subst1 subst2
+              | Module msb1 -> check_modules ?changed (cst, ustate) (Submodule l :: trace) env mp1' msb1 mp2' msb2 subst1 subst2
               | _ -> error_signature_mismatch trace l ModuleFieldExpected
             end
         | SFBmodtype mtb2 ->
@@ -468,14 +475,14 @@ and check_signatures (cst, ustate) trace env mp1 sig1 mp2 sig2 subst1 subst2 =
             (* Check for equivalence via subtyping in both directions *)
             let cst =
               let env = add_module mp1' (module_body_of_type mtb1) env in
-              check_modtypes (cst, ustate) (Submodule l :: trace) env mp1' mtb1 mp2' mtb2 subst1 subst2
+              check_modtypes ?changed (cst, ustate) (Submodule l :: trace) env mp1' mtb1 mp2' mtb2 subst1 subst2
             in
             let env = add_module mp2' (module_body_of_type mtb2) env in
-            check_modtypes (cst, ustate) (Submodule l :: trace) env mp2' mtb2 mp1' mtb1 subst2 subst1
+            check_modtypes ?changed (cst, ustate) (Submodule l :: trace) env mp2' mtb2 mp1' mtb1 subst2 subst1
   in
     List.fold_left check_one_body cst sig2
 
-and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
+and check_modtypes ?changed (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
   if mtb1==mtb2 || mod_type mtb1 == mod_type mtb2 then cst
   else
     (* Invariant: [delta1] is [mod_delta mtb1] transported into the name space
@@ -489,7 +496,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
        is a submodule of the module the enclosing [subst2] talks about: for a
        functor field the enclosing resolver carries no information at all,
        since [mod_global_delta] is [None] on functors. *)
-    let rec check_structure cst ~nargs env struc1 struc2 subst1 subst2 delta1 =
+    let rec check_structure ?changed cst ~nargs env struc1 struc2 subst1 subst2 delta1 =
       match struc1,struc2 with
       | NoFunctor list1,
         NoFunctor list2 ->
@@ -504,7 +511,7 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
                it directly *)
             Modops.add_structure mp1 (subst_structure subst1 mp1 list1) env
         in
-        check_signatures (cst, ustate) trace env
+        check_signatures ?changed (cst, ustate) trace env
           mp1 list1 mp2 list2 subst1 subst2
       | MoreFunctor (arg_id1,arg_t1,body_t1),
         MoreFunctor (arg_id2,arg_t2,body_t2) ->
@@ -517,19 +524,32 @@ and check_modtypes (cst, ustate) trace env mp1 mtb1 mp2 mtb2 subst1 subst2 =
         let delta1 = subst_codom_delta_resolver nsubst delta1 in
         let subst2 = add_mp mp2 mp1 delta1 subst2 in
         let env = add_module_parameter arg_id2 arg_t2 env in
-        let cst = check_modtypes (cst, ustate) (FunctorArgument (nargs+1) :: trace) env mparg2 arg_t2 mparg1 arg_t1 subst2 subst1 in
+        let cst = check_modtypes ?changed (cst, ustate) (FunctorArgument (nargs+1) :: trace) env mparg2 arg_t2 mparg1 arg_t1 subst2 subst1 in
         (* contravariant *)
-        check_structure cst ~nargs:(nargs + 1) env body_t1 body_t2 subst1 subst2 delta1
+        check_structure ?changed cst ~nargs:(nargs + 1) env body_t1 body_t2 subst1 subst2 delta1
       | _ , _ -> error_incompatible_modtypes mtb1 mtb2
     in
-    check_structure cst ~nargs:0 env (mod_type mtb1) (mod_type mtb2) subst1 subst2
+    check_structure ?changed cst ~nargs:0 env (mod_type mtb1) (mod_type mtb2) subst1 subst2
       (subst_codom_delta_resolver subst1 (infer_functor_delta mp1 mtb1))
 
-let check_subtypes state env mp_sup mp_super super =
+(** Same as [check_subtypes], but also tells whether the implementation
+    provides, for some transparent definition of the signature, a body that is
+    convertible to it without being syntactically equal. Guard checking is not
+    stable by conversion, so a functor body checked against such a signature
+    may become unguarded once the signature is replaced by the implementation
+    (see #23078). *)
+let check_subtypes_gen state env mp_sup mp_super super =
+  let changed = ref false in
   let sup = match Environ.lookup_module mp_sup env with
   | mb -> module_type_of_module mb
   | exception Not_found -> assert false
   in
-  check_modtypes state [] env
-    mp_sup (strengthen sup mp_sup) mp_super super empty_subst
-    (map_mp mp_super mp_sup (infer_delta0 mp_sup sup))
+  let cst =
+    check_modtypes ~changed state [] env
+      mp_sup (strengthen sup mp_sup) mp_super super empty_subst
+      (map_mp mp_super mp_sup (infer_delta0 mp_sup sup))
+  in
+  cst, !changed
+
+let check_subtypes state env mp_sup mp_super super =
+  fst (check_subtypes_gen state env mp_sup mp_super super)

@@ -248,9 +248,127 @@ let check_with_alg ustate vmstate env mp (sign, cst, vm) wd =
   let struc, cst, vm = check_with ustate vmstate env mp (sign, cst, vm) wd in
   struc, cst, vm
 
-let rec translate_apply ustate env inl mp subst (sign, cst) args = match args with
+
+(** {6 Guard rechecking after functor application} *)
+
+(* Guard checking is not stable by conversion, while module subtyping only
+   checks that a transparent definition of a functor parameter is implemented
+   by a convertible body. The body of a functor is guard-checked with the
+   definitions of its parameter, so substituting an implementation whose
+   definitions differ syntactically may produce unguarded (co)fixpoints (see
+   #23078). When that happens we re-run the guard checker on the substituted
+   signature, as [rocqchk] does when it re-checks constant bodies. *)
+
+let rec check_constr_guards env c =
+  let open Constr in
+  let () = match kind c with
+    | Fix fix -> Inductive.check_fix env fix
+    | CoFix cofix -> Inductive.check_cofix env cofix
+    | Rel _ | Var _ | Meta _ | Evar _ | Sort _ | Cast _ | Prod _ | Lambda _
+    | LetIn _ | App _ | Const _ | Ind _ | Construct _ | Case _ | Proj _
+    | Int _ | Float _ | String _ | Array _ -> ()
+  in
+  match kind c with
+  | Rel _ | Var _ | Meta _ | Evar _ | Sort _ | Const _ | Ind _ | Construct _
+  | Int _ | Float _ | String _ -> ()
+  | Cast (c, _, t) ->
+    check_constr_guards env c;
+    check_constr_guards env t
+  | Prod (na, t, b) | Lambda (na, t, b) ->
+    check_constr_guards env t;
+    check_constr_guards (Environ.push_rel (Context.Rel.Declaration.LocalAssum (na, t)) env) b
+  | LetIn (na, b, t, c) ->
+    check_constr_guards env b;
+    check_constr_guards env t;
+    check_constr_guards (Environ.push_rel (Context.Rel.Declaration.LocalDef (na, b, t)) env) c
+  | App (f, args) ->
+    check_constr_guards env f;
+    Array.iter (check_constr_guards env) args
+  | Proj (_, _, c) -> check_constr_guards env c
+  | Case _ ->
+    let ((_, _, params, _, iv, scrut, _) as case) = destCase c in
+    Array.iter (check_constr_guards env) params;
+    let () = match iv with
+      | NoInvert -> ()
+      | CaseInvert { indices } -> Array.iter (check_constr_guards env) indices
+    in
+    check_constr_guards env scrut;
+    (* Expanded branches and return clause carry their binders as lambdas. *)
+    let _, (p, _), _, _, brs = Inductive.expand_case env case in
+    check_constr_guards env p;
+    Array.iter (check_constr_guards env) brs
+  | Fix (_, recdef) | CoFix (_, recdef) ->
+    let _, types, bodies = recdef in
+    Array.iter (check_constr_guards env) types;
+    let env = Environ.push_rec_types recdef env in
+    Array.iter (check_constr_guards env) bodies
+  | Array (_, t, def, ty) ->
+    Array.iter (check_constr_guards env) t;
+    check_constr_guards env def;
+    check_constr_guards env ty
+
+let check_rel_context_guards env ctx =
+  let open Context.Rel.Declaration in
+  ignore (List.fold_right (fun d env ->
+      let () = match d with
+        | LocalAssum (_, t) -> check_constr_guards env t
+        | LocalDef (_, b, t) -> check_constr_guards env b; check_constr_guards env t
+      in
+      Environ.push_rel d env)
+    ctx env)
+
+let push_universes env = function
+  | Monomorphic -> env
+  | Polymorphic auctx -> Environ.push_context ~strict:false (UVars.AbstractContext.repr auctx) env
+
+let check_constant_guards env cb =
+  let env = push_universes env cb.const_universes in
+  let env = Environ.set_typing_flags cb.const_typing_flags env in
+  let () = check_constr_guards env cb.const_type in
+  match cb.const_body with
+  | Def c -> check_constr_guards env c
+  (* Opaque bodies are stored outside the kernel: [rocqchk] rechecks them. *)
+  | OpaqueDef _ | Undef _ | Primitive _ | Symbol _ -> ()
+
+let check_mind_guards env mib =
+  let env = push_universes env mib.mind_universes in
+  let env = Environ.set_typing_flags mib.mind_typing_flags env in
+  let () = check_rel_context_guards env mib.mind_params_ctxt in
+  Array.iter (fun oib ->
+      check_rel_context_guards env oib.mind_arity_ctxt;
+      Array.iter (check_constr_guards env) oib.mind_user_lc)
+    mib.mind_packets
+
+let rec check_signature_guards env mp = function
+  | NoFunctor struc -> check_structure_guards env mp struc
+  | MoreFunctor (mbid, mtb, body) ->
+    let () = check_signature_guards env (MPbound mbid) (mod_type mtb) in
+    let env = Modops.add_module_parameter mbid mtb env in
+    check_signature_guards env mp body
+
+and check_structure_guards env mp struc =
+  (* Fields are added as we go, so that later bodies can unfold them. *)
+  let check_field env (l, field) =
+    let mp' = MPdot (mp, l) in
+    let () = match field with
+      | SFBconst cb -> check_constant_guards env cb
+      | SFBmind mib -> check_mind_guards env mib
+      | SFBrules rrb ->
+        List.iter (fun (_, rr) ->
+            let env = push_universes env (Polymorphic rr.auctx) in
+            check_constr_guards env rr.rhs)
+          rrb.rewrules_rules
+      | SFBmodule mb -> check_signature_guards env mp' (mod_type mb)
+      | SFBmodtype mtb -> check_signature_guards env mp' (mod_type mtb)
+    in
+    Modops.add_structure mp [l, field] env
+  in
+  ignore (List.fold_left check_field env struc)
+
+let rec translate_apply_gen ustate env inl mp subst (sign, cst, changed) args = match args with
 | [] ->
   let sign = subst_signature subst mp sign in
+  let () = if changed then check_signature_guards env mp sign in
   (sign, cst)
 | mp1 :: args ->
   let farg_id, farg_b, sign = destr_functor sign in
@@ -258,12 +376,15 @@ let rec translate_apply ustate env inl mp subst (sign, cst) args = match args wi
     if is_empty_subst subst then farg_b
     else subst_modtype subst_codom subst (MPbound farg_id) farg_b
   in
-  let cst = Subtyping.check_subtypes (cst, ustate) env mp1 (MPbound farg_id) farg_b in
+  let cst, changed' = Subtyping.check_subtypes_gen (cst, ustate) env mp1 (MPbound farg_id) farg_b in
   let mp_delta = discr_resolver mp1 (lookup_module mp1 env) in
   let mp_delta = inline_delta_resolver env inl mp1 farg_b (start_inline_delta_resolver mp_delta) in
   let nsubst = map_mbid farg_id mp1 mp_delta in
   let subst = join subst nsubst in
-  translate_apply ustate env inl mp subst (sign, cst) args
+  translate_apply_gen ustate env inl mp subst (sign, cst, changed || changed') args
+
+let translate_apply ustate env inl mp subst (sign, cst) args =
+  translate_apply_gen ustate env inl mp subst (sign, cst, false) args
 
 (** Translation of a module struct entry :
     - We translate to a module when a [module_path] is given,
@@ -451,16 +572,18 @@ let translate_mse_include is_mod (cst, ustate) (vm, vmstate) env mp self inl me 
   (* The fields of [self] are already in [env], only [mp] itself is missing. *)
   let env_self = Environ.shallow_add_module mp self env in
   let self_reso = discr_resolver mp self in
-  let rec instantiate sign reso cst = match sign with
+  let rec instantiate sign reso cst changed = match sign with
   | MoreFunctor (mbid, mtb, str) ->
-    let cst = Subtyping.check_subtypes (cst, ustate) env_self mp (MPbound mbid) mtb in
+    let cst, changed' = Subtyping.check_subtypes_gen (cst, ustate) env_self mp (MPbound mbid) mtb in
     let delta = inline_delta_resolver env inl mp mtb (start_inline_delta_resolver self_reso) in
     let subst = map_mbid mbid mp delta in
     let reso = subst_codom_delta_resolver subst reso in
-    instantiate (subst_signature subst mp str) reso cst
-  | NoFunctor str -> str, reso, cst
+    instantiate (subst_signature subst mp str) reso cst (changed || changed')
+  | NoFunctor str ->
+    let () = if changed then check_structure_guards env_self mp str in
+    str, reso, cst
   in
-  let str, reso, cst = instantiate sign (infer_functor_delta mp (make_module_type sign)) cst in
+  let str, reso, cst = instantiate sign (infer_functor_delta mp (make_module_type sign)) cst false in
   (* Copy the fields of transient functor applications *)
   let str = match origin with
   | None -> str
