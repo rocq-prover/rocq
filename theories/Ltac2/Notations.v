@@ -456,7 +456,11 @@ Ltac2 change0 p cl :=
   let (pat, c) := p in
   Std.change pat c (default_on_concl cl).
 
-Ltac2 Notation "change" c(conversion) cl(opt(clause)) := change0 c cl.
+Local Ltac2 change1 c cl :=
+  Control.enter (fun () => change0 (c ()) cl).
+
+Ltac2 Notation "change" c(thunk(conversion)) cl(opt(clause)) :=
+  change1 c cl.
 
 Ltac2 rewrite0 ev rw cl tac :=
   let cl := default_on_concl cl in
