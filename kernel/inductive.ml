@@ -1520,7 +1520,7 @@ let rec reduce_and_contract_cofix ?evars env c =
 (* Check if [def] is a guarded fixpoint body with decreasing arg.
    given [recpos], the decreasing arguments of each mutually defined
    fixpoint. *)
-let check_one_fix ?evars renv recpos trees def =
+let check_one_fix ?evars renv recpos trees ~prefix:(prefix_renv, prefix_len, prefix_body) def =
   let nfi = Array.length recpos in
 
   (* Checks if [t] only make valid recursive calls
@@ -1735,6 +1735,11 @@ let check_one_fix ?evars renv recpos trees def =
         | Meta _ -> assert false
 
   and check_nested_fix_body renv decr stack rs body =
+    let () =
+      try check_prefix renv decr body
+      with FixGuardError (err_env, _) ->
+        raise (FixGuardError (err_env, RecCallInFixBinderType))
+    in
     if Int.equal decr 0 then
       check_inert_subterm_rec_call renv rs body
     else
@@ -1779,6 +1784,112 @@ let check_one_fix ?evars renv recpos trees def =
        variables bound at higher levels of the redex stack *)
     List.sep_first (check_rec_call_stack renv [] (NoNeedReduce::rs) c)
 
+
+  (* Check the parts of a fixpoint body that precede its [n] first
+     abstractions (the prefix up to and including the structural argument).
+     [split_struct_arg] reaches these abstractions by weak-head reduction, which
+     may erase subterms that are evaluated by the reduction machine but never
+     reach the body that [check_one_fix] inspects: local definitions, arguments
+     discarded by beta-reduction, scrutinees of matches and projections.
+     Walk the prefix without erasing them, checking them with the usual
+     redex-preserving traversal, until [n] abstractions have been crossed.
+     Lambdas applied to arguments are beta-redexes, not abstractions of the
+     fixpoint, so they are turned into local definitions and not counted. *)
+  and check_prefix_subterm renv c =
+    ignore (check_inert_subterm_rec_call renv [NoNeedReduce] c)
+
+  and check_prefix renv n t =
+    if n > 0 then
+    match kind t with
+    | Lambda (x, ty, b) ->
+      check_prefix_subterm renv ty;
+      let renv = push_var renv (x, ty, lazy Subterm.not_subterm) in
+      check_prefix renv (n - 1) b
+    | LetIn (x, c, ty, b) ->
+      check_prefix_subterm renv c;
+      check_prefix_subterm renv ty;
+      let spec = lazy_subterm_specif ?evars renv [] c in
+      check_prefix (push_let renv (x, c, ty, spec)) n b
+    | Cast (c, _, ty) ->
+      check_prefix_subterm renv ty;
+      check_prefix renv n c
+    | App (f, args) ->
+      begin match kind f with
+      | Lambda (x, ty, b) ->
+        Array.iter (check_prefix_subterm renv) args;
+        let b = mkLetIn (x, args.(0), ty, b) in
+        let rest = Array.sub args 1 (Array.length args - 1) in
+        let b = if Array.is_empty rest then b else mkApp (b, rest) in
+        check_prefix renv n b
+      | LetIn (x, c, ty, b) ->
+        check_prefix renv n
+          (mkLetIn (x, c, ty, mkApp (lift 1 b, Array.map (lift 1) args)))
+      | Cast (c, _, ty) ->
+        check_prefix_subterm renv ty;
+        check_prefix renv n (mkApp (c, args))
+      | App (g, args') ->
+        check_prefix renv n (mkApp (g, Array.append args' args))
+      | Fix _ ->
+        Array.iter (check_prefix_subterm renv) args
+      | Rel _ | Var _ | Const _ | Case _ | Proj _ | CoFix _ ->
+        (* Reduce the head only, so that redexes it produces are kept. *)
+        begin match head_step renv f with
+        | Some f' -> check_prefix renv n (mkApp (f', args))
+        | None -> ()
+        end
+      | Ind _ | Construct _ | Prod _ | Sort _ | Meta _ | Evar _
+      | Int _ | Float _ | String _ | Array _ -> ()
+      end
+    | Rel _ | Var _ | Const _ | Case _ | Proj _ | CoFix _ ->
+      begin match head_step renv t with
+      | Some t' -> check_prefix renv n t'
+      | None -> ()
+      end
+    | Fix _ -> ()
+    | Ind _ | Construct _ | Prod _ | Sort _ | Meta _ | Evar _
+    | Int _ | Float _ | String _ | Array _ -> ()
+
+  (* One step of head reduction on a term that is not a lambda, let, cast or
+     application, checking the subterms that the reduction may discard. *)
+  and head_step renv t =
+    match kind t with
+    | Rel p ->
+      begin match lookup_rel p renv.env with
+      | LocalDef (_, c, _) -> Some (lift p c)
+      | LocalAssum _ -> None
+      end
+    | Var id ->
+      begin match lookup_named id renv.env with
+      | LocalDef (_, c, _) -> Some c
+      | LocalAssum _ -> None
+      end
+    | Const (kn, _u as cu) ->
+      if evaluable_constant kn renv.env then Some (constant_value_in renv.env cu) else None
+    | Case (ci, u, pms, ret, iv, c, br) ->
+      let (_, _, _, c, brs) = expand_case renv.env (ci, u, pms, ret, iv, c, br) in
+      check_prefix_subterm renv c;
+      let hd, cargs = reduce_and_contract_cofix ?evars renv.env c in
+      begin match kind hd with
+      | Construct cstr -> Some (apply_branch cstr (Array.to_list cargs) ci brs)
+      | _ -> None
+      end
+    | Proj (p, _, c) ->
+      check_prefix_subterm renv c;
+      let hd, cargs = reduce_and_contract_cofix ?evars renv.env c in
+      begin match kind hd with
+      | Construct _ -> Some cargs.(Projection.npars p + Projection.arg p)
+      | _ -> None
+      end
+    | _ -> None
+
+  in
+  let () =
+    try check_prefix prefix_renv (prefix_len + 1) prefix_body
+    with FixGuardError (err_env, _) ->
+      (* No subterm is available before the structural argument, so the usual
+         message cannot be printed; report it as a recursive occurrence in the
+         prefix instead. *)
+      raise (FixGuardError (err_env, RecCallInFixBinderType))
   in
   let need_reduce, rs = check_rec_call renv [] def in
   assert (List.is_empty rs);
@@ -1881,7 +1992,8 @@ let check_fix_pre_sorts ?evars env ((nvect, _), (names, _, bodies as recdef) as 
       for i = 0 to Array.length bodies - 1 do
         let (fenv, body) = rdef.(i) in
         let renv = make_renv fenv nvect.(i) trees.(i) in
-        try check_one_fix ?evars renv nvect trees body
+        let prefix_renv = { env = push_rec_types recdef env; rel_min = 1; genv = [] } in
+        try check_one_fix ?evars renv nvect trees ~prefix:(prefix_renv, nvect.(i), bodies.(i)) body
         with FixGuardError (err_env, err) -> raise_err err_env i err
       done
   in
