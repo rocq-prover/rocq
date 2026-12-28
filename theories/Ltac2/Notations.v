@@ -261,11 +261,15 @@ Ltac2 Notation "pose" p(thunk(pose)) :=
 Ltac2 Notation "epose" p(thunk(pose)) :=
   pose0 true p.
 
+Local Ltac2 set0 ev p cl :=
+  let cl := default_on_concl cl in
+  Control.enter (fun () => Std.set ev p cl).
+
 Ltac2 Notation "set" p(thunk(pose)) cl(opt(clause)) :=
-  Std.set false p (default_on_concl cl).
+  set0 false p cl.
 
 Ltac2 Notation "eset" p(thunk(pose)) cl(opt(clause)) :=
-  Std.set true p (default_on_concl cl).
+  set0 true p cl.
 
 Ltac2 assert0 ev ast :=
   enter_h ev (fun _ ast => Std.assert ast) ast.
@@ -293,19 +297,23 @@ match cl with
 | Some cl => cl
 end.
 
+Local Ltac2 remember0 ev na c pat cl :=
+  let cl := default_everywhere cl in
+  Control.enter (fun () => Std.remember ev na c pat cl).
+
 Ltac2 Notation "remember"
   c(thunk(open_constr))
   na(opt(seq("as", ident)))
   pat(opt(seq("eqn", ":", intropattern)))
   cl(opt(clause)) :=
-  Std.remember false na c pat (default_everywhere cl).
+  remember0 false na c pat cl.
 
 Ltac2 Notation "eremember"
   c(thunk(open_constr))
   na(opt(seq("as", ident)))
   pat(opt(seq("eqn", ":", intropattern)))
   cl(opt(clause)) :=
-  Std.remember true na c pat (default_everywhere cl).
+  remember0 true na c pat cl.
 
 Ltac2 induction0 ev ic use :=
   let f ev use := Std.induction ev ic use in
@@ -370,8 +378,12 @@ Ltac2 Notation "hnf" cl(opt(clause)) :=
   Std.hnf (default_on_concl cl).
 Ltac2 Abbreviation hnf := hnf.
 
-Ltac2 Notation "simpl" s(strategy) pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.simpl s pl (default_on_concl cl).
+Local Ltac2 reduce_with_arg f pl cl :=
+  let cl := default_on_concl cl in
+  Control.enter (fun () => f (pl ()) cl).
+
+Ltac2 Notation "simpl" s(strategy) pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg (Std.simpl s) pl cl.
 Ltac2 Abbreviation simpl := simpl.
 
 Ltac2 Notation "cbv" s(strategy) cl(opt(clause)) :=
@@ -396,15 +408,15 @@ Ltac2 fold0 pl cl :=
 Ltac2 Notation "fold" pl(thunk(list1(open_constr))) cl(opt(clause)) :=
   fold0 pl cl.
 
-Ltac2 Notation "pattern" pl(list1(seq(constr, occurrences), ",")) cl(opt(clause)) :=
-  Std.pattern pl (default_on_concl cl).
+Ltac2 Notation "pattern" pl(thunk(list1(seq(constr, occurrences), ","))) cl(opt(clause)) :=
+  reduce_with_arg Std.pattern pl cl.
 
-Ltac2 Notation "vm_compute" pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.vm pl (default_on_concl cl).
+Ltac2 Notation "vm_compute" pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg Std.vm pl cl.
 Ltac2 Abbreviation vm_compute := vm_compute.
 
-Ltac2 Notation "native_compute" pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.native pl (default_on_concl cl).
+Ltac2 Notation "native_compute" pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg Std.native pl cl.
 Ltac2 Abbreviation native_compute := native_compute.
 
 Ltac2 Notation "eval" "red" "in" c(constr) :=
@@ -444,7 +456,11 @@ Ltac2 change0 p cl :=
   let (pat, c) := p in
   Std.change pat c (default_on_concl cl).
 
-Ltac2 Notation "change" c(conversion) cl(opt(clause)) := change0 c cl.
+Local Ltac2 change1 c cl :=
+  Control.enter (fun () => change0 (c ()) cl).
+
+Ltac2 Notation "change" c(thunk(conversion)) cl(opt(clause)) :=
+  change1 c cl.
 
 Ltac2 rewrite0 ev rw cl tac :=
   let cl := default_on_concl cl in
@@ -618,13 +634,23 @@ Ltac2 Notation "typeclasses_eauto" "bfs" n(opt(tactic(0)))
 
 Ltac2 Abbreviation typeclasses_eauto := typeclasses_eauto.
 
-Ltac2 Notation "unify" x(constr) y(constr) := Std.unify x y.
+Local Ltac2 unify0 x y :=
+  Control.enter (fun () => Std.unify (x ()) (y ())).
+
+Ltac2 Notation "unify" x(thunk(constr)) y(thunk(constr)) :=
+  unify0 x y.
 
 (** Congruence *)
 
-Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", list1(constr)))) := Std.congruence n l.
+Local Ltac2 congruence0 f n l :=
+  Control.enter (fun () =>
+    f n (Option.map (fun l => l ()) l)).
 
-Ltac2 Notation "simple" "congruence" n(opt(tactic(0))) l(opt(seq("with", list1(constr)))) := Std.simple_congruence n l.
+Ltac2 Notation "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
+  congruence0 Std.congruence n l.
+
+Ltac2 Notation "simple" "congruence" n(opt(tactic(0))) l(opt(seq("with", thunk(list1(constr))))) :=
+  congruence0 Std.simple_congruence n l.
 
 #[deprecated(since="9.1", note="Use Std.f_equal instead.")]
 Ltac2 f_equal0 := Std.f_equal.
