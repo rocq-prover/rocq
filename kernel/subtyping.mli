@@ -27,3 +27,8 @@ val check_polymorphic_universes :
   Environ.env ->
   UVars.AbstractContext.t -> UVars.AbstractContext.t ->
   bool
+
+(** Same as [check_subtypes], but the boolean is [true] when some transparent
+    definition of the signature is implemented by a convertible body that is
+    not syntactically equal to it. *)
+val check_subtypes_gen : ('a, Conversion.graph_inconsistency) Conversion.universe_state -> env -> ModPath.t -> ModPath.t -> module_type_body -> 'a * bool
