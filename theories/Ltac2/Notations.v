@@ -261,11 +261,15 @@ Ltac2 Notation "pose" p(thunk(pose)) :=
 Ltac2 Notation "epose" p(thunk(pose)) :=
   pose0 true p.
 
+Local Ltac2 set0 ev p cl :=
+  let cl := default_on_concl cl in
+  Control.enter (fun () => Std.set ev p cl).
+
 Ltac2 Notation "set" p(thunk(pose)) cl(opt(clause)) :=
-  Std.set false p (default_on_concl cl).
+  set0 false p cl.
 
 Ltac2 Notation "eset" p(thunk(pose)) cl(opt(clause)) :=
-  Std.set true p (default_on_concl cl).
+  set0 true p cl.
 
 Ltac2 assert0 ev ast :=
   enter_h ev (fun _ ast => Std.assert ast) ast.
