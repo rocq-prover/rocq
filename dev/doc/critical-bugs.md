@@ -596,9 +596,9 @@ and lack of checking of relevance marks on constants in coqchk
 
 - component: sections, projections
 - introduced: V8.12 (inductive cooking doesn't recheck it)
-- impacted released versions: V8.12 to V9.3.0
+- impacted released versions: V8.12 to V9.3.1
 - impacted coqchk versions: none
-- fixed in: V9.2.1, V9.3.1, v9.4 [#22767](https://github.com/rocq-prover/rocq/issues/22767)
+- fixed in: v9.4 [#22767](https://github.com/rocq-prover/rocq/issues/22767)
 - found by: Axel Mierczuk, Spencer Michaels
 - exploit: test-suite/bugs/bug_22761.v
 - GH issue number: [#22761](https://github.com/rocq-prover/rocq/issues/22761)
