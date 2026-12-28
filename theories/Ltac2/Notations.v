@@ -370,8 +370,12 @@ Ltac2 Notation "hnf" cl(opt(clause)) :=
   Std.hnf (default_on_concl cl).
 Ltac2 Abbreviation hnf := hnf.
 
-Ltac2 Notation "simpl" s(strategy) pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.simpl s pl (default_on_concl cl).
+Local Ltac2 reduce_with_arg f pl cl :=
+  let cl := default_on_concl cl in
+  Control.enter (fun () => f (pl ()) cl).
+
+Ltac2 Notation "simpl" s(strategy) pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg (Std.simpl s) pl cl.
 Ltac2 Abbreviation simpl := simpl.
 
 Ltac2 Notation "cbv" s(strategy) cl(opt(clause)) :=
@@ -396,19 +400,15 @@ Ltac2 fold0 pl cl :=
 Ltac2 Notation "fold" pl(thunk(list1(open_constr))) cl(opt(clause)) :=
   fold0 pl cl.
 
-Local Ltac2 pattern0 pl cl :=
-  let cl := default_on_concl cl in
-  Control.enter (fun () => Std.pattern (pl ()) cl).
-
 Ltac2 Notation "pattern" pl(thunk(list1(seq(constr, occurrences), ","))) cl(opt(clause)) :=
-  pattern0 pl cl.
+  reduce_with_arg Std.pattern pl cl.
 
-Ltac2 Notation "vm_compute" pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.vm pl (default_on_concl cl).
+Ltac2 Notation "vm_compute" pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg Std.vm pl cl.
 Ltac2 Abbreviation vm_compute := vm_compute.
 
-Ltac2 Notation "native_compute" pl(opt(seq(pattern, occurrences))) cl(opt(clause)) :=
-  Std.native pl (default_on_concl cl).
+Ltac2 Notation "native_compute" pl(thunk(opt(seq(pattern, occurrences)))) cl(opt(clause)) :=
+  reduce_with_arg Std.native pl cl.
 Ltac2 Abbreviation native_compute := native_compute.
 
 Ltac2 Notation "eval" "red" "in" c(constr) :=
