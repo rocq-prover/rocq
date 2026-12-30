@@ -184,8 +184,9 @@ let v_raw_level = v_sum "raw_level" 1 (* Set *)
     (* unification levels are forbidden in vo files *)
     (*Unif*)[|v_fail "Unif level"; v_int|]|]
 let v_level = v_tuple "level" [|v_int;v_raw_level|]
-let v_expr = v_tuple "levelexpr" [|v_level;v_int|]
-let v_univ = v_list v_expr
+let v_increment = v_enum "increment" (1 lsl 29)
+let v_expr = v_tuple "levelexpr" [|v_level;v_increment|]
+let v_univ = v_sum "universe" 0 [|[|v_expr; v_list v_expr|]|]
 
 let v_qglobal = v_tuple "qglobal" [|v_dp; v_int|]
 
