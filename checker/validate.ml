@@ -80,6 +80,13 @@ let is_float64 mem o = match o with
   | Float64 _ -> true
   | Int64 _ | Struct _ | String _ -> false
 
+let is_string mem o = match o with
+| Int _ | Fun _ | Atm _ -> false
+| Ptr p ->
+  match LargeArray.get mem p with
+  | String _ -> true
+  | Float64 _ | Int64 _ | Struct _ -> false
+
 let get_int _mem = function
 | Int i -> i
 | Fun _ | Ptr _ | Atm _ -> assert false
@@ -109,11 +116,6 @@ let field mem o i = match o with
   match LargeArray.get mem p with
   | Struct (tag, blk) -> Array.get blk i
   | String _ | Float64 _ | Int64 _ -> assert false
-
-(* Check that object o is a block with tag t *)
-let val_tag t mem ctx o =
-  if is_block mem o && tag mem o = t then ()
-  else fail mem ctx o ("expected tag "^string_of_int t)
 
 let val_block mem ctx o =
   if is_block mem o then
@@ -148,9 +150,7 @@ and val_gen_aux v mem ctx o = match kind v with
   | List v0 -> val_sum "list" 1 [|[|v0;v|]|] mem ctx o
   | Opt v -> val_sum "option" 1 [|[|v|]|] mem ctx o
   | Int -> if not (is_int mem o) then fail mem ctx o "expected an int"
-  | String ->
-    (try val_tag Obj.string_tag mem.mem ctx o
-     with Failure _ -> fail mem ctx o "expected a string")
+  | String -> if not (is_string mem.mem o) then fail mem ctx o "expected a string"
   | Any -> ()
   | Fail s -> fail mem ctx o ("unexpected object " ^ s)
   | Annot (s,v) -> val_gen v mem (ctx/CtxAnnot s) o
