@@ -5,9 +5,11 @@
 # blocks and the types and constructors of inductive blocks. The other holds
 # the modules and module types. The environment keeps the last field with a
 # label, so the second field replaces the first after the fields between
-# them were checked against it. In the cases axiom, registered, modtype,
-# inductive and constructor, forge.ml forges the library, and relinks the
-# client, if there is one, to the forged library:
+# them were checked against it. rocqchk must also refuse an inductive block
+# whose label is not the name of its first type: the environment names the
+# block by its label, but the labels compared are the names of the types and
+# constructors. In each case below, forge.ml forges the library, and relinks
+# the client, if there is one, to the forged library:
 # - axiom: Axiom ax : False, proof : False := ax and twin : unit := tt,
 #   with twin labelled ax. The client proves False with proof.
 # - registered: int : Set := Empty_set, zero : int := Int 0 and
@@ -16,7 +18,9 @@
 #   registration is checked on the parameter, the definition replaces it,
 #   and the client proves False with boom.
 # - modtype: two module types T and U, with U labelled T.
-# - inductive: two inductive types I and J, with J labelled I.
+# - inductive: two inductive types I and J, with J labelled and named I.
+# - typename: the same types, with J named K but still labelled J.
+# - no-type: the same types, with no type in the block labelled J.
 # - constructor: c : unit := tt and an inductive type K with the
 #   constructor k, with k named c.
 # The files that coqc compiles must be accepted, and so must shared/Lib.v,
@@ -36,6 +40,7 @@ relink() {
 }
 
 objects="twice among its constants, inductive types, constructors and rewrite rules"
+misnamed="declares an inductive block with the label J, which is not the name of its first type"
 
 build "$L/shared" Lib
 accept shared "$L/shared" Lib
@@ -72,14 +77,23 @@ C=$L/inductive
 F=$(forged_dir inductive)
 build "$C" Lib
 accept inductive "$C" Lib
-forge relabel "$C/Lib.vo" "$F/Lib.vo" J I
+forge rename-in-block "$C/Lib.vo" "$F/Lib.vo" J J I
+forge relabel "$F/Lib.vo" "$F/Lib.vo" J I
 refuse inductive "RepeatedLabel\.Lib declares the label I $objects" "$F" Lib
+
+F=$(forged_dir typename)
+forge rename-in-block "$C/Lib.vo" "$F/Lib.vo" J J K
+refuse typename "RepeatedLabel\.Lib $misnamed" "$F" Lib
+
+F=$(forged_dir no-type)
+forge drop-types "$C/Lib.vo" "$F/Lib.vo" J
+refuse no-type "RepeatedLabel\.Lib $misnamed" "$F" Lib
 
 C=$L/constructor
 F=$(forged_dir constructor)
 build "$C" Lib
 accept constructor "$C" Lib
-forge rename-constructor "$C/Lib.vo" "$F/Lib.vo" K k c
+forge rename-in-block "$C/Lib.vo" "$F/Lib.vo" K k c
 refuse constructor "RepeatedLabel\.Lib declares the label c $objects" "$F" Lib
 
 exit $fail

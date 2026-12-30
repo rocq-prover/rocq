@@ -330,7 +330,9 @@ let rec check_mexpression env sign mbtyp mp_mse = match sign with
   | MENoFunctor me -> check_mexpr env me mp_mse
 
 (* coqc gives a label to at most one field of a structure in each of two
-   namespaces, the objects and the modules ([Safe_typing.add_field]). *)
+   namespaces, the objects and the modules ([Safe_typing.add_field]), and
+   labels an inductive block with the name of its first type
+   ([Safe_typing.check_mind]). *)
 let check_labels mp struc =
   let refuse l kinds =
     CErrors.user_err
@@ -345,9 +347,17 @@ let check_labels mp struc =
   let fold (objects, modules) (l, field) = match field with
     | SFBconst _ | SFBrules _ -> add_object l objects, modules
     | SFBmind mib ->
-      (* The environment keys the block by its label, so count it too. *)
-      let labels = Id.Set.add l (Safe_typing.labels_of_mib mib) in
-      Id.Set.fold add_object labels objects, modules
+      let is_first_type =
+        not (Array.is_empty mib.mind_packets) &&
+        Id.equal l mib.mind_packets.(0).mind_typename
+      in
+      if not is_first_type then
+        CErrors.user_err
+          (ModPath.print mp ++ str " declares an inductive block with the label " ++
+           Id.print l ++ str ", which is not the name of its first type.");
+      (* So the label, which names the block in the environment, is one of
+         [labels_of_mib]. *)
+      Id.Set.fold add_object (Declareops.labels_of_mib mib) objects, modules
     | SFBmodule _ | SFBmodtype _ ->
       if Id.Set.mem l modules then refuse l "modules and module types";
       objects, Id.Set.add l modules

@@ -63,6 +63,9 @@ val subst_rewrite_rules : substitution -> rewrite_rules_body -> rewrite_rules_bo
 
 val mind_ntypes : mutual_inductive_body -> int
 
+(** The names of the types and constructors of the block *)
+val labels_of_mib : mutual_inductive_body -> Id.Set.t
+
 val inductive_polymorphic_context : mutual_inductive_body -> AbstractContext.t
 
 (** Is the inductive polymorphic? *)

@@ -739,19 +739,6 @@ let push_section_context uctx senv =
 
 (** {6 Insertion of new declarations to current environment } *)
 
-let labels_of_mib mib =
-  let add,get =
-    let labels = ref Id.Set.empty in
-    (fun id -> labels := Id.Set.add id !labels),
-    (fun () -> !labels)
-  in
-  let visit_mip mip =
-    add mip.mind_typename;
-    Array.iter add mip.mind_consnames
-  in
-  Array.iter visit_mip mib.mind_packets;
-  get ()
-
 let add_retroknowledge pttc senv =
   (* Retroknowledge is only allowed in nested modules *)
   let rec is_nested = function
@@ -786,7 +773,7 @@ type generic_name =
 let add_field ((l,sfb) as field) gn senv =
   let mlabs,olabs = match sfb with
     | SFBmind mib ->
-      let l = labels_of_mib mib in
+      let l = Declareops.labels_of_mib mib in
       check_objlabels l senv; (Id.Set.empty,l)
     | SFBconst _ | SFBrules _ ->
       check_objlabel l senv; (Id.Set.empty, Id.Set.singleton l)

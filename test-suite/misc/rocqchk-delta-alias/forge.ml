@@ -31,10 +31,12 @@
      ocaml forge.ml relabel LIB.vo OUT.vo FROM TO
        Give the field FROM of LIB.vo the label TO. An inductive block also
        gets the name of the inductive block TO in its constructor types and
-       its automaton, where it holds its own name. Its type name stays FROM.
-     ocaml forge.ml rename-constructor LIB.vo OUT.vo BLOCK FROM TO
-       Give the constructor FROM of the inductive block BLOCK of LIB.vo the
-       name TO.
+       its automaton, where it holds its own name. It keeps its type names.
+     ocaml forge.ml rename-in-block LIB.vo OUT.vo BLOCK FROM TO
+       Give the type or constructor FROM of the inductive block BLOCK of
+       LIB.vo the name TO.
+     ocaml forge.ml drop-types LIB.vo OUT.vo BLOCK
+       Leave the inductive block BLOCK of LIB.vo with no types.
      ocaml forge.ml copy-body LIB.vo OUT.vo MODULE FROM INTO
        Give MODULE.INTO the const_body of MODULE.FROM.
      ocaml forge.ml client CLIENT.vo LIB.vo LIB_DIRPATH OUT.vo
@@ -92,6 +94,7 @@ module Layout = struct
   let mind_packets = 1
 
   (* Declarations.one_inductive_body *)
+  let oib_typename = 0
   let oib_consnames = 5
   let oib_automaton = 13
 
@@ -476,8 +479,8 @@ let rec replace old into v =
 
 (* Give the field [from] in [root] the label [into]. An inductive block
    holds its own kernel name in its constructor types and its automaton,
-   so replace it with the kernel name of the inductive block [into]; its
-   type name stays [from]. *)
+   so replace it with the kernel name of the inductive block [into]; it
+   keeps its type names. *)
 let relabel from into root =
   let rename_mind mib =
     let target = find_sfb into root in
@@ -500,18 +503,27 @@ let relabel from into root =
   in
   go root
 
-(* Give the constructor [from] of the inductive block [ind] in [root] the
-   name [into]. *)
-let rename_constructor ind from into root =
+let on_block ind f root =
   if Obj.tag (find_sfb ind root) <> Layout.sfb_mind_tag then
     failwith (ind ^ " is not an inductive block");
+  on ind f root
+
+(* Give the type or constructor [from] of the inductive block [ind] in
+   [root] the name [into]. *)
+let rename_in_block ind from into =
   let rename name = if String.equal (string name) from then Obj.repr into else name in
-  on ind
+  let rename_packet oib =
+    oib
+    |> upd Layout.oib_typename rename
+    |> upd Layout.oib_consnames (map_array rename)
+  in
+  on_block ind
     (fun mib ->
-      let mib' = upd Layout.mind_packets (map_array (upd Layout.oib_consnames (map_array rename))) mib in
-      if mib' == mib then failwith ("no constructor " ^ from ^ " in " ^ ind);
+      let mib' = upd Layout.mind_packets (map_array rename_packet) mib in
+      if mib' == mib then failwith ("no type or constructor " ^ from ^ " in " ^ ind);
       mib')
-    root
+
+let drop_types ind = on_block ind (upd Layout.mind_packets (fun _ -> Obj.repr [||]))
 
 let copy_body m from into root =
   let body = field (get from (struc (get m root))) Layout.const_body in
@@ -574,8 +586,10 @@ let () =
     rewrite src dst (edit_library (repeat_parameter label))
   | [ "relabel"; src; dst; from; into ] ->
     rewrite src dst (edit_library (relabel from into))
-  | [ "rename-constructor"; src; dst; ind; from; into ] ->
-    rewrite src dst (edit_library (rename_constructor ind from into))
+  | [ "rename-in-block"; src; dst; ind; from; into ] ->
+    rewrite src dst (edit_library (rename_in_block ind from into))
+  | [ "drop-types"; src; dst; ind ] ->
+    rewrite src dst (edit_library (drop_types ind))
   | [ "copy-body"; src; dst; m; from; into ] ->
     rewrite src dst (edit_library (copy_body m from into))
   | [ "client"; src; lib; dp; dst ] ->

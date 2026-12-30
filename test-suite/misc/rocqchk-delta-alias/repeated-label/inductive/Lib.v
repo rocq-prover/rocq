@@ -1,9 +1,11 @@
-(* The forged copy gives the inductive type J the label I, and the name of I
-   in its automaton, where J holds its own name. J keeps its type name J, so
-   the clash is on the block's own label: a second use of a label among the
-   constants and inductive types. The environment then keeps the last block
-   labelled I, which is J. proof was checked against the first block, and
-   its type then has no constructor. *)
+(* Three forged copies change the block of J. In the case inductive, the
+   block has the label I, its type is named I, and its automaton has the
+   name of I where it had its own: a second use of a label among the
+   constants, inductive types and constructors. The environment then keeps
+   the last block labelled I, which has no constructor, after proof was
+   checked against the first. In the case typename, the type is named K,
+   and in the case no-type, the block has no type: its label, J, is then
+   not the name of its first type. *)
 
 Unset Elimination Schemes.
 

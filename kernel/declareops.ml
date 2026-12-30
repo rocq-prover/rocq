@@ -291,6 +291,20 @@ let subst_mind_body subst mib =
 
 let mind_ntypes mib = Array.length mib.mind_packets
 
+let labels_of_mib mib =
+  let open Names in
+  let add,get =
+    let labels = ref Id.Set.empty in
+    (fun id -> labels := Id.Set.add id !labels),
+    (fun () -> !labels)
+  in
+  let visit_mip mip =
+    add mip.mind_typename;
+    Array.iter add mip.mind_consnames
+  in
+  Array.iter visit_mip mib.mind_packets;
+  get ()
+
 let inductive_polymorphic_context mib =
   universes_context mib.mind_universes
 
