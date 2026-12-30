@@ -236,7 +236,7 @@ let v_binder_annot x = v_tuple "binder_annot" [|x;v_relevance|]
 let v_puniverses v = v_tuple "punivs" [|v;v_instance|]
 
 let v_caseinfo =
-  let v_cstyle = v_enum "case_style" 5 in
+  let v_cstyle = v_enum "case_style" 4 in
   let v_cprint = v_tuple "case_printing" [|v_cstyle|] in
   v_tuple "case_info" [|v_ind;v_int;v_array v_int;v_array v_int;v_cprint|]
 
@@ -354,7 +354,7 @@ let v_template_universes =
   |]
 
 let v_primitive =
-  v_enum "primitive" 63 (* Number of constructors of the CPrimitives.t type *)
+  v_enum "primitive" 61 (* Number of constructors of the CPrimitives.t type *)
 
 let v_cst_def =
   v_sum "constant_def" 0
