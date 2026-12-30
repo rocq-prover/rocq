@@ -417,6 +417,7 @@ let parse chan =
   let current_object = ref 0 in
   let fill_obj = function
   | RPointer n ->
+    let () = if n <= 0 || n > !current_object then failwith "Invalid shared pointer" in
     let data = Ptr (!current_object - n) in
     data, None
   | RInt n ->
@@ -468,6 +469,7 @@ let parse chan =
   in
   let ans = [|Atm (-1)|] in
   let () = fill ans 0 [] in
+  let () = if not (Int.equal !current_object size) then failwith "Invalid number of marshalled objects" in
   (ans.(0), memory)
 
 let parse chan : _ * _ =
