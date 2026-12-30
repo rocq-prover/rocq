@@ -162,13 +162,19 @@ let eq_reloc_tbl = Array.equal (fun x y -> Int.equal (fst x) (fst y) && Int.equa
 let eq_in_context (ctx1, t1) (ctx2, t2) =
   Context.Rel.equal Sorts.relevance_equal Constr.equal ctx1 ctx2 && Constr.equal t1 t2
 
+let eq_has_eta e1 e2 = match e1, e2 with
+  | AlwaysEta, AlwaysEta | MaybeEta, MaybeEta | NoEta, NoEta -> true
+  | (AlwaysEta | MaybeEta | NoEta), _ -> false
+
 let check_same_record r1 r2 = match r1, r2 with
   | NotRecord, NotRecord | FakeRecord, FakeRecord -> true
-  | PrimRecord { relevances = r1; tys = tys1 ; _ }, PrimRecord { relevances = r2; tys = tys2 ; _ } ->
+  | PrimRecord { relevances = r1; tys = tys1 ; has_eta = eta1; _ },
+    PrimRecord { relevances = r2; tys = tys2 ; has_eta = eta2; _ } ->
     (* The kernel doesn't care about the names, we just need to check
        that the saved types are correct. *)
     Array.equal Sorts.relevance_equal r1 r2 &&
-    Array.equal Constr.equal tys1 tys2
+    Array.equal Constr.equal tys1 tys2 &&
+    eq_has_eta eta1 eta2
   | (NotRecord | FakeRecord | PrimRecord _), _ -> false
 
 let check_packet mind ind
