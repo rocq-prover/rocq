@@ -269,8 +269,12 @@ let rec check_mexpression env sign mbtyp mp_mse = match sign with
 
 let rec check_module env st mp (mb : Mod_declarations.module_body) =
   Flags.if_verbose Feedback.msg_notice (str "  checking module: " ++ str (ModPath.to_string mp));
+  let is_alias = match Mod_declarations.mod_expr mb with
+    | Algebraic (MENoFunctor (MEident _)) -> true
+    | _ -> false
+  in
   let st =
-    check_signature env st (mod_type mb) mp
+    check_signature ~allow_closed_private:is_alias env st (mod_type mb) mp
   in
   let optsign, st = match Mod_declarations.mod_expr mb with
     | Struct sign_struct ->
@@ -286,7 +290,7 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
           Environ.set_vm_library vmtab env, sign_struct
         else env, sign_struct
       in
-      let st = check_signature env st sign_struct mp in
+      let st = check_signature ~allow_closed_private:false env st sign_struct mp in
       Some sign_struct, st
     | Algebraic me -> Some (check_mexpression env me (mod_type mb) mp), st
     | Abstract|FullStruct -> None, st
@@ -306,10 +310,10 @@ let rec check_module env st mp (mb : Mod_declarations.module_body) =
 and check_module_type env mp (mty : Mod_declarations.module_type_body) =
   Flags.if_verbose Feedback.msg_notice (str "  checking module type: " ++ str (ModPath.to_string @@ mp));
   let _ : check_state =
-    check_signature env empty_state (mod_type mty) mp in
+    check_signature ~allow_closed_private:false env empty_state (mod_type mty) mp in
   ()
 
-and check_structure_field env st mp lab = function
+and check_structure_field ~allow_closed_private env st mp lab = function
   | SFBconst cb ->
       let kn = KerName.make mp lab in
       let env', st = check_constant_declaration env st kn cb in
@@ -328,7 +332,7 @@ and check_structure_field env st mp lab = function
         in
         retro, st
       in
-      let env' = CheckInductive.check_inductive env kn mib retro in
+      let env' = CheckInductive.check_inductive ~allow_closed_private env kn mib retro in
       env', st
   | SFBmodule msb ->
       let mp = MPdot(mp, lab) in
@@ -342,15 +346,15 @@ and check_structure_field env st mp lab = function
       check_rewrite_rules_body env lab rrb;
       Environ.add_rewrite_rules rrb.rewrules_rules env, st
 
-and check_signature env st sign mp_mse = match sign with
+and check_signature ~allow_closed_private env st sign mp_mse = match sign with
   | MoreFunctor (arg_id, mtb, body) ->
       let () = check_module_type env (MPbound arg_id) mtb in
       let env' = Modops.add_module_parameter arg_id mtb env in
-      let st = check_signature env' st body mp_mse in
+      let st = check_signature ~allow_closed_private env' st body mp_mse in
       st
   | NoFunctor struc ->
       let (_:env), st = List.fold_left (fun (env, st) (lab,mb) ->
-        check_structure_field env st mp_mse lab mb) (env, st) struc
+        check_structure_field ~allow_closed_private env st mp_mse lab mb) (env, st) struc
       in
       st
 
